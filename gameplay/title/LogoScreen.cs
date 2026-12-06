@@ -33,15 +33,15 @@ public sealed class LogoScreen
     /// <summary>A press during APE's or HAL's hold fades out faster: steps of 2 every frame.</summary>
     public const int SkipFadeStep = 2, SkipFadeFrames = 1;
 
-    /// <summary>The visible screen: the backdrop (CGRAM colour 0) under the background, 256 × 224.</summary>
-    public RasterImage Screen { get; }
+    private readonly byte[] _characters, _tilemap;
 
     public LogoScreen(CartridgeRom rom, Source source)
     {
-        byte[] characters = HalCompression.Expand(rom.From(source.Characters));
-        byte[] tilemap = HalCompression.Expand(rom.From(source.Tilemap));
-        byte[] palette = HalCompression.Expand(rom.From(source.Palette));
-        var layer = SnesBackground.Render(characters, 2, tilemap, 32, 32, palette);
-        Screen = SnesBackground.Screen(layer, SnesColor.ToRgba32(SnesColor.Word(palette, 0)));
+        _characters = HalCompression.Expand(rom.From(source.Characters));
+        _tilemap = HalCompression.Expand(rom.From(source.Tilemap));
     }
+
+    /// <summary>The visible screen with <paramref name="cgram"/>: the backdrop (colour 0) under the background, 256 × 224.</summary>
+    public RasterImage Screen(byte[] cgram) =>
+        SnesBackground.Screen(SnesBackground.Render(_characters, 2, _tilemap, 32, 32, cgram), SnesColor.ToRgba32(SnesColor.Word(cgram, 0)));
 }

@@ -15,11 +15,19 @@ Cartridge verification and installation are done. The installation keeps every R
 (`cartridge/C0.bin` to `EF.bin`, 64 KiB each, named by the CPU bank that addresses it) with `install.json`; each
 launch checks the banks against the retail digest.
 
-Once installed, the game opens on the start-up logos: Nintendo, APE and HAL Laboratory, each decompressed from the
-installed cartridge (the retail compression, written from the decompressor's behaviour) and drawn through wol-engine's
-Super NES background layer, with the retail fades (one step every two frames) and holds (180, 120 and 120 frames; a
-button during APE's or HAL's hold cuts the sequence short). The decoded logos match retail captures pixel for pixel.
-Next: the opening "The War Against Giygas!" screen, then the title and file select.
+Once installed, the game plays its start-up and attract sequence, ported from the retail code as frame-by-frame
+iterators over one display state (screen brightness with the NMI's brightness fade, and the CGRAM buffer with the
+retail fixed-point palette fade):
+
+- The logos: Nintendo, APE and HAL Laboratory, decompressed from the installed cartridge and drawn through
+  wol-engine's Super NES background layer, with the retail fades and holds; a press during APE's or HAL's hold cuts
+  the sequence short.
+- "The War Against Giygas!": the 8-bit picture, brightening over 180 frames, its palette fading in from black over
+  480 frames, a hold, then a fade to white over 330 frames.
+
+The logos and the opening picture match retail captures pixel for pixel. Not yet ported: the opening picture's
+colour-added battle background (background 2) and its palette cycling, the entity script it runs before the fade to
+white (and the screen flashes that script drives), and music. Next: those, then the title and file select.
 
 ## Build
 
@@ -44,12 +52,12 @@ dotnet run --project tests/install/InstallContracts.csproj -c Release -- /path/E
 ```
 
 ```sh
-# The decompressor's operations, the logos' fades, holds and skip, and each logo decoded from an installation;
-# CAPTURE_DIR receives each logo as raw 256×224 RGBA for comparison with retail captures.
+# Decompression, the brightness and palette fades, and with an installation the attract sequence's timing, pictures
+# and skip; CAPTURE_DIR receives the logos and the opening picture as raw 256×224 RGBA for comparison with retail.
 dotnet run --project tests/title/TitleContracts.csproj -c Release -- /path/to/installation [CAPTURE_DIR]
 ```
 
 ```sh
-# The logos played by the game, saving the screen at each logo's full brightness.
-gamescope --backend headless -w 1024 -h 768 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --quit-after 1000 --path . -- --install-root=/path/to/installation --capture=/tmp/eb-logos
+# The attract sequence played by the game, saving the screen at the frames named.
+gamescope --backend headless -w 1024 -h 768 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --quit-after 1900 --path . -- --install-root=/path/to/installation --capture=/tmp/eb-attract --capture-frames=300,1320
 ```

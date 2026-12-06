@@ -49,7 +49,7 @@ public partial class Startup : Control
         Build();
     }
 
-    public const string TitleScene = "res://scenes/title/logos.tscn";
+    public const string TitleScene = "res://scenes/title/attract.tscn";
 
     private void StartTitle() => _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(TitleScene);
 
