@@ -16,7 +16,7 @@
     <Compile Remove="tests/**/*.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="gameplay/**/*.cs;tests/install/**/*.cs" />
+    <Compile Remove="gameplay/**/*.cs;tests/install/**/*.cs;tests/title/**/*.cs" />
     <ProjectReference Include="gameplay/EarthBound.Gameplay.csproj" />
   </ItemGroup>
   <Import Project="$(WolEngineSdkRoot)/WolEngine.props" />

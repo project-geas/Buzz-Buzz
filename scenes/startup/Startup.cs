@@ -41,8 +41,17 @@ public partial class Startup : Control
             GetTree().Quit(error.Length == 0 ? 0 : 1);
             return;
         }
+        if (_content.Installed)
+        {
+            CallDeferred(MethodName.StartTitle);
+            return;
+        }
         Build();
     }
+
+    public const string TitleScene = "res://scenes/title/logos.tscn";
+
+    private void StartTitle() => _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(TitleScene);
 
     private void Build()
     {
@@ -55,13 +64,6 @@ public partial class Startup : Control
         centre.AddChild(column);
         column.AddChild(new Label { Text = "Project EarthBound — unofficial EarthBound runtime", HorizontalAlignment = HorizontalAlignment.Center });
         _message = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        if (_content.Installed)
-        {
-            // The title is the next step of the roadmap; until it exists the installation is all there is to show.
-            _message.Text = "EarthBound is installed from your cartridge.";
-            column.AddChild(_message);
-            return;
-        }
         column.AddChild(new Label
         {
             Text = "This game runs only from your own copy of EarthBound (US cartridge).\n"
@@ -123,8 +125,7 @@ public partial class Startup : Control
             _install.Disabled = _choose.Disabled = false;
             return;
         }
-        foreach (var child in GetChildren()) child.QueueFree();
-        Build();
+        StartTitle();
     }
 
     /// <summary>Returns an empty string on success, otherwise a player-facing reason.</summary>

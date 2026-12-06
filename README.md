@@ -13,7 +13,13 @@ patched or other-region images are rejected.
 
 Cartridge verification and installation are done. The installation keeps every ROM bank byte for byte
 (`cartridge/C0.bin` to `EF.bin`, 64 KiB each, named by the CPU bank that addresses it) with `install.json`; each
-launch checks the banks against the retail digest. Next: the title.
+launch checks the banks against the retail digest.
+
+Once installed, the game opens on the start-up logos: Nintendo, APE and HAL Laboratory, each decompressed from the
+installed cartridge (the retail compression, written from the decompressor's behaviour) and drawn through wol-engine's
+Super NES background layer, with the retail fades (one step every two frames) and holds (180, 120 and 120 frames; a
+button during APE's or HAL's hold cuts the sequence short). The decoded logos match retail captures pixel for pixel.
+Next: the opening "The War Against Giygas!" screen, then the title and file select.
 
 ## Build
 
@@ -35,4 +41,15 @@ To install headlessly: `godot-dotnet --headless --path . -- --install-cartridge=
 # Every image of the genuine cartridge installs as banks $C0–$EF byte for byte; the installation stands without the
 # image; patched and truncated images are rejected and keep the installation; damaged installations are refused.
 dotnet run --project tests/install/InstallContracts.csproj -c Release -- /path/EarthBound.sfc /tmp/eb-scratch [/path/other-image.smc|.zip …]
+```
+
+```sh
+# The decompressor's operations, the logos' fades, holds and skip, and each logo decoded from an installation;
+# CAPTURE_DIR receives each logo as raw 256×224 RGBA for comparison with retail captures.
+dotnet run --project tests/title/TitleContracts.csproj -c Release -- /path/to/installation [CAPTURE_DIR]
+```
+
+```sh
+# The logos played by the game, saving the screen at each logo's full brightness.
+gamescope --backend headless -w 1024 -h 768 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --quit-after 1000 --path . -- --install-root=/path/to/installation --capture=/tmp/eb-logos
 ```

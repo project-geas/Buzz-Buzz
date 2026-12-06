@@ -29,7 +29,20 @@ public partial class RetailContent : Node
         Reload();
     }
 
-    public void Reload() => Failure = new RetailInstallation(GlobalRoot).Check();
+    public void Reload()
+    {
+        Failure = new RetailInstallation(GlobalRoot).Check();
+        _rom = null;
+    }
+
+    private CartridgeRom? _rom;
+
+    /// <summary>The installed cartridge, read by CPU address.</summary>
+    public CartridgeRom Rom => _rom ??= new CartridgeRom(new RetailInstallation(GlobalRoot));
+
+    /// <summary>A decoded picture as a Godot image.</summary>
+    public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>
+        Image.CreateFromData(picture.Width, picture.Height, false, Image.Format.Rgba8, picture.Pixels);
 
     public void Install(string imagePath, System.Action<string> progress) => new RetailInstallation(GlobalRoot).Install(imagePath, progress);
 }
