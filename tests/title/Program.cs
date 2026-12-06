@@ -73,7 +73,9 @@ if (args.Length > 0)
 
     // Without a press: every logo, then the opening picture to its end.
     var attract = new Attract(rom, () => false);
-    int frame = 0, giygasStart = -1, fullColour = -1;
+    int frame = 0, giygasStart = -1, fullColour = -1, flashes = 0;
+    bool flashed = false;
+    var flashPalette = HalCompression.Expand(rom.From(WarAgainstGiygasScreen.FlashPalette));
     var shownLogos = new bool[LogoScreen.All.Length];
     foreach (int _ in attract.Run())
     {
@@ -86,6 +88,13 @@ if (args.Length > 0)
             if (capture != null) File.WriteAllBytes(Path.Combine(capture, $"logo-{attract.Logo}.rgba"), screen.Pixels);
         }
         if (attract.Picture == Attract.Shown.WarAgainstGiygas && giygasStart < 0) giygasStart = frame;
+        bool flashing = attract.Display.Palette.Bytes().AsSpan(0, flashPalette.Length).SequenceEqual(flashPalette);
+        if (flashing && !flashed)
+        {
+            if (flashes++ == 0 && capture != null)
+                File.WriteAllBytes(Path.Combine(capture, "giygas-flash.rgba"), new WarAgainstGiygasScreen(rom).Screen(attract.Display.Palette.Bytes()).Pixels);
+        }
+        flashed = flashing;
         if (giygasStart >= 0 && fullColour < 0 && frame == giygasStart + 0xEC + 0x1E0 + 1)
         {
             fullColour = frame;
@@ -97,9 +106,11 @@ if (args.Length > 0)
     foreach (var logo in LogoScreen.All) logos += 28 + logo.HoldFrames + 31;
     if (Array.IndexOf(shownLogos, false) >= 0) throw new InvalidOperationException("A logo was never shown at full brightness.");
     if (giygasStart != logos + 1) throw new InvalidOperationException($"The opening picture began at frame {giygasStart}, expected {logos + 1}.");
-    int opening = 0xEC + 0x1E0 + 0x78 + 0x14A + 0x1E;
+    // Script $035C: fifteen flashes over 480 frames of waits, ended on the 481st frame.
+    if (flashes != 15) throw new InvalidOperationException($"The picture flashed {flashes} times, expected 15.");
+    int opening = 0xEC + 0x1E0 + 0x78 + 481 + 0x14A + 0x1E;
     if (frame != logos + opening || attract.Skipped) throw new InvalidOperationException($"The sequence took {frame} frames, expected {logos + opening}.");
-    Console.WriteLine($"logos {logos} frames; opening picture from frame {giygasStart}, in full colour at {fullColour}; {frame} frames in all");
+    Console.WriteLine($"logos {logos} frames; opening picture from frame {giygasStart}, in full colour at {fullColour}; {flashes} flashes; {frame} frames in all");
 
     // A press during APE's hold ends the sequence.
     int at = 0;

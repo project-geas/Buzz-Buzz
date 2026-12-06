@@ -15,6 +15,9 @@ public sealed class WarAgainstGiygasScreen
 {
     public const int Characters = 0xE15B33, Tilemap = 0xE155D3, Palette = 0xE1A9B7, FlashPalette = 0xE1AA5D;
 
+    /// <summary>The routines its script calls to flash the picture and restore it, and the script itself.</summary>
+    public const int Flash = 0xC0F3B2, Unflash = 0xC0F3E8, FlashScript = 0x035C;
+
     private readonly byte[] _characters, _tilemap;
 
     public WarAgainstGiygasScreen(CartridgeRom rom)

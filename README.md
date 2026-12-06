@@ -23,11 +23,13 @@ retail fixed-point palette fade):
   wol-engine's Super NES background layer, with the retail fades and holds; a press during APE's or HAL's hold cuts
   the sequence short.
 - "The War Against Giygas!": the 8-bit picture, brightening over 180 frames, its palette fading in from black over
-  480 frames, a hold, then a fade to white over 330 frames.
+  480 frames, a hold, the flashes, then a fade to white over 330 frames. The flashes are the game's own entity
+  script ($035C), run by the entity-script interpreter: one handler per command, the retail entity and thread
+  tables, and the retail routines scripts call registered by address.
 
 The logos and the opening picture match retail captures pixel for pixel. Not yet ported: the opening picture's
-colour-added battle background (background 2) and its palette cycling, the entity script it runs before the fade to
-white (and the screen flashes that script drives), and music. Next: those, then the title and file select.
+colour-added battle background (background 2) and its palette cycling, sprites (the draw routines entities name),
+and music. Next: those, then the title and file select.
 
 ## Build
 

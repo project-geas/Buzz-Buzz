@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using Wol.Games.EarthBound.Entities;
 using Wol.Games.EarthBound.Formats;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.Video;
@@ -23,6 +24,10 @@ public sealed class Attract
     public Display Display { get; } = new();
     public Shown Picture { get; private set; }
 
+    /// <summary>The entities and the interpreter that runs their scripts.</summary>
+    public EntityTable Entities { get; } = new();
+    public EntityScripts Scripts { get; }
+
     /// <summary>The logo shown, while <see cref="Picture"/> is <see cref="Shown.Logo"/>.</summary>
     public int Logo { get; private set; }
 
@@ -37,6 +42,17 @@ public sealed class Attract
     {
         _rom = rom;
         _pressed = pressed;
+        var routines = new NativeRoutines();
+        Scripts = new EntityScripts(rom, Entities, routines, new Ram(Entities));
+        routines.Add(WarAgainstGiygasScreen.Flash, () => LoadPalette(WarAgainstGiygasScreen.FlashPalette));
+        routines.Add(WarAgainstGiygasScreen.Unflash, () => LoadPalette(WarAgainstGiygasScreen.Palette));
+    }
+
+    /// <summary>($C0:F3B2, $C0:F3E8) A whole palette decompressed into the buffer and sent at the next blank.</summary>
+    private void LoadPalette(int source)
+    {
+        Display.Palette.Load(HalCompression.Expand(_rom.From(source)));
+        Display.PaletteChanged = true;
     }
 
     /// <summary>Waits <paramref name="frames"/> frames, ending early at a press ($C0:EFE1); <see cref="Skipped"/> tells which.</summary>
@@ -92,8 +108,8 @@ public sealed class Attract
     /// <summary>
     /// ($C0:F33C, $C0:F0D2, $C0:F21E) The opening picture: its palette is kept as the fade's target and the screen starts
     /// black but for colours $20–$2F (background 2's); the screen brightens 1 every 12 frames; after 236 frames the
-    /// palette fades to the picture over 480 frames; the picture holds 120 frames; then the palette fades to white over
-    /// 330 frames and the screen goes black for 30. A press at any wait ends it.
+    /// palette fades to the picture over 480 frames; the picture holds 120 frames; entity script $035C flashes it; then
+    /// the palette fades to white over 330 frames and the screen goes black for 30. A press at any wait ends it.
     /// </summary>
     public IEnumerable<int> WarAgainstGiygas()
     {
@@ -124,6 +140,17 @@ public sealed class Attract
         Display.PaletteChanged = true;
         foreach (int frame in WaitUnlessPressed(0x78)) yield return frame;
         if (Skipped) yield break;
+
+        // The screen's own entity flashes the picture: its script calls the flash and the unflash in turn, faster
+        // and faster, and the fade to white waits for it to end. (Music $AE starts here.)
+        Scripts.Reset();
+        ushort flasher = Scripts.Create(WarAgainstGiygasScreen.FlashScript, 0, 0);
+        while (Entities.Script[flasher] != EntityTable.None)
+        {
+            Scripts.Frame();
+            yield return 0;
+            if (_pressed()) { Scripts.Destroy(flasher); Skipped = true; yield break; }
+        }
 
         // ($C0:F1D2) The fade to white: every colour's target is white (level 100) over 330 frames.
         for (int i = 0; i < Palette.Size; i++) palette.Target[i] = Palette.AtLevel(palette.Colours[i], 100);
