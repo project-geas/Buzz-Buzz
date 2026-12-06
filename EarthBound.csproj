@@ -12,11 +12,12 @@
   <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(Configuration)' == 'ExportRelease'">
     <AllowedReferenceRelatedFileExtensions>.dll.config</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
-  <ItemGroup Condition="'$(Configuration)' == 'Release' or '$(Configuration)' == 'ExportRelease'">
-    <Compile Remove="tests/**/*.cs" />
-  </ItemGroup>
+  <PropertyGroup>
+    <!-- The other projects' generated files are not part of the game's assembly. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/obj/**;**/bin/**</DefaultItemExcludes>
+  </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="gameplay/**/*.cs;tests/install/**/*.cs;tests/title/**/*.cs" />
+    <Compile Remove="gameplay/**/*.cs;tests/**/*.cs" />
     <ProjectReference Include="gameplay/EarthBound.Gameplay.csproj" />
   </ItemGroup>
   <Import Project="$(WolEngineSdkRoot)/WolEngine.props" />

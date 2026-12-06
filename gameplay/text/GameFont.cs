@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using Wol.Games.EarthBound.Installation;
+
+namespace Wol.Games.EarthBound.Text;
+
+/// <summary>
+/// The game's fonts: the table at $C3:F054, five entries of a width table, a graphics table and three flags. The
+/// main font (the first) writes the game's text: one bit a pixel, eight pixels wide, thirty-two bytes a character,
+/// the ink in the rows three to ten of a cell sixteen rows high, and a width the character takes in the text.
+/// </summary>
+public sealed class GameFont
+{
+    /// <summary>The font table.</summary>
+    public const int Table = 0xC3F054;
+
+    /// <summary>The main font, the one the text is written with.</summary>
+    public const int Main = 0;
+
+    /// <summary>The characters a font holds, from the space to the tilde.</summary>
+    public const int Characters = 96;
+
+    private readonly byte[] _widths;
+    private readonly byte[] _graphics;
+    private readonly int _stride;
+
+    /// <summary>The height of a character cell, in pixels.</summary>
+    public int Height { get; }
+
+    /// <param name="rom">The cartridge the font is read from.</param>
+    /// <param name="index">The entry of the font table.</param>
+    public GameFont(CartridgeRom rom, int index)
+    {
+        ReadOnlySpan<byte> entry = rom.From(Table + index * 12);
+        int widths = entry[0] | (entry[1] << 8) | (entry[2] << 16);
+        int graphics = entry[4] | (entry[5] << 8) | (entry[6] << 16);
+        _stride = entry[8] | (entry[9] << 8);
+        Height = entry[10] | (entry[11] << 8);
+        _widths = rom.From(widths)[..Characters].ToArray();
+        _graphics = rom.From(graphics)[..(Characters * _stride)].ToArray();
+    }
+
+    /// <summary>The width a character takes in the text.</summary>
+    public int Width(char character) => _widths[character - ' '];
+
+    /// <summary>How far the text moves on after a character.</summary>
+    public int Advance(char character) => Width(character) + 1;
+
+    /// <summary>Whether the pixel at (column, row) of a character's cell is ink.</summary>
+    public bool Ink(char character, int column, int row) =>
+        (_graphics[(character - ' ') * _stride + row] & (0x80 >> column)) == 0;
+}

@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Wol.Games.EarthBound;
+using Wol.Games.EarthBound.Fileselect;
+using Wol.Games.EarthBound.Scenes.Fileselect;
 using Wol.Games.EarthBound.Runtime;
 using Wol.Games.EarthBound.Title;
 
@@ -63,6 +65,9 @@ public partial class AttractScene : Control
         {
             _done = true;
             GD.Print("ATTRACT_DONE ", _attract.Result, " ", _frame);
+            // The title leads to the file select.
+            if (_attract.Result == Attract.Outcome.FileSelect)
+                _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(FileSelectScene.Scene);
             return;
         }
         _attract.Display.VerticalBlank();
