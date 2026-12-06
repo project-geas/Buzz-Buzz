@@ -27,9 +27,13 @@ retail fixed-point palette fade):
   script ($035C), run by the entity-script interpreter: one handler per command, the retail entity and thread
   tables, and the retail routines scripts call registered by address.
 
-The logos and the opening picture match retail captures pixel for pixel. Not yet ported: the opening picture's
-colour-added battle background (background 2) and its palette cycling, sprites (the draw routines entities name),
-and music. Next: those, then the title and file select.
+The logos, the opening picture and the title screen match retail captures pixel for pixel. The title is the
+retail's own script ($0314) with its palette script ($0315) and the nine letter scripts ($0316–$031E), run by the
+entity-script interpreter; a press of A, B or Start leaves it for the file select.
+
+Not yet ported: the opening picture's colour-added battle background (background 2) and its palette cycling, the
+file select and its Settings entry, the opening scene after New Game, and music. Next: the file select, then the
+opening scene.
 
 ## Build
 
