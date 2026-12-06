@@ -1,0 +1,24 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Wol.Games.EarthBound</RootNamespace>
+    <AssemblyName>EarthBound</AssemblyName>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WolEngineSdkRoot>$(MSBuildProjectDirectory)/addons/wol_engine/platforms/$(WolEngineTarget)</WolEngineSdkRoot>
+    <GodotApiConfiguration Condition="'$(Configuration)' == 'Release'">Release</GodotApiConfiguration>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(Configuration)' == 'ExportRelease'">
+    <AllowedReferenceRelatedFileExtensions>.dll.config</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Release' or '$(Configuration)' == 'ExportRelease'">
+    <Compile Remove="tests/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="gameplay/**/*.cs;tests/install/**/*.cs" />
+    <ProjectReference Include="gameplay/EarthBound.Gameplay.csproj" />
+  </ItemGroup>
+  <Import Project="$(WolEngineSdkRoot)/WolEngine.props" />
+  <Import Project="$(WolEngineSdkRoot)/GodotApi.props" />
+</Project>

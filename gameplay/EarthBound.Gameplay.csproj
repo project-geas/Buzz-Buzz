@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Optimize>true</Optimize>
+    <RootNamespace>Wol.Games.EarthBound</RootNamespace>
+    <AssemblyName>EarthBound.Gameplay</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <EmbedAllSources>false</EmbedAllSources>
+  </PropertyGroup>
+  <Import Project="$(WolEngineCoreRoot)/WolEngine.Core.props" />
+  <Import Project="$(WolEngineCoreRoot)/WolEngine.SNES.props" />
+</Project>
