@@ -28,6 +28,12 @@ public sealed class TitleScreen
     /// <summary>$9641: 0 while the title plays, 1 once script $0314 is done, 2 while the letters glow.</summary>
     public int State { get; private set; }
 
+    /// <summary>
+    /// The title's picture is complete: the letters have slid in and the background's palette fade ($C0:ECB7)
+    /// begins, or, when the title is shown at once, the palettes are already final ($C0:ED5C).
+    /// </summary>
+    public bool Built { get; private set; }
+
     /// <summary>The title was left by a press: the file select follows ($C3:F3C5's result).</summary>
     public bool Chosen { get; private set; }
 
@@ -166,6 +172,7 @@ public sealed class TitleScreen
     /// <summary>($C0:ECB7) The background's palettes become the target; the background fades in from black over 165 frames.</summary>
     private void FadeInBackground()
     {
+        Built = true;
         Display.PaletteUpload = 0;
         _game.Decompress(BackgroundPalettes, 0x7E0200);
         Display.Palette.Colours.AsSpan().CopyTo(Display.Palette.Target);
@@ -177,6 +184,7 @@ public sealed class TitleScreen
     /// <summary>($C0:ED5C) Every palette at its final colours: the background's, then the letters' and their glow.</summary>
     private void ShowAtOnce()
     {
+        Built = true;
         Display.PaletteUpload = 0;
         _game.Decompress(BackgroundPalettes, 0x7E0200);
         LoadLetterPalettes(0);

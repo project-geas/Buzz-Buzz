@@ -2,7 +2,7 @@
 // Usage: dotnet run --project tests/title/TitleContracts.csproj -- [INSTALL_ROOT [CAPTURE_DIR]]
 // With an installation: the attract sequence's timing and pictures; CAPTURE_DIR receives raw 256×224 RGBA screens
 // (logo-N.rgba at each logo's full brightness, giygas.rgba once its palette has faded in, giygas-flash.rgba at the
-// first flash, title.rgba once the title is built) for comparison with retail.
+// first flash, title.rgba once the title's picture is complete) for comparison with retail.
 using System;
 using System.IO;
 using Wol.Games.EarthBound;
@@ -81,7 +81,7 @@ if (args.Length > 0)
     // Without a press: every logo, the opening picture, the title built up, then on to the demos.
     var game = new EarthBoundGame(rom);
     var attract = new Attract(game);
-    int frame = 0, giygasStart = -1, fullColour = -1, flashes = 0, titleStart = -1, titleBuilt = -1;
+    int frame = 0, giygasStart = -1, fullColour = -1, flashes = 0, titleStart = -1, titleBuilt = -1, titleDone = -1;
     bool flashed = false;
     var flashPalette = HalCompression.Expand(rom.From(WarAgainstGiygasScreen.FlashPalette));
     var shownLogos = new bool[LogoScreen.All.Length];
@@ -118,11 +118,12 @@ if (args.Length > 0)
         if (flashing && !flashed && flashes++ == 0) Save("giygas-flash.rgba", game);
         flashed = flashing;
         if (attract.Picture == Attract.Shown.Title && titleStart < 0) titleStart = frame;
-        if (titleStart >= 0 && titleBuilt < 0 && attract.Title.State == 1)
+        if (titleStart >= 0 && titleBuilt < 0 && attract.Title.Built)
         {
             titleBuilt = frame;
             Save("title.rgba", game);
         }
+        if (titleStart >= 0 && titleDone < 0 && attract.Title.State == 1) titleDone = frame;
     }
     int logos = 0;
     foreach (var logo in LogoScreen.All) logos += 28 + logo.HoldFrames + 31;
@@ -132,9 +133,9 @@ if (args.Length > 0)
     if (flashes != 15) throw new InvalidOperationException($"The picture flashed {flashes} times, expected 15.");
     int opening = 0xEC + 0x1E0 + 0x78 + 481 + 0x14A + 0x1E;
     if (titleStart != logos + opening + 1) throw new InvalidOperationException($"The title began at frame {titleStart}, expected {logos + opening + 1}.");
-    if (titleBuilt < 0 || attract.Skipped || attract.Result != Attract.Outcome.Demos)
-        throw new InvalidOperationException($"The title was not built and played out (built at {titleBuilt}, result {attract.Result}).");
-    Console.WriteLine($"logos {logos} frames; opening from {giygasStart}, full colour at {fullColour}, {flashes} flashes; title from {titleStart}, built at {titleBuilt}; {frame} frames in all ({watch.ElapsedMilliseconds} ms with no picture drawn)");
+    if (titleBuilt < 0 || titleDone < 0 || attract.Skipped || attract.Result != Attract.Outcome.Demos)
+        throw new InvalidOperationException($"The title was not built and played out (built at {titleBuilt}, done at {titleDone}, result {attract.Result}).");
+    Console.WriteLine($"logos {logos} frames; opening from {giygasStart}, full colour at {fullColour}, {flashes} flashes; title from {titleStart}, built at {titleBuilt}, done at {titleDone}; {frame} frames in all ({watch.ElapsedMilliseconds} ms with no picture drawn)");
 
     // A press during APE's hold: the title at once; a press there leads to the file select.
     var cutGame = new EarthBoundGame(rom);

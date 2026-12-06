@@ -20,5 +20,6 @@
     <ProjectReference Include="gameplay/EarthBound.Gameplay.csproj" />
   </ItemGroup>
   <Import Project="$(WolEngineSdkRoot)/WolEngine.props" />
+  <Import Project="$(WolEngineCoreRoot)/WolEngine.SNES.props" />
   <Import Project="$(WolEngineSdkRoot)/GodotApi.props" />
 </Project>

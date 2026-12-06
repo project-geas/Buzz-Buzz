@@ -39,7 +39,12 @@ public sealed class Sprites
     public int Layer { get; set; }
 
     /// <param name="memory">The bytes at a 24-bit address (spritemaps are read from the cartridge).</param>
-    public Sprites(Func<int, ReadOnlySpan<byte>> memory) => _memory = memory;
+    public Sprites(Func<int, ReadOnlySpan<byte>> memory)
+    {
+        _memory = memory;
+        // The console's own reset state ($C0:927C): the buffer being built starts, every sprite at Y $E0.
+        BeginFrame();
+    }
 
     /// <summary>($C0:88B1) Empties the layers and starts the buffer being built: every sprite at Y $E0.</summary>
     public void BeginFrame()
