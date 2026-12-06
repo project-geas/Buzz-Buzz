@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Wol.Games.EarthBound;
 using Wol.Games.EarthBound.Runtime;
 using Wol.Games.EarthBound.Title;
 
@@ -15,14 +16,13 @@ namespace Wol.Games.EarthBound.Scenes.Title;
 /// </summary>
 public partial class AttractScene : Control
 {
+    private EarthBoundGame _game = null!;
     private Attract _attract = null!;
     private IEnumerator<int> _run = null!;
     private RetailContent _content = null!;
     private TextureRect _view = null!;
-    private LogoScreen?[] _logos = new LogoScreen?[LogoScreen.All.Length];
-    private WarAgainstGiygasScreen? _giygas;
-    private Attract.Shown _drawn = Attract.Shown.Nothing;
-    private int _drawnLogo = -1, _frame;
+    private ImageTexture? _texture;
+    private int _frame;
     private string? _capture;
     private readonly HashSet<int> _captureFrames = new();
     private bool _done;
@@ -40,7 +40,8 @@ public partial class AttractScene : Control
             if (argument.StartsWith("--capture-frames=", StringComparison.Ordinal))
                 foreach (string number in argument["--capture-frames=".Length..].Split(',')) _captureFrames.Add(int.Parse(number));
         }
-        _attract = new Attract(_content.Rom, Pressed);
+        _game = new EarthBoundGame(_content.Rom);
+        _attract = new Attract(_game);
         _run = _attract.Run().GetEnumerator();
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
@@ -57,10 +58,11 @@ public partial class AttractScene : Control
     public override void _PhysicsProcess(double delta)
     {
         if (_done) return;
+        _game.NewlyPressed = Pressed();
         if (!_run.MoveNext())
         {
             _done = true;
-            GD.Print(_attract.Skipped ? "ATTRACT_SKIPPED " : "ATTRACT_DONE ", _frame);
+            GD.Print("ATTRACT_DONE ", _attract.Result, " ", _frame);
             return;
         }
         _attract.Display.VerticalBlank();
@@ -71,21 +73,10 @@ public partial class AttractScene : Control
 
     private void Present()
     {
-        var display = _attract.Display;
-        if (display.PaletteChanged || _attract.Picture != _drawn || _attract.Logo != _drawnLogo)
-        {
-            display.PaletteChanged = false;
-            _drawn = _attract.Picture;
-            _drawnLogo = _attract.Logo;
-            byte[] cgram = display.Palette.Bytes();
-            var screen = _attract.Picture switch
-            {
-                Attract.Shown.Logo => (_logos[_attract.Logo] ??= new LogoScreen(_content.Rom, LogoScreen.All[_attract.Logo])).Screen(cgram),
-                Attract.Shown.WarAgainstGiygas => (_giygas ??= new WarAgainstGiygasScreen(_content.Rom)).Screen(cgram),
-                _ => null,
-            };
-            _view.Texture = screen == null ? null : ImageTexture.CreateFromImage(RetailContent.ImageOf(screen));
-        }
+        var display = _game.Display;
+        var image = RetailContent.ImageOf(display.Video.Render());
+        if (_texture == null) { _texture = ImageTexture.CreateFromImage(image); _view.Texture = _texture; }
+        else _texture.Update(image);
         float level = (display.Brightness & Video.Display.Blanked) != 0 ? 0 : display.Brightness / 15f;
         _view.SelfModulate = new Color(level, level, level);
     }
@@ -97,11 +88,20 @@ public partial class AttractScene : Control
         GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_capture!, $"frame-{frame:D5}.png"));
     }
 
-    /// <summary>A button newly pressed this frame ($006D).</summary>
-    private static bool Pressed()
+    private static readonly (string Action, ushort Button)[] Buttons =
     {
-        foreach (string action in new[] { "ps_cross", "ps_circle", "ps_square", "ps_triangle", "ps_start", "ps_select", "ps_l1", "ps_r1" })
-            if (Input.IsActionJustPressed(action)) return true;
-        return false;
+        ("ps_cross", EarthBoundGame.ButtonA), ("ps_circle", EarthBoundGame.ButtonB), ("ps_square", EarthBoundGame.ButtonY),
+        ("ps_triangle", EarthBoundGame.ButtonX), ("ps_start", EarthBoundGame.ButtonStart), ("ps_select", EarthBoundGame.ButtonSelect),
+        ("ps_l1", EarthBoundGame.ButtonL), ("ps_r1", EarthBoundGame.ButtonR), ("ps_up", EarthBoundGame.ButtonUp),
+        ("ps_down", EarthBoundGame.ButtonDown), ("ps_left", EarthBoundGame.ButtonLeft), ("ps_right", EarthBoundGame.ButtonRight),
+    };
+
+    /// <summary>The console's buttons newly pressed this frame ($006D).</summary>
+    private static ushort Pressed()
+    {
+        ushort buttons = 0;
+        foreach (var (action, button) in Buttons)
+            if (InputMap.HasAction(action) && Input.IsActionJustPressed(action)) buttons |= button;
+        return buttons;
     }
 }

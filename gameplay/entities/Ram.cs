@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 
 namespace Wol.Games.EarthBound.Entities;
 
@@ -12,7 +13,15 @@ public sealed class Ram
 {
     private readonly EntityTable _entities;
 
+    private readonly Dictionary<int, (Func<ushort> Read, Action<ushort> Write)> _words = new();
+
     public Ram(EntityTable entities) => _entities = entities;
+
+    /// <summary>Binds the word at <paramref name="address"/> to the state that holds it.</summary>
+    public void Bind(int address, Func<ushort> read, Action<ushort> write)
+    {
+        if (!_words.TryAdd(address & 0xFFFF, (read, write))) throw new InvalidOperationException($"WRAM ${address & 0xFFFF:X4} is bound twice.");
+    }
 
     /// <summary>The word array and index an address falls in, for the entity and thread tables.</summary>
     private (ushort[] Words, int Index, bool High) Locate(int address)
@@ -40,6 +49,7 @@ public sealed class Ram
 
     public ushort Read16(int address)
     {
+        if (_words.TryGetValue(address & 0xFFFF, out var word)) return word.Read();
         var (words, index, high) = Locate(address);
         if (!high) return words[index];
         return (ushort)((words[index] >> 8) | (Read8(address + 1) << 8));
@@ -47,12 +57,16 @@ public sealed class Ram
 
     public byte Read8(int address)
     {
+        if (_words.TryGetValue(address & 0xFFFF, out var lowWord)) return (byte)lowWord.Read();
+        if (_words.TryGetValue((address - 1) & 0xFFFF, out var highWord)) return (byte)(highWord.Read() >> 8);
         var (words, index, high) = Locate(address);
         return (byte)(high ? words[index] >> 8 : words[index]);
     }
 
     public void Write8(int address, byte value)
     {
+        if (_words.TryGetValue(address & 0xFFFF, out var lowWord)) { lowWord.Write((ushort)((lowWord.Read() & 0xFF00) | value)); return; }
+        if (_words.TryGetValue((address - 1) & 0xFFFF, out var highWord)) { highWord.Write((ushort)((highWord.Read() & 0x00FF) | (value << 8))); return; }
         var (words, index, high) = Locate(address);
         words[index] = high ? (ushort)((words[index] & 0x00FF) | (value << 8)) : (ushort)((words[index] & 0xFF00) | value);
     }

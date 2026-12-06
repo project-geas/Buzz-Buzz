@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-using Wol.Engine.Imaging;
-using Wol.Engine.SNES;
-using Wol.Games.EarthBound.Formats;
-using Wol.Games.EarthBound.Installation;
 
 namespace Wol.Games.EarthBound.Title;
 
@@ -11,7 +7,7 @@ namespace Wol.Games.EarthBound.Title;
 /// HAL Laboratory. Each is one background (BG3 in mode 1: 2 bits per pixel, characters at VRAM $0000, a 32 × 32
 /// tilemap at VRAM $4000, nothing scrolled), its compressed characters, tilemap and CGRAM all on the cartridge.
 /// </summary>
-public sealed class LogoScreen
+public static class LogoScreen
 {
     /// <summary>Where each logo's characters, tilemap and palette are, as the loader's operands give them.</summary>
     public sealed record Source(string Name, int Characters, int Tilemap, int Palette, int HoldFrames, bool Skippable);
@@ -33,15 +29,23 @@ public sealed class LogoScreen
     /// <summary>A press during APE's or HAL's hold fades out faster: steps of 2 every frame.</summary>
     public const int SkipFadeStep = 2, SkipFadeFrames = 1;
 
-    private readonly byte[] _characters, _tilemap;
-
-    public LogoScreen(CartridgeRom rom, Source source)
+    /// <summary>
+    /// ($C0:EE68) Loads logo <paramref name="logo"/>: mode 1, background 3's tilemap at VRAM $4000 and characters at
+    /// $0000, background 3 alone on the main screen; its characters (32 KiB from WRAM $7F:0000), tilemap (2 KiB from
+    /// $7E:8000) and palette ($7E:0200, sent at the next vertical blank).
+    /// </summary>
+    public static void Load(EarthBoundGame game, int logo)
     {
-        _characters = HalCompression.Expand(rom.From(source.Characters));
-        _tilemap = HalCompression.Expand(rom.From(source.Tilemap));
+        var display = game.Display;
+        var source = All[logo];
+        display.SetMode(1);
+        display.SetBackground(2, 0, 0x4000, 0x0000);
+        display.MainScreen = 0x04;
+        game.Decompress(source.Characters, 0x7F0000);
+        game.Decompress(source.Tilemap, 0x7E8000);
+        game.Decompress(source.Palette, 0x7E0200);
+        display.TransferToVram(0, 0x0000, game.Read(0x7F0000), 0x8000);
+        display.TransferToVram(0, 0x4000, game.Read(0x7E8000), 0x0800);
+        display.PaletteUpload = Video.Display.UploadAll;
     }
-
-    /// <summary>The visible screen with <paramref name="cgram"/>: the backdrop (colour 0) under the background, 256 × 224.</summary>
-    public RasterImage Screen(byte[] cgram) =>
-        SnesBackground.Screen(SnesBackground.Render(_characters, 2, _tilemap, 32, 32, cgram), SnesColor.ToRgba32(SnesColor.Word(cgram, 0)));
 }

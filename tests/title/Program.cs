@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Usage: dotnet run --project tests/title/TitleContracts.csproj -- [INSTALL_ROOT [CAPTURE_DIR]]
 // With an installation: the attract sequence's timing and pictures; CAPTURE_DIR receives raw 256×224 RGBA screens
-// (logo-N.rgba at each logo's full brightness, giygas.rgba once its palette has faded in) for comparison with retail.
+// (logo-N.rgba at each logo's full brightness, giygas.rgba once its palette has faded in, giygas-flash.rgba at the
+// first flash, title.rgba once the title is built) for comparison with retail.
 using System;
 using System.IO;
+using Wol.Games.EarthBound;
 using Wol.Games.EarthBound.Formats;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.Title;
@@ -27,7 +29,7 @@ byte[] expected = { 0x11, 0x22, 0x33, 0x44, 0x44, 0x55, 0x66, 0x55, 0x66, 0xFE, 
 if (!expanded.AsSpan().SequenceEqual(expected)) throw new InvalidOperationException("HAL decompression: " + Convert.ToHexString(expanded));
 
 // Blocking fades: in, 1 every 2 frames: levels 1..14 held 2 frames each, then 15 at once; out: 14..0, then blanked.
-var display = new Display();
+var display = new Display(new byte[0x20000], _ => ReadOnlySpan<byte>.Empty);
 int frames = 0;
 foreach (int _ in display.FadeIn(1, 2)) frames++;
 if (frames != 28 || display.Brightness != 15) throw new InvalidOperationException($"Fade in took {frames} frames to {display.Brightness}.");
@@ -46,7 +48,7 @@ if (display.Brightness != 15 || display.BrightnessFading) throw new InvalidOpera
 
 // The palette fade's fixed point: red 0 -> 31 over 480 frames steps 7936 / 480 = 16 a frame and ends at 30
 // (the finish sets the target); red 31 -> 0 over 480 steps -16 and ends at 1.
-var palette = new Palette();
+var palette = new Palette(new byte[0x20000]);
 palette.Target[1] = 0x001F;
 palette.Colours[2] = 0x001F;
 palette.Target[2] = 0x0000;
@@ -70,36 +72,56 @@ if (args.Length > 0)
     var rom = new CartridgeRom(new RetailInstallation(args[0]));
     string? capture = args.Length > 1 ? args[1] : null;
     if (capture != null) Directory.CreateDirectory(capture);
+    void Save(string name, EarthBoundGame g)
+    {
+        var screen = g.Display.Video.Render();
+        if (capture != null) File.WriteAllBytes(Path.Combine(capture, name), screen.Pixels);
+    }
 
-    // Without a press: every logo, then the opening picture to its end.
-    var attract = new Attract(rom, () => false);
-    int frame = 0, giygasStart = -1, fullColour = -1, flashes = 0;
+    // Without a press: every logo, the opening picture, the title built up, then on to the demos.
+    var game = new EarthBoundGame(rom);
+    var attract = new Attract(game);
+    int frame = 0, giygasStart = -1, fullColour = -1, flashes = 0, titleStart = -1, titleBuilt = -1;
     bool flashed = false;
     var flashPalette = HalCompression.Expand(rom.From(WarAgainstGiygasScreen.FlashPalette));
     var shownLogos = new bool[LogoScreen.All.Length];
+    var watch = System.Diagnostics.Stopwatch.StartNew();
     foreach (int _ in attract.Run())
     {
-        attract.Display.VerticalBlank();
+        game.Display.VerticalBlank();
         frame++;
-        if (attract.Picture == Attract.Shown.Logo && attract.Display.Brightness == 15 && !shownLogos[attract.Logo])
+        if (Environment.GetEnvironmentVariable("EB_TRACE") != null && frame % 100 == 0) Console.Error.WriteLine($"frame {frame} {attract.Picture} title {attract.Title.State}");
+        if (frame > 6000)
+        {
+            var e = game.Entities;
+            var active = new System.Text.StringBuilder();
+            for (ushort s = e.ActiveHead; s != Wol.Games.EarthBound.Entities.EntityTable.None; s = e.NextEntity[s])
+            {
+                active.Append($" [{s}: script {e.Script[s]:X4} at {e.X[s]},{e.Y[s]} frame {e.Frame[s]:X4}");
+                for (ushort t = e.FirstThread[s]; (short)t >= 0; t = e.NextThread[t]) active.Append($" thread {t} {e.Bank[t]:X2}:{e.Position[t]:X4} wait {e.Wait[t]}");
+                active.Append(']');
+            }
+            throw new InvalidOperationException($"Still running at frame {frame}: picture {attract.Picture}, title state {attract.Title.State};{active}");
+        }
+        if (attract.Picture == Attract.Shown.Logo && game.Display.Brightness == 15 && !shownLogos[attract.Logo])
         {
             shownLogos[attract.Logo] = true;
-            var screen = new LogoScreen(rom, LogoScreen.All[attract.Logo]).Screen(attract.Display.Palette.Bytes());
-            if (capture != null) File.WriteAllBytes(Path.Combine(capture, $"logo-{attract.Logo}.rgba"), screen.Pixels);
+            Save($"logo-{attract.Logo}.rgba", game);
         }
         if (attract.Picture == Attract.Shown.WarAgainstGiygas && giygasStart < 0) giygasStart = frame;
-        bool flashing = attract.Display.Palette.Bytes().AsSpan(0, flashPalette.Length).SequenceEqual(flashPalette);
-        if (flashing && !flashed)
-        {
-            if (flashes++ == 0 && capture != null)
-                File.WriteAllBytes(Path.Combine(capture, "giygas-flash.rgba"), new WarAgainstGiygasScreen(rom).Screen(attract.Display.Palette.Bytes()).Pixels);
-        }
-        flashed = flashing;
         if (giygasStart >= 0 && fullColour < 0 && frame == giygasStart + 0xEC + 0x1E0 + 1)
         {
             fullColour = frame;
-            var screen = new WarAgainstGiygasScreen(rom).Screen(attract.Display.Palette.Bytes());
-            if (capture != null) File.WriteAllBytes(Path.Combine(capture, "giygas.rgba"), screen.Pixels);
+            Save("giygas.rgba", game);
+        }
+        bool flashing = attract.Picture == Attract.Shown.WarAgainstGiygas && game.Display.Video.Cgram.AsSpan(0, flashPalette.Length).SequenceEqual(flashPalette);
+        if (flashing && !flashed && flashes++ == 0) Save("giygas-flash.rgba", game);
+        flashed = flashing;
+        if (attract.Picture == Attract.Shown.Title && titleStart < 0) titleStart = frame;
+        if (titleStart >= 0 && titleBuilt < 0 && attract.Title.State == 1)
+        {
+            titleBuilt = frame;
+            Save("title.rgba", game);
         }
     }
     int logos = 0;
@@ -109,13 +131,29 @@ if (args.Length > 0)
     // Script $035C: fifteen flashes over 480 frames of waits, ended on the 481st frame.
     if (flashes != 15) throw new InvalidOperationException($"The picture flashed {flashes} times, expected 15.");
     int opening = 0xEC + 0x1E0 + 0x78 + 481 + 0x14A + 0x1E;
-    if (frame != logos + opening || attract.Skipped) throw new InvalidOperationException($"The sequence took {frame} frames, expected {logos + opening}.");
-    Console.WriteLine($"logos {logos} frames; opening picture from frame {giygasStart}, in full colour at {fullColour}; {flashes} flashes; {frame} frames in all");
+    if (titleStart != logos + opening + 1) throw new InvalidOperationException($"The title began at frame {titleStart}, expected {logos + opening + 1}.");
+    if (titleBuilt < 0 || attract.Skipped || attract.Result != Attract.Outcome.Demos)
+        throw new InvalidOperationException($"The title was not built and played out (built at {titleBuilt}, result {attract.Result}).");
+    Console.WriteLine($"logos {logos} frames; opening from {giygasStart}, full colour at {fullColour}, {flashes} flashes; title from {titleStart}, built at {titleBuilt}; {frame} frames in all ({watch.ElapsedMilliseconds} ms with no picture drawn)");
 
-    // A press during APE's hold ends the sequence.
-    int at = 0;
-    var cut = new Attract(rom, () => at == 28 + 180 + 31 + 40);
-    foreach (int _ in cut.Run()) at++;
-    if (!cut.Skipped || cut.Picture != Attract.Shown.Logo || cut.Logo != 1) throw new InvalidOperationException("A press during APE's hold did not end the sequence.");
+    // A press during APE's hold: the title at once; a press there leads to the file select.
+    var cutGame = new EarthBoundGame(rom);
+    var cut = new Attract(cutGame);
+    int at = 0, quickTitle = -1;
+    foreach (int _ in cut.Run())
+    {
+        cutGame.Display.VerticalBlank();
+        at++;
+        if (cut.Picture == Attract.Shown.Title && quickTitle < 0) quickTitle = at;
+        cutGame.NewlyPressed = at == 28 + 180 + 31 + 40 || (quickTitle > 0 && at == quickTitle + 200) ? EarthBoundGame.ButtonA : (ushort)0;
+    }
+    if (!cut.Skipped || quickTitle < 0 || cut.Result != Attract.Outcome.FileSelect)
+        throw new InvalidOperationException($"A press during APE's hold and on the title did not lead to the file select ({cut.Result}).");
+    Console.WriteLine($"cut short: the title from frame {quickTitle}, the file select after {at}");
+
+    // The picture's cost.
+    watch.Restart();
+    for (int i = 0; i < 60; i++) game.Display.Video.Render();
+    Console.WriteLine($"one picture drawn in {watch.ElapsedMilliseconds / 60.0:F1} ms");
 }
-Console.WriteLine("TITLE_CONTRACTS_OK: HAL decompression, blocking and NMI brightness fades, the palette fade's fixed point, and the attract sequence's timing, pictures and skip");
+Console.WriteLine("TITLE_CONTRACTS_OK: HAL decompression, blocking and NMI brightness fades, the palette fade's fixed point, and the attract sequence's timing, pictures, title and presses");

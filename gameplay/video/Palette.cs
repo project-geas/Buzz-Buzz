@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Runtime.InteropServices;
 
 namespace Wol.Games.EarthBound.Video;
 
@@ -16,8 +17,14 @@ public sealed class Palette
     /// <summary>The buffer the screen is drawn with.</summary>
     public ushort[] Colours { get; } = new ushort[Size];
 
-    /// <summary>Where a fade goes (WRAM $7F:0000).</summary>
-    public ushort[] Target { get; } = new ushort[Size];
+    private readonly byte[] _wram;
+
+    /// <param name="wram">The console's 128 KiB of WRAM ($7E:0000–$7F:FFFF): a fade's target is kept at $7F:0000,
+    /// where the game also decompresses and copies other data.</param>
+    public Palette(byte[] wram) => _wram = wram;
+
+    /// <summary>Where a fade goes (WRAM $7F:0000, 256 little-endian words).</summary>
+    public Span<ushort> Target => MemoryMarshal.Cast<byte, ushort>(_wram.AsSpan(0x10000, Size * 2));
 
     private readonly short[] _stepRed = new short[Size], _stepGreen = new short[Size], _stepBlue = new short[Size];
     private readonly short[] _red = new short[Size], _green = new short[Size], _blue = new short[Size];
@@ -26,6 +33,18 @@ public sealed class Palette
     public void Load(ReadOnlySpan<byte> cgram)
     {
         for (int i = 0; i < Size && i * 2 + 1 < cgram.Length; i++) Colours[i] = (ushort)(cgram[i * 2] | (cgram[i * 2 + 1] << 8));
+    }
+
+    /// <summary>Writes little-endian bytes into the buffer from byte <paramref name="offset"/> (WRAM $7E:0200 + offset).</summary>
+    public void Write(int offset, ReadOnlySpan<byte> bytes)
+    {
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            int at = offset + i;
+            if (at >= Size * 2) throw new ArgumentOutOfRangeException(nameof(bytes), "The write runs past the CGRAM buffer.");
+            int colour = at >> 1;
+            Colours[colour] = (at & 1) == 0 ? (ushort)((Colours[colour] & 0xFF00) | bytes[i]) : (ushort)((Colours[colour] & 0x00FF) | (bytes[i] << 8));
+        }
     }
 
     /// <summary>The buffer as little-endian CGRAM bytes.</summary>
@@ -48,8 +67,9 @@ public sealed class Palette
             for (int i = group * 16; i < group * 16 + 16; i++)
             {
                 ushort present = Colours[i];
-                if ((groups & 1) == 0) Target[i] = present;
-                ushort target = Target[i];
+                var targets = Target;
+                if ((groups & 1) == 0) targets[i] = present;
+                ushort target = targets[i];
                 _stepRed[i] = Rate(target & 0x1F, present & 0x1F, frames);
                 _stepGreen[i] = Rate((target >> 5) & 0x1F, (present >> 5) & 0x1F, frames);
                 _stepBlue[i] = Rate((target >> 10) & 0x1F, (present >> 10) & 0x1F, frames);
@@ -103,7 +123,7 @@ public sealed class Palette
     }
 
     /// <summary>Ends a fade ($C4:9740): the buffer becomes the target.</summary>
-    public void FinishFade() => Array.Copy(Target, Colours, Size);
+    public void FinishFade() => Target.CopyTo(Colours);
 
     /// <summary>
     /// A colour at <paramref name="level"/> ($C4:9496): below 50 each channel is scaled by level × 5 / 256 (a product

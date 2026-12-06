@@ -1,26 +1,124 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using System;
 using System.Collections.Generic;
+using Wol.Engine.SNES;
 
 namespace Wol.Games.EarthBound.Video;
 
 /// <summary>
-/// What the game shows the console each frame: screen brightness (INIDISP's shadow, $0D: 0–15, or $80 for a blanked
-/// screen) and the CGRAM buffer. The game's code runs as frame iterators (each step is one wait for the next frame,
-/// $C0:8756); the vertical blank between frames (<see cref="VerticalBlank"/>) runs the NMI's brightness fade.
+/// The console's picture as the game drives it: the PPU (<see cref="Video"/>), the register shadows the game writes
+/// and the vertical blank copies, the CGRAM buffer, the sprite buffers, and transfers into VRAM. The game's code runs
+/// as frame iterators (each step is one wait for the next frame, $C0:8756); <see cref="VerticalBlank"/> between
+/// frames is the NMI ($C0:8170): sprites and scrolling from the finished buffer, the CGRAM buffer if marked, queued
+/// VRAM transfers, the brightness fade and the screen registers.
 /// </summary>
 public sealed class Display
 {
     public const int Blanked = 0x80;
 
-    /// <summary>INIDISP's shadow: brightness 0–15, or <see cref="Blanked"/>.</summary>
+    /// <summary>What <see cref="PaletteUpload"/> sends ($C0:8F98): colours 0–127, 128–255, or all.</summary>
+    public const int UploadBackgrounds = 0x08, UploadSprites = 0x10, UploadAll = 0x18;
+
+    public SnesVideo Video { get; } = new();
+
+    /// <summary>INIDISP's shadow ($0D): brightness 0–15, or <see cref="Blanked"/>.</summary>
     public int Brightness { get; set; } = Blanked;
 
-    public Palette Palette { get; } = new();
+    /// <summary>The CGRAM buffer ($7E:0200) and its fade engine.</summary>
+    public Palette Palette { get; }
 
-    /// <summary>The palette changed and is to be drawn again ($0030 marks it for the NMI's CGRAM upload).</summary>
-    public bool PaletteChanged { get; set; } = true;
+    /// <summary>$0030: which part of the CGRAM buffer the next vertical blank sends (0: none).</summary>
+    public int PaletteUpload { get; set; }
+
+    /// <summary>The main-screen layers' shadow ($1A), sent each vertical blank.</summary>
+    public byte MainScreen { get; set; }
+
+    /// <summary>BGMODE's shadow ($0F).</summary>
+    public byte BackgroundMode { get; private set; }
+
+    /// <summary>The sprite buffers and the frame's scroll positions.</summary>
+    public Sprites Sprites { get; }
 
     private int _fadeStep, _fadePeriod, _fadeCounter;
+    private readonly List<(int Mode, int Address, byte[] Data)> _transfers = new();
+    private int _transferBudget;
+
+    public Display(byte[] scratch, Func<int, ReadOnlySpan<byte>> rom)
+    {
+        Palette = new Palette(scratch);
+        Sprites = new Sprites(rom);
+    }
+
+    // ---- Registers.
+
+    /// <summary>($C0:8D79) The background mode, keeping BGMODE's tile-size bits.</summary>
+    public void SetMode(int mode)
+    {
+        BackgroundMode = (byte)((BackgroundMode & 0xF0) | (mode & 0x0F));
+        Video.BackgroundMode = BackgroundMode;
+    }
+
+    /// <summary>($C0:8D92) OBSEL: sprite sizes and characters.</summary>
+    public void SetObjects(int obsel) => Video.ObjectSelect = (byte)obsel;
+
+    /// <summary>
+    /// ($C0:8D9E, $C0:8DDE, $C0:8E1C, $C0:8E5C) Background <paramref name="layer"/>'s tilemap (VRAM word address and
+    /// size) and characters (VRAM word address); its scroll shadows return to 0.
+    /// </summary>
+    public void SetBackground(int layer, int size, int tilemap, int characters)
+    {
+        Video.ScreenBase[layer] = (byte)(((tilemap >> 8) & 0xFC) | (size & 3));
+        Video.CharacterBase[layer] = (byte)((characters >> 12) & 0x0F);
+        Sprites.Scroll[layer * 2] = 0;
+        Sprites.Scroll[layer * 2 + 1] = 0;
+    }
+
+    // ---- VRAM.
+
+    /// <summary>
+    /// ($C0:8616) Copies <paramref name="data"/> to VRAM at word <paramref name="address"/> by DMA, in one of the
+    /// game's transfer modes ($C0:8FB0, a multiple of 3): at once while the screen is blanked, otherwise at the next
+    /// vertical blank. A frame takes at most $1200 bytes of queued transfers.
+    /// </summary>
+    public void TransferToVram(int mode, int address, ReadOnlySpan<byte> data, int size)
+    {
+        if ((Brightness & Blanked) != 0) { Transfer(mode, address, data, size); return; }
+        if (_transferBudget + size >= 0x1201)
+            throw new NotSupportedException("A transfer larger than a frame's budget waits for the next frame in retail; that wait is not ported yet.");
+        _transferBudget += size;
+        _transfers.Add((mode, address, data[..Math.Min(data.Length, size)].ToArray()));
+    }
+
+    private void Transfer(int mode, int address, ReadOnlySpan<byte> data, int size)
+    {
+        // ($C0:8FB0) DMA parameters (bit 3 fixed source, bit 0 two registers), the port, and VMAIN.
+        (byte Parameters, bool High, byte Increment) entry = (mode / 3) switch
+        {
+            0 => (0x01, false, 0x80), 1 => (0x09, false, 0x80), 2 => (0x00, false, 0x00), 3 => (0x08, false, 0x00),
+            4 => (0x00, true, 0x80), 5 => (0x08, true, 0x80), 9 => (0x01, false, 0x81), 10 => (0x09, false, 0x81),
+            11 => (0x00, false, 0x01), 12 => (0x08, false, 0x01), 13 => (0x00, true, 0x81), 14 => (0x08, true, 0x81),
+            _ => throw new NotSupportedException($"VRAM transfer mode {mode} reads VRAM; not ported yet."),
+        };
+        Video.WriteVram(address, entry.Increment, entry.Parameters, entry.High, data, size);
+    }
+
+    // ---- The palette fade.
+
+    /// <summary>($C4:26ED) One frame of the palette fade; the buffer is sent at the next vertical blank.</summary>
+    public void StepPalette()
+    {
+        Palette.Step();
+        PaletteUpload = UploadAll;
+    }
+
+    /// <summary>($C4:9740) The palette fade ends at its target; the buffer is sent at the next vertical blank.</summary>
+    public void FinishPaletteFade()
+    {
+        Palette.FinishFade();
+        PaletteUpload = UploadAll;
+    }
+
+    // ---- The brightness fade.
 
     /// <summary>
     /// Starts the NMI's brightness fade ($C0:886C): every <paramref name="period"/> + 1 vertical blanks, brightness moves
@@ -36,16 +134,45 @@ public sealed class Display
     /// <summary>The NMI's brightness fade has ended ($0028 is zero).</summary>
     public bool BrightnessFading => _fadeStep != 0;
 
-    /// <summary>One vertical blank: the NMI's brightness fade ($C0:81F7).</summary>
+    /// <summary>Stops the NMI's brightness fade ($0028 = 0).</summary>
+    public void StopBrightnessFade() => _fadeStep = 0;
+
+    /// <summary>One vertical blank ($C0:8170).</summary>
     public void VerticalBlank()
     {
-        if (_fadeStep == 0) return;
-        if (--_fadeCounter >= 0) return;
-        _fadeCounter = _fadePeriod;
-        int next = (Brightness & 0x0F) + _fadeStep;
-        if (next < 0) { _fadeStep = 0; Brightness = Blanked; return; }
-        if (next >= 16) { _fadeStep = 0; Brightness = 15; return; }
-        Brightness = next;
+        Sprites.Upload(Video);
+        if (PaletteUpload != 0)
+        {
+            var (from, count) = PaletteUpload switch
+            {
+                UploadBackgrounds => (0, 0x100), UploadSprites => (0x100, 0x100), UploadAll => (0, 0x200),
+                _ => throw new NotSupportedException($"Palette upload ${PaletteUpload:X2} is not one the game uses."),
+            };
+            Palette.Bytes().AsSpan(from, count).CopyTo(Video.Cgram.AsSpan(from));
+            PaletteUpload = 0;
+        }
+        if (_fadeStep != 0 && --_fadeCounter < 0)
+        {
+            _fadeCounter = _fadePeriod;
+            int next = (Brightness & 0x0F) + _fadeStep;
+            if (next < 0) { _fadeStep = 0; Brightness = Blanked; }
+            else if (next >= 16) { _fadeStep = 0; Brightness = 15; }
+            else Brightness = next;
+        }
+        Video.MainScreen = MainScreen;
+        foreach (var (mode, address, data) in _transfers) Transfer(mode, address, data, data.Length);
+        _transfers.Clear();
+        _transferBudget = 0;
+    }
+
+    // ---- Blocking fades and waits.
+
+    /// <summary>($C0:8726) Blanks the screen, stops the brightness fade and waits for the vertical blank.</summary>
+    public IEnumerable<int> Blank()
+    {
+        Brightness = Blanked;
+        _fadeStep = 0;
+        yield return 0;
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using Wol.Games.EarthBound.Installation;
+using Wol.Games.EarthBound.Video;
 
 namespace Wol.Games.EarthBound.Entities;
 
@@ -19,6 +20,7 @@ public sealed class EntityScripts
     private readonly EntityTable _e;
     private readonly NativeRoutines _routines;
     private readonly Ram _ram;
+    private readonly Sprites _sprites;
 
     /// <summary>The global per-frame routine run after every entity ($0A5E, bank $C0).</summary>
     public ushort FrameRoutine { get; set; }
@@ -37,16 +39,27 @@ public sealed class EntityScripts
     // The command stream of the running thread: offset and bank ($80–$82 with Y).
     private int _at, _bank;
 
-    public EntityScripts(CartridgeRom rom, EntityTable entities, NativeRoutines routines, Ram ram)
+    public EntityScripts(CartridgeRom rom, EntityTable entities, NativeRoutines routines, Ram ram, Sprites sprites)
     {
         _rom = rom;
         _e = entities;
         _routines = routines;
         _ram = ram;
+        _sprites = sprites;
+        routines.Add(0xC0A0FA, DrawFrame);
+        routines.Add(0xC0A0BB, () => { _e.ScreenX[_entity] = _e.X[_entity]; _e.ScreenY[_entity] = _e.Y[_entity]; });
         routines.Add(0xC0943B, () => { });            // the default tick routine: nothing
         routines.Add(0xC09FC8, MoveByVelocity);
         routines.Add(0xC0A023, PlaceOnScreen);
         routines.Add(0xC0DB0F, DrawAll);
+        // ($C0:9E71) An entity for the script that follows the call, placed where the registers happen to point (X at
+        // the thread's table offset, Y at the script position past the argument); its script sets its own position.
+        routines.Add(0xC09E71, _ =>
+        {
+            ushort script = ParameterWord();
+            ushort slot = Create(script, (ushort)(_thread * 2), (ushort)_at);
+            return slot == EntityTable.None ? (ushort)0 : slot;
+        });
     }
 
     /// <summary>Empties the tables and makes the draw pass the frame routine ($C0:927C).</summary>
@@ -58,6 +71,15 @@ public sealed class EntityScripts
 
     /// <summary>The entity whose routine is running.</summary>
     public int Entity => _entity;
+
+    /// <summary>The thread whose command is running.</summary>
+    public int Thread => _thread;
+
+    /// <summary>($C0:9D86) A byte argument that follows a routine's call in the running script.</summary>
+    public byte ParameterByte() => Byte();
+
+    /// <summary>($C0:9D94) A word argument that follows a routine's call in the running script.</summary>
+    public ushort ParameterWord() => Word();
 
     // ---- Reading the command stream.
     private byte Byte() => _rom.From((_bank << 16) | (_at++ & 0xFFFF))[0];
@@ -226,8 +248,11 @@ public sealed class EntityScripts
         {
             _at = _e.Position[t];
             _bank = _e.Bank[t] & 0xFF;
+            int commands = 0;
             while (_e.Wait[t] == 0)
             {
+                // Retail would hang here; a script that never waits is reported with where it is.
+                if (++commands > 100000) throw new InvalidOperationException($"Entity {_entity}'s thread {t} ran 100000 commands without waiting, at ${_bank:X2}:{_at:X4}.");
                 byte command = Byte();
                 if (command < 0x70) Run(command);
                 else
@@ -392,10 +417,8 @@ public sealed class EntityScripts
             {
                 ushort low = Word();
                 int address = (Byte() << 16) | low;
-                int at = _at, bank = _bank;
+                // The routine may read arguments that follow the call (and so move the thread on past them).
                 _e.Temporary[t] = _routines.Call(address, _e.Temporary[t]);
-                _at = at;
-                _bank = bank;
                 break;
             }
             case 0x43: _e.Layer[s] = Byte(); break;
@@ -497,8 +520,23 @@ public sealed class EntityScripts
         if ((_e.SpriteBank[slot] & 0xC000) != 0 || (short)_e.Frame[slot] < 0) return;
         int running = _entity;
         _entity = slot;
-        _routines.Call(0xC00000 | _e.DrawRoutine[slot], 0);
+        _routines.Call(0xC00000 | _e.DrawRoutine[slot], _e.Frame[slot]);
         _entity = running;
+    }
+
+    /// <summary>
+    /// ($C0:A0FA) A draw routine: the frame's spritemap, from the entity's table of spritemap addresses, queued at the
+    /// entity's position on its layer.
+    /// </summary>
+    private ushort DrawFrame(ushort frame)
+    {
+        int s = _entity;
+        byte bank = (byte)_e.SpriteBank[s];
+        int table = ((bank << 16) | _e.Sprite[s]) + frame * 2;
+        var entry = _rom.From(table);
+        _sprites.Layer = _e.Layer[s];
+        _sprites.Queue((ushort)(entry[0] | (entry[1] << 8)), bank, _e.X[s], _e.Y[s]);
+        return frame;
     }
 
     /// <summary>($C0:9FC8) The default move routine: X and Y gain their velocities.</summary>
