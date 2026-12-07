@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
+    <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and ('$(TargetPlatformIdentifier)' == 'android' or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('android')))">android-arm64</WolEngineTarget>
+    <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and ('$(TargetPlatformIdentifier)' == 'ios' or $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('ios')))">ios-arm64</WolEngineTarget>
     <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows-x64</WolEngineTarget>
     <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">macos-universal</WolEngineTarget>
     <WolEngineTarget Condition="'$(WolEngineTarget)' == ''">linux-x64</WolEngineTarget>

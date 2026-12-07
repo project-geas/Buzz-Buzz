@@ -36,6 +36,9 @@ public sealed class EarthBoundGame
     /// <summary>Buttons newly pressed this frame ($006D), sampled in each frame's wait.</summary>
     public ushort NewlyPressed { get; set; }
 
+    /// <summary>Buttons currently held this frame ($0065), used for continuous overworld movement.</summary>
+    public ushort Held { get; set; }
+
     public EarthBoundGame(CartridgeRom rom)
     {
         Rom = rom;

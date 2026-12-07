@@ -22,6 +22,8 @@ public partial class AttractScene : Control
     private Attract _attract = null!;
     private IEnumerator<int> _run = null!;
     private RetailContent _content = null!;
+    private RetailAudio? _audio;
+    private Attract.Shown _lastPicture;
     private TextureRect _view = null!;
     private ImageTexture? _texture;
     private int _frame;
@@ -36,6 +38,7 @@ public partial class AttractScene : Control
     public override void _Ready()
     {
         _content = GetNode<RetailContent>("/root/RetailContent");
+        _audio = GetNodeOrNull<RetailAudio>("/root/RetailAudio");
         foreach (string argument in OS.GetCmdlineUserArgs())
         {
             if (argument.StartsWith("--capture=", StringComparison.Ordinal)) _capture = argument["--capture=".Length..];
@@ -63,14 +66,27 @@ public partial class AttractScene : Control
         _game.NewlyPressed = Pressed();
         if (!_run.MoveNext())
         {
-            _done = true;
             GD.Print("ATTRACT_DONE ", _attract.Result, " ", _frame);
-            // The title leads to the file select.
             if (_attract.Result == Attract.Outcome.FileSelect)
+            {
+                _done = true;
                 _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(FileSelectScene.Scene);
+                return;
+            }
+            // Title timed out: loop cleanly back to the attract sequence like the retail cartridge.
+            _game = new EarthBoundGame(_content.Rom);
+            _attract = new Attract(_game);
+            _run = _attract.Run().GetEnumerator();
+            _lastPicture = default;
             return;
         }
         _attract.Display.VerticalBlank();
+        if (_attract.Picture != _lastPicture)
+        {
+            _lastPicture = _attract.Picture;
+            if (_lastPicture == Attract.Shown.WarAgainstGiygas) _audio?.PlaySong(0x01);
+            else if (_lastPicture == Attract.Shown.Title) _audio?.PlaySong(0xAF);
+        }
         Present();
         _frame++;
         if (_capture != null && _captureFrames.Contains(_frame)) CallDeferred(MethodName.Capture, _frame);

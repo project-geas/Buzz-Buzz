@@ -17,6 +17,9 @@ public sealed class GameFont
     /// <summary>The main font, the one the text is written with.</summary>
     public const int Main = 0;
 
+    /// <summary>The large serif intro font used for "The year is 199X" and opening cards ($E1:22FA).</summary>
+    public const int Intro = 4;
+
     /// <summary>The characters a font holds, from the space to the tilde.</summary>
     public const int Characters = 96;
 
@@ -46,7 +49,10 @@ public sealed class GameFont
     /// <summary>How far the text moves on after a character.</summary>
     public int Advance(char character) => Width(character) + 1;
 
-    /// <summary>Whether the pixel at (column, row) of a character's cell is ink.</summary>
-    public bool Ink(char character, int column, int row) =>
-        (_graphics[(character - ' ') * _stride + row] & (0x80 >> column)) == 0;
+    /// <summary>Whether the pixel at (column, row) of a character's cell is ink (supports 8px and 16px wide fonts).</summary>
+    public bool Ink(char character, int column, int row)
+    {
+        int offset = (character - ' ') * _stride + row + (column >= 8 ? Height : 0);
+        return offset < _graphics.Length && (_graphics[offset] & (0x80 >> (column & 7))) == 0;
+    }
 }

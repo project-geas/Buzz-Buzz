@@ -40,6 +40,15 @@ public partial class RetailContent : Node
     /// <summary>The installed cartridge, read by CPU address.</summary>
     public CartridgeRom Rom => _rom ??= new CartridgeRom(new RetailInstallation(GlobalRoot));
 
+    /// <summary>The active playthrough state, set when leaving the file select.</summary>
+    public Wol.Games.EarthBound.State.GameState? ActiveGame { get; set; }
+
+    /// <summary>True when starting a New Game so the overworld scene plays the opening sequence first.</summary>
+    public bool PlayOpening { get; set; }
+
+    /// <summary>Save slot storage under the installation root.</summary>
+    public Wol.Games.EarthBound.State.SaveStorage Saves => new(System.IO.Path.Combine(GlobalRoot, "saves"));
+
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>
         Image.CreateFromData(picture.Width, picture.Height, false, Image.Format.Rgba8, picture.Pixels);

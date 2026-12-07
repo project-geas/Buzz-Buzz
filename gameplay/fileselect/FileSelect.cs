@@ -1,31 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using Wol.Games.EarthBound.State;
 using Wol.Games.EarthBound.Text;
 using Wol.Games.EarthBound.Video;
 
 namespace Wol.Games.EarthBound.Fileselect;
 
 /// <summary>
-/// The file select screen ($C0:B525): the checkerboard behind the window that holds the three file slots and the
-/// cursor that moves between them. The retail draws the text on background 1, the window on background 2 and the
-/// checkerboard on background 3; the checkerboard's colours are the file select's background palette ($CB:CED4),
-/// the text's and the window's are the window palettes ($E0:1FC8), and the text is written with the main font
-/// ($C3:F054).
+/// The file select screen ($C0:B525): the checkerboard behind the window that holds the three file slots (plus
+/// Settings) and the cursor that moves between them. The retail draws the text on background 1, the window on
+/// background 2 and the checkerboard on background 3; the checkerboard's colours are the file select's background
+/// palette ($CB:CED4), the text's and the window's are the four window flavour palettes ($E0:1FC8, 64 bytes each:
+/// Plain, Mint, Strawberry, Banana), and the text is written with the main font ($C3:F054).
 /// </summary>
 public sealed class FileSelect
 {
     /// <summary>The checkerboard's colours ($CB:CED4): sixteen of them.</summary>
     public const int CheckerboardPalette = 0xCBCED4;
 
-    /// <summary>The text's colours and then the window's ($E0:1FC8): sixteen each.</summary>
+    /// <summary>The text's colours and then the window's ($E0:1FC8): 64 bytes per flavour (Plain, Mint, Strawberry, Banana).</summary>
     public const int WindowPalettes = 0xE01FC8;
 
     /// <summary>The checkerboard's tiles ($CB:D73D) and the screen of them ($CB:C0CA).</summary>
     public const int CheckerboardGraphics = 0xCBD73D, CheckerboardTilemap = 0xCBC0CA;
 
     /// <summary>The file slots the screen offers.</summary>
-    public const int Slots = 3;
+    public const int Slots = SaveStorage.SlotCount;
+
+    /// <summary>Index of the Settings entry on the main file select list.</summary>
+    public const int SettingsItem = Slots;
 
     // The screen's strings: each is at an address and is so long.
     private const int SlotText = 0xC4C05E, SlotTextLength = 16;                  // ": Start New Game"
@@ -68,12 +72,13 @@ public sealed class FileSelect
     private const int TextTileCount = 256, WindowTileCount = 512;
 
     /// <summary>What the player chose on the screen.</summary>
-    public enum Choice { None, NewGame }
+    public enum Choice { None, NewGame, Continue }
 
     /// <summary>The screens the file select shows.</summary>
-    private enum Screen { Files, Menu, TextSpeed, Sound, WindowStyle }
+    private enum Screen { Files, Menu, CopyTarget, DeleteConfirm, TextSpeed, Sound, WindowStyle }
 
     private readonly EarthBoundGame _game;
+    private readonly SaveStorage _saves;
     private readonly GameFont _font;
     private readonly byte[] _windowTiles = new byte[WindowTileCount * 32];
     private readonly byte[] _windowMap = new byte[0x800];
@@ -86,45 +91,87 @@ public sealed class FileSelect
     private int _slot;
     private int _cursorLine = -1;
     private bool _redraw = true;
+    private bool _startingNewGame;
     private int _textSpeed, _sound, _windowStyle;
 
-    /// <summary>The file slot the cursor is on.</summary>
+    /// <summary>The file slot the cursor is on (0–2), or <see cref="SettingsItem"/> when on Settings.</summary>
     public int Slot => _slot;
+
+    /// <summary>True while the host's Settings dialog is open.</summary>
+    public bool SettingsOpen { get; private set; }
+
+    /// <summary>Raised when the player chooses Settings on the file select screen.</summary>
+    public event Action? SettingsRequested;
 
     /// <summary>What the player chose.</summary>
     public Choice Result { get; private set; } = Choice.None;
 
-    public FileSelect(EarthBoundGame game)
+    /// <summary>The game state created or loaded when <see cref="Result"/> is not <see cref="Choice.None"/>.</summary>
+    public GameState? SelectedState { get; private set; }
+
+    /// <summary>The currently selected preferences (text speed, sound mode, window flavour).</summary>
+    public int TextSpeed => _textSpeed;
+    public int SoundMode => _sound;
+    public int WindowStyle => _windowStyle;
+
+    public FileSelect(EarthBoundGame game, SaveStorage? saves = null)
     {
         _game = game;
+        _saves = saves ?? new SaveStorage();
         _font = new GameFont(game.Rom, GameFont.Main);
     }
+
+    /// <summary>Called by the host when its Settings dialog closes, returning input to the file select.</summary>
+    public void CloseSettings() => SettingsOpen = false;
 
     /// <summary>($C0:B525) The screen's layers and palettes, the checkerboard and the window.</summary>
     public void Load()
     {
         var display = _game.Display;
-        // ($C4:7370) The screen's layers: the text on background 1, the window on background 2 and the checkerboard
-        // on background 3.
-        display.SetMode(6);
+        // ($C4:7370) The screen's layers: Mode 1 (text on BG1, window on BG2, checkerboard on BG3).
+        display.SetMode(1);
         display.SetBackground(0, 0, 0x5800, 0x0000);
         display.SetBackground(1, 0, 0x5C00, 0x1000);
         display.SetBackground(2, 0, 0x7C00, 0x3000);
         display.MainScreen = 0x07;
 
-        // ($C0:005E7, $E01FC8, $CB:CED4) The palettes: the text's and the window's are one another's halves, the
-        // checkerboard's are the file select's background palette.
-        var palette = display.Palette;
-        palette.Write(TextPalette, _game.Read(WindowPalettes)[..32]);
-        palette.Write(WindowPalette, _game.Read(WindowPalettes)[32..64]);
-        palette.Write(CheckerboardPaletteOffset, _game.Read(CheckerboardPalette)[..32]);
+        ApplyWindowPalette(_windowStyle);
+        // Mode 1 BG3 is 2bpp (4 colours per sub-palette, CGRAM $00..$3F). Place the retail checkerboard's green
+        // (colour 1) and blue (colour 8) from $CB:CED4 into BG3 sub-palette 4 ($20..$27), unused by BG1 (pal 0) and BG2 (pal 4).
+        var cbPal = _game.Read(CheckerboardPalette);
+        display.Palette.Write(0x20, new byte[] { 0, 0, cbPal[2], cbPal[3], cbPal[16], cbPal[17], 0, 0 });
         display.PaletteUpload = Display.UploadAll;
 
-        // ($CB:D73D, $CB:C0CA) The checkerboard: its two tiles and the screen of them.
-        _game.Decompress(CheckerboardGraphics, 0x7F0000);
-        _game.Decompress(CheckerboardTilemap, 0x7F0100);
-        display.TransferToVram(0, CheckerTiles, _game.Read(0x7F0000)[..0x40], 0x40);
-        display.TransferToVram(0, CheckerMap, _game.Read(0x7F0100)[..0x800], 0x800);
+        // Build the 2bpp alternating 8×8 checkerboard tiles (tile 0 = colour 1 green, tile 1 = colour 2 blue) on BG3.
+        var cbTiles = new byte[2 * 16];
+        for (int row = 0; row < 8; row++)
+        {
+            cbTiles[row * 2] = 0xFF;          // tile 0: bitplane 0 = 1 -> colour 1 (green)
+            cbTiles[16 + row * 2 + 1] = 0xFF; // tile 1: bitplane 1 = 1 -> colour 2 (blue)
+        }
+        display.TransferToVram(0, CheckerTiles, cbTiles, cbTiles.Length);
+
+        var cbMap = new byte[0x800];
+        for (int r = 0; r < 32; r++)
+            for (int c = 0; c < 32; c++)
+            {
+                ushort entry = (ushort)(((r + c) & 1) | (4 << 10)); // BG3 sub-palette 4
+                int at = (r * 32 + c) * 2;
+                cbMap[at] = (byte)entry;
+                cbMap[at + 1] = (byte)(entry >> 8);
+            }
+        display.TransferToVram(0, CheckerMap, cbMap, cbMap.Length);
+    }
+
+    /// <summary>Writes the text and window palettes for <paramref name="flavor"/> (0–3) into CGRAM.</summary>
+    private void ApplyWindowPalette(int flavor)
+    {
+        int clamped = Math.Clamp(flavor, 0, 3);
+        var bytes = _game.Read(WindowPalettes + clamped * 64);
+        var palette = _game.Display.Palette;
+        palette.Write(TextPalette, bytes[..32]);
+        palette.Write(WindowPalette, bytes[32..64]);
+        _game.Display.PaletteUpload = Display.UploadAll;
     }
 
     /// <summary>The screen, until the player chooses a file.</summary>
@@ -143,11 +190,14 @@ public sealed class FileSelect
                 _redraw = false;
                 continue;
             }
-            ushort pressed = _game.NewlyPressed;
-            if ((pressed & EarthBoundGame.ButtonUp) != 0) Move(-1);
-            else if ((pressed & EarthBoundGame.ButtonDown) != 0) Move(1);
-            else if ((pressed & EarthBoundGame.ButtonA) != 0) Choose();
-            else if ((pressed & EarthBoundGame.ButtonB) != 0) Back();
+            if (!SettingsOpen)
+            {
+                ushort pressed = _game.NewlyPressed;
+                if ((pressed & EarthBoundGame.ButtonUp) != 0) Move(-1);
+                else if ((pressed & EarthBoundGame.ButtonDown) != 0) Move(1);
+                else if ((pressed & EarthBoundGame.ButtonA) != 0) Choose();
+                else if ((pressed & EarthBoundGame.ButtonB) != 0) Back();
+            }
             yield return 0;
         }
     }
@@ -158,12 +208,20 @@ public sealed class FileSelect
         switch (_screen)
         {
             case Screen.Files:
-                var files = new string[Slots];
-                for (int slot = 0; slot < Slots; slot++) files[slot] = (char)('1' + slot) + Text(SlotText, SlotTextLength);
+                var files = new string[Slots + 1];
+                for (int slot = 0; slot < Slots; slot++) files[slot] = SlotLabel(slot);
+                files[SettingsItem] = "Settings";
                 return (files, _slot);
             case Screen.Menu:
                 return (new[] { Text(ContinueText, ContinueTextLength), Text(CopyText, CopyTextLength),
                     Text(DeleteText, DeleteTextLength), Text(SetUpText, SetUpTextLength) }, _cursor);
+            case Screen.CopyTarget:
+                var targets = new string[Slots + 1];
+                targets[0] = "Copy to which file?";
+                for (int slot = 0; slot < Slots; slot++) targets[slot + 1] = SlotLabel(slot);
+                return (targets, _cursor + 1);
+            case Screen.DeleteConfirm:
+                return (new[] { $"Delete file {_slot + 1}?", "No", "Yes" }, _cursor + 1);
             case Screen.TextSpeed:
                 return (new[] { Text(TextSpeedText, TextSpeedTextLength), Text(FastText, FastTextLength),
                     Text(MediumText, MediumTextLength), Text(SlowText, SlowTextLength) }, _cursor + 1);
@@ -177,11 +235,26 @@ public sealed class FileSelect
         }
     }
 
+    private string SlotLabel(int slot)
+    {
+        var summary = _saves.Summary(slot);
+        if (summary == null) return (char)('1' + slot) + Text(SlotText, SlotTextLength);
+        string speed = summary.Value.TextSpeed switch
+        {
+            0 => Text(FastText, FastTextLength),
+            1 => Text(MediumText, MediumTextLength),
+            _ => Text(SlowText, SlowTextLength),
+        };
+        return $"{slot + 1}: {summary.Value.LeaderName}  Lv:{summary.Value.LeaderLevel}  {speed}";
+    }
+
     /// <summary>How many items the cursor moves between on the current screen.</summary>
     private int Items() => _screen switch
     {
-        Screen.Files => Slots,
+        Screen.Files => Slots + 1,
         Screen.Menu => 4,
+        Screen.CopyTarget => Slots,
+        Screen.DeleteConfirm => 2,
         Screen.TextSpeed => 3,
         Screen.Sound => 2,
         _ => 4,
@@ -197,6 +270,7 @@ public sealed class FileSelect
         if (item == _cursor) return;
         _cursor = item;
         if (_screen == Screen.Files) _slot = item;
+        if (_screen == Screen.WindowStyle) ApplyWindowPalette(_cursor);
         MoveCursor();
     }
 
@@ -206,23 +280,77 @@ public sealed class FileSelect
         switch (_screen)
         {
             case Screen.Files:
-                Show(Screen.Menu);
+                if (_slot == SettingsItem)
+                {
+                    SettingsOpen = true;
+                    SettingsRequested?.Invoke();
+                    return;
+                }
+                if (_saves.Exists(_slot))
+                {
+                    var summary = _saves.Summary(_slot)!.Value;
+                    _textSpeed = summary.TextSpeed;
+                    _sound = summary.SoundMode;
+                    _windowStyle = summary.WindowFlavor;
+                    ApplyWindowPalette(_windowStyle);
+                    _startingNewGame = false;
+                    Show(Screen.Menu);
+                }
+                else
+                {
+                    _textSpeed = 0;
+                    _sound = 0;
+                    _windowStyle = 0;
+                    _startingNewGame = true;
+                    Show(Screen.TextSpeed);
+                }
                 break;
             case Screen.Menu:
-                if (_cursor == 0) Result = Choice.NewGame;
-                else if (_cursor == 3) Show(Screen.TextSpeed);
+                if (_cursor == 0)
+                {
+                    SelectedState = _saves.Load(_slot) ?? GameState.CreateNew(_slot, _textSpeed, _sound, _windowStyle);
+                    Result = Choice.Continue;
+                }
+                else if (_cursor == 1) Show(Screen.CopyTarget);
+                else if (_cursor == 2) Show(Screen.DeleteConfirm);
+                else if (_cursor == 3) { _startingNewGame = false; Show(Screen.TextSpeed); }
+                break;
+            case Screen.CopyTarget:
+                _saves.Copy(_slot, _cursor);
+                Show(Screen.Files);
+                break;
+            case Screen.DeleteConfirm:
+                if (_cursor == 1) _saves.Delete(_slot);
+                Show(Screen.Files);
                 break;
             case Screen.TextSpeed:
                 _textSpeed = _cursor;
-                Show(Screen.Menu);
+                Show(Screen.Sound);
                 break;
             case Screen.Sound:
                 _sound = _cursor;
-                Show(Screen.Menu);
+                Show(Screen.WindowStyle);
                 break;
             default:
                 _windowStyle = _cursor;
-                Show(Screen.Menu);
+                ApplyWindowPalette(_windowStyle);
+                if (_startingNewGame)
+                {
+                    SelectedState = GameState.CreateNew(_slot, _textSpeed, _sound, _windowStyle);
+                    Result = Choice.NewGame;
+                }
+                else
+                {
+                    var state = _saves.Load(_slot);
+                    if (state != null)
+                    {
+                        state.TextSpeed = _textSpeed;
+                        state.SoundMode = _sound;
+                        state.WindowFlavor = _windowStyle;
+                        _saves.Save(_slot, state);
+                    }
+                    Show(Screen.Menu);
+                }
                 break;
         }
     }
@@ -230,8 +358,28 @@ public sealed class FileSelect
     /// <summary>What leaving the current screen does.</summary>
     private void Back()
     {
-        if (_screen == Screen.Menu) Show(Screen.Files);
-        else if (_screen != Screen.Files) Show(Screen.Menu);
+        switch (_screen)
+        {
+            case Screen.Menu:
+                ApplyWindowPalette(0);
+                Show(Screen.Files);
+                break;
+            case Screen.CopyTarget:
+            case Screen.DeleteConfirm:
+                Show(Screen.Menu);
+                break;
+            case Screen.TextSpeed:
+                if (_startingNewGame) { ApplyWindowPalette(0); Show(Screen.Files); }
+                else Show(Screen.Menu);
+                break;
+            case Screen.Sound:
+                Show(Screen.TextSpeed);
+                break;
+            case Screen.WindowStyle:
+                ApplyWindowPalette(_windowStyle);
+                Show(Screen.Sound);
+                break;
+        }
     }
 
     /// <summary>Shows another screen of the file select, the cursor on the setting it holds.</summary>
@@ -240,11 +388,13 @@ public sealed class FileSelect
         _screen = screen;
         _cursor = screen switch
         {
+            Screen.Files => _slot,
             Screen.TextSpeed => _textSpeed,
             Screen.Sound => _sound,
             Screen.WindowStyle => _windowStyle,
             _ => 0,
         };
+        if (screen == Screen.WindowStyle) ApplyWindowPalette(_cursor);
         _redraw = true;
     }
 
@@ -325,7 +475,7 @@ public sealed class FileSelect
                         int colour = line < top || line > bottom ? 0 : pixels[(line - top) * width + (column * 8 + x - WindowLeft)];
                         SetTilePixel(_windowTiles, at, x, y, colour);
                     }
-                SetMapEntry(_windowMap, row, column, tile, 0, false);
+                SetMapEntry(_windowMap, row, column, tile, 4, false);
                 tile++;
             }
     }

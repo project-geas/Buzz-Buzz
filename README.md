@@ -1,7 +1,7 @@
 # Project EarthBound
 
-Project EarthBound is a clean-room runtime for EarthBound on the shared C#
-[wol-engine](https://github.com/RakuenSoftware/wol-engine), with independently written code and content read from
+Project EarthBound is a clean-room runtime for EarthBound on the open-source C#
+[wol-engine-release](https://github.com/RakuenSoftware/wol-engine-release) v1 SDK, with independently written code and content read from
 the player's own verified cartridge.
 
 **You need your own US EarthBound cartridge.** On first run the game asks for its ROM image (SFC, SMC with or
@@ -31,9 +31,28 @@ The logos, the opening picture and the title screen match retail captures pixel 
 retail's own script ($0314) with its palette script ($0315) and the nine letter scripts ($0316–$031E), run by the
 entity-script interpreter; a press of A, B or Start leaves it for the file select.
 
-Not yet ported: the opening picture's colour-added battle background (background 2) and its palette cycling, the
-file select and its Settings entry, the opening scene after New Game, and music. Next: the file select, then the
-opening scene.
+The file select screen offers the three save slots (with New Game setup chaining Text Speed, Sound, and Window Style
+with live Plain/Mint/Strawberry/Banana palette preview, plus Continue, Copy, Delete, and Set Up on populated slots)
+and a Settings entry opening wol-engine's settings dialog. Starting a New Game runs the character naming screen
+(reading all 49 retail "Don't Care" presets from $D5:F4CF), plays the opening sequence ("The year is 199X", Onett pan
+from the retail overworld map with the meteorite flash, and Ness's house), and enters live overworld play:
+
+- Global overworld map decoder/renderer (32×80 sectors, 256×320 10-bit metatiles, HAL-compressed tilesets and
+  arrangements, 60 Hz animated map tiles $EF:11CB/$EF:121B, 8×8 collision, sector music $D7:BC00).
+- Retail overworld sprite groups ($EF:133F) and palettes ($C3:0000), party caterpillar trail, TPT NPC placement and
+  dialogue interaction ($CF:8985 / $CF:58EF), doors/stairs/escalators/object triggers ($D0:0000 / $CF:0000), and
+  overworld enemy spawning & touch encounters ($D0:A400).
+- Interactive overworld command menu (Talk, Goods use/equip, PSI Lifeup/Healing/Teleport from $D5:789F, Equip unequip,
+  Check, Status with retail EXP curve $D5:8F4D), retail shops ($D5:76B2), ATM banking, and Phone Directory ($D5:7AAE).
+- Text/event control-code script interpreter ($00–$1F, compressed text tables $15–$17, 1024 event flags, retail item/
+  enemy/PSI name printing).
+- Multi-party / multi-enemy turn-based battle engine (retail enemies $D5:9589, 484 enemy groups $D0:D0B5, HAL-compressed
+  enemy battle sprites $CE:62EE, battle backgrounds $CA:DCA1 with palette cycling, bottom rolling HP/PP cards, Bash/PSI/
+  Goods/Defend/Auto-Fight/Run, battle music, and retail defeat recovery).
+- Live 8-channel N-SPC music sequencer and 32 kHz stereo BRR/S-DSP synthesizer reading EarthBound's 191 songs and 169
+  SPC700 packs ($C4:F70A / $C4:F947 / $E6:0000) directly from the cartridge.
+
+Not yet ported: the opening picture's colour-added battle background (background 2) and HDMA wave distortion.
 
 ## Build
 

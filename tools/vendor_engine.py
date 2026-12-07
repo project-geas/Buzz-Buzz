@@ -22,7 +22,7 @@ import tempfile
 import zipfile
 
 GODOT = "4.7.2"
-TARGETS = ("linux-x64", "windows-x64", "macos-universal")
+TARGETS = ("linux-x64", "windows-x64", "macos-universal", "android-arm64", "ios-arm64")
 RELEASE = "https://github.com/RakuenSoftware/wol-engine-release/releases/tag/runtime-"
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".hxx", ".pdb", ".snupkg", ".csproj", ".sln", ".gd",
                    ".gdshader", ".gdshaderinc", ".glsl", ".hlsl", ".shader", ".py", ".sh", ".ps1", ".js", ".ts", ".rs",
@@ -49,7 +49,7 @@ def vendor(archives: list[Path], addon: Path) -> None:
                 manifest = json.loads(packed.read("RUNTIME.json"))
                 target, commit = manifest["target"], manifest["commit"]
                 if target not in TARGETS or target in record["targets"] or manifest["godot"] != GODOT:
-                    sys.exit("Provide each desktop SDK for Godot " + GODOT + " exactly once.")
+                    sys.exit("Provide each platform SDK for Godot " + GODOT + " exactly once.")
                 if record.setdefault("commit", commit) != commit:
                     sys.exit("The SDK archives come from different engine commits.")
                 release = manifest.get("release", RELEASE + commit)
@@ -87,7 +87,7 @@ def vendor(archives: list[Path], addon: Path) -> None:
                 (stage / "platforms" / target / "RUNTIME.json").write_bytes(packed.read("RUNTIME.json").replace(b"\r\n", b"\n"))
                 record["targets"][target] = {"asset": archive.name, "sha256": digest}
         if set(record["targets"]) != set(TARGETS):
-            sys.exit("All three desktop SDKs are required: " + ", ".join(TARGETS))
+            sys.exit("All five platform SDKs are required: " + ", ".join(TARGETS))
         record["files"] = {p.relative_to(stage).as_posix(): sha256(p.read_bytes())
                            for p in sorted(stage.rglob("*")) if p.is_file()}
         (stage / "VENDOR.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -97,6 +97,6 @@ def vendor(archives: list[Path], addon: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("archives", nargs=3, type=Path, metavar="SDK_ZIP")
+    parser.add_argument("archives", nargs=len(TARGETS), type=Path, metavar="SDK_ZIP")
     args = parser.parse_args()
     vendor([a.resolve() for a in args.archives], Path(__file__).resolve().parent.parent / "addons" / "wol_engine")

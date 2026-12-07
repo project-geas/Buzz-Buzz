@@ -19,6 +19,8 @@ obj/
 
 # Local test captures and run output
 /test-results/
+/dist/
+/release-assets/
 
 # Python cache
 __pycache__/
@@ -37,6 +39,3 @@ __pycache__/
 /GEMINI.md
 /.mcp.json
 /.cursorrules
-
-# Development SDK built from an unreleased wol-engine branch; vendor a published release before committing it.
-/addons/wol_engine/

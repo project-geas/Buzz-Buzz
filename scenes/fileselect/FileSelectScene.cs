@@ -19,6 +19,7 @@ public partial class FileSelectScene : Control
     private FileSelect _fileSelect = null!;
     private IEnumerator<int> _run = null!;
     private RetailContent _content = null!;
+    private Wol.Engine.Display.GameSettingsDialog _settingsDialog = null!;
     private TextureRect _view = null!;
     private ImageTexture? _texture;
     private int _frame;
@@ -36,6 +37,7 @@ public partial class FileSelectScene : Control
     public override void _Ready()
     {
         _content = GetNode<RetailContent>("/root/RetailContent");
+        GetNodeOrNull<RetailAudio>("/root/RetailAudio")?.PlaySong(0x03);
         foreach (string argument in OS.GetCmdlineUserArgs())
         {
             if (argument.StartsWith("--capture=", StringComparison.Ordinal)) _capture = argument["--capture=".Length..];
@@ -43,7 +45,12 @@ public partial class FileSelectScene : Control
                 foreach (string number in argument["--capture-frames=".Length..].Split(',')) _captureFrames.Add(int.Parse(number));
         }
         _game = new EarthBoundGame(_content.Rom);
-        _fileSelect = new FileSelect(_game);
+        _fileSelect = new FileSelect(_game, _content.Saves);
+        _settingsDialog = new Wol.Engine.Display.GameSettingsDialog();
+        _settingsDialog.Confirmed += () => _fileSelect.CloseSettings();
+        _settingsDialog.Canceled += () => _fileSelect.CloseSettings();
+        AddChild(_settingsDialog);
+        _fileSelect.SettingsRequested += () => _settingsDialog.PopupCentered();
         _run = _fileSelect.Run().GetEnumerator();
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
@@ -64,7 +71,11 @@ public partial class FileSelectScene : Control
         if (!_run.MoveNext())
         {
             _done = true;
+            _content.ActiveGame = _fileSelect.SelectedState;
+            _content.PlayOpening = _fileSelect.Result == FileSelect.Choice.NewGame;
             GD.Print("FILE_SELECT_DONE ", _fileSelect.Result, " ", _frame);
+            if (_fileSelect.Result is FileSelect.Choice.NewGame or FileSelect.Choice.Continue)
+                _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Scenes.World.OverworldScene.Scene);
             return;
         }
         _game.Display.VerticalBlank();

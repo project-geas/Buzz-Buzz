@@ -77,10 +77,13 @@ public sealed class Sprites
                 Write(buffer, bank, spritemap, (short)x, (short)y);
             }
         // The last high-table byte: its pairs moved down to bit 0 (a full set of four leaves $80 as it is).
-        int bits = _bits;
-        if (bits != 0x80)
-            while (true) { bool carry = (bits & 2) != 0; bits >>= 2; if (carry) break; }
-        buffer[_high] = (byte)bits;
+        if (_high < buffer.Length)
+        {
+            int bits = _bits;
+            if (bits != 0x80)
+                while (true) { bool carry = (bits & 2) != 0; bits >>= 2; if (carry) break; }
+            buffer[_high] = (byte)bits;
+        }
         Scroll.CopyTo(_scrolls[_building - 1], 0);
         _ready = _building;
         _building ^= 3;

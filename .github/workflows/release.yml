@@ -1,0 +1,246 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: '4.7.2'
+  GODOT_TAG: '4.7.2-stable'
+  DOTNET_VERSION: '10.0.x'
+  APP_NAME: 'ProjectEarthBound'
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-linux:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Install Godot ${{ env.GODOT_VERSION }} .NET and export templates
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono" /tmp/godot
+          curl -fsSL -o /tmp/godot/editor.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_linux_x86_64.zip"
+          unzip -q /tmp/godot/editor.zip -d /tmp/godot
+          curl -fsSL -o /tmp/godot/templates.tpz \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
+          unzip -q /tmp/godot/templates.tpz -d /tmp/godot/tpl
+          mv /tmp/godot/tpl/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono/"
+          echo "GODOT_BIN=/tmp/godot/Godot_v${GODOT_TAG}_mono_linux_x86_64/Godot_v${GODOT_TAG}_mono_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import, build, and export Linux x64
+        run: |
+          "$GODOT_BIN" --headless --editor --import --path . --quit || true
+          dotnet build EarthBound.csproj -c ExportRelease -p:WolEngineTarget=linux-x64
+          mkdir -p dist/linux-x64
+          "$GODOT_BIN" --headless --path . --export-release "Linux" "dist/linux-x64/${APP_NAME}.x86_64"
+          cp LICENSE dist/linux-x64/
+          mkdir -p release-assets
+          ARCHIVE="release-assets/${APP_NAME}-${{ needs.meta.outputs.tag }}-linux-x64.tar.gz"
+          tar -czf "$ARCHIVE" -C dist/linux-x64 .
+          (cd release-assets && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: release-assets/*
+
+  build-windows:
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Install Godot ${{ env.GODOT_VERSION }} .NET and export templates
+        shell: pwsh
+        run: |
+          $tplDir = Join-Path $env:APPDATA "Godot\export_templates\$($env:GODOT_VERSION).stable.mono"
+          New-Item -ItemType Directory -Force -Path $tplDir, "C:\godot" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/$($env:GODOT_TAG)/Godot_v$($env:GODOT_TAG)_mono_win64.zip" -OutFile "C:\godot\editor.zip"
+          Expand-Archive -Path "C:\godot\editor.zip" -DestinationPath "C:\godot" -Force
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/$($env:GODOT_TAG)/Godot_v$($env:GODOT_TAG)_mono_export_templates.tpz" -OutFile "C:\godot\templates.zip"
+          Expand-Archive -Path "C:\godot\templates.zip" -DestinationPath "C:\godot\tpl" -Force
+          Move-Item -Path "C:\godot\tpl\templates\*" -Destination $tplDir -Force
+          "GODOT_BIN=C:\godot\Godot_v$($env:GODOT_TAG)_mono_win64\Godot_v$($env:GODOT_TAG)_mono_win64_console.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Import, build, and export Windows x64
+        shell: pwsh
+        run: |
+          & $env:GODOT_BIN --headless --editor --import --path . --quit
+          dotnet build EarthBound.csproj -c ExportRelease -p:WolEngineTarget=windows-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path "dist\windows-x64", "release-assets" | Out-Null
+          & $env:GODOT_BIN --headless --path . --export-release "Windows Desktop" "dist\windows-x64\$($env:APP_NAME).exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item LICENSE "dist\windows-x64\"
+          $archive = "release-assets\$($env:APP_NAME)-${{ needs.meta.outputs.tag }}-windows-x64.zip"
+          Compress-Archive -Path "dist\windows-x64\*" -DestinationPath $archive -Force
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $archive -Leaf)" | Out-File -Encoding ascii "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64
+          path: release-assets/*
+
+  build-macos:
+    needs: meta
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Install Godot ${{ env.GODOT_VERSION }} .NET and export templates
+        run: |
+          TPL_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable.mono"
+          mkdir -p "$TPL_DIR" /tmp/godot
+          curl -fsSL -o /tmp/godot/editor.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_macos.universal.zip"
+          unzip -q /tmp/godot/editor.zip -d /tmp/godot
+          curl -fsSL -o /tmp/godot/templates.tpz \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
+          unzip -q /tmp/godot/templates.tpz -d /tmp/godot/tpl
+          mv /tmp/godot/tpl/templates/* "$TPL_DIR/"
+          echo "GODOT_BIN=/tmp/godot/Godot_mono.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+      - name: Import, build, and export macOS Universal
+        run: |
+          "$GODOT_BIN" --headless --editor --import --path . --quit || true
+          dotnet build EarthBound.csproj -c ExportRelease -p:WolEngineTarget=macos-universal
+          mkdir -p dist/macos-universal release-assets
+          ARCHIVE="release-assets/${APP_NAME}-${{ needs.meta.outputs.tag }}-macos-universal.zip"
+          "$GODOT_BIN" --headless --path . --export-release "macOS" "$ARCHIVE"
+          (cd release-assets && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-universal
+          path: release-assets/*
+
+  build-android:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Install Godot ${{ env.GODOT_VERSION }} .NET, export templates, and Android keystore
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono" "$HOME/.config/godot" /tmp/godot
+          curl -fsSL -o /tmp/godot/editor.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_linux_x86_64.zip"
+          unzip -q /tmp/godot/editor.zip -d /tmp/godot
+          curl -fsSL -o /tmp/godot/templates.tpz \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
+          unzip -q /tmp/godot/templates.tpz -d /tmp/godot/tpl
+          mv /tmp/godot/tpl/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono/"
+          keytool -genkeypair -v -keystore /tmp/godot/debug.keystore -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "/tmp/godot/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          echo "GODOT_BIN=/tmp/godot/Godot_v${GODOT_TAG}_mono_linux_x86_64/Godot_v${GODOT_TAG}_mono_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import, build, and export Android arm64 APK
+        run: |
+          "$GODOT_BIN" --headless --editor --import --path . --quit || true
+          dotnet build EarthBound.csproj -c ExportRelease -p:WolEngineTarget=android-arm64
+          mkdir -p dist/android-arm64 release-assets
+          APK="release-assets/${APP_NAME}-${{ needs.meta.outputs.tag }}-android-arm64.apk"
+          "$GODOT_BIN" --headless --path . --export-debug "Android" "$APK"
+          (cd release-assets && sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android-arm64
+          path: release-assets/*
+
+  build-ios:
+    needs: meta
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Install Godot ${{ env.GODOT_VERSION }} .NET and export templates
+        run: |
+          TPL_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable.mono"
+          mkdir -p "$TPL_DIR" /tmp/godot
+          curl -fsSL -o /tmp/godot/editor.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_macos.universal.zip"
+          unzip -q /tmp/godot/editor.zip -d /tmp/godot
+          curl -fsSL -o /tmp/godot/templates.tpz \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
+          unzip -q /tmp/godot/templates.tpz -d /tmp/godot/tpl
+          mv /tmp/godot/tpl/templates/* "$TPL_DIR/"
+          echo "GODOT_BIN=/tmp/godot/Godot_mono.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+      - name: Import, build, and export iOS arm64 Xcode project
+        run: |
+          "$GODOT_BIN" --headless --editor --import --path . --quit || true
+          dotnet build EarthBound.csproj -c ExportRelease -p:WolEngineTarget=ios-arm64
+          mkdir -p dist/ios-arm64 release-assets
+          "$GODOT_BIN" --headless --path . --export-release "iOS" "dist/ios-arm64/${APP_NAME}.ipa"
+          cp LICENSE dist/ios-arm64/
+          ARCHIVE="release-assets/${APP_NAME}-${{ needs.meta.outputs.tag }}-ios-arm64-xcode.zip"
+          (cd dist/ios-arm64 && zip -rq "../../$ARCHIVE" .)
+          (cd release-assets && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios-arm64
+          path: release-assets/*
+
+  publish:
+    needs: [meta, build-linux, build-windows, build-macos, build-android, build-ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Build combined checksums
+        run: |
+          cd release-assets
+          cat *.sha256 | sort -k2 > SHA256SUMS.txt
+          ls -lh
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: Project EarthBound ${{ needs.meta.outputs.tag }}
+          generate_release_notes: true
+          files: release-assets/*
