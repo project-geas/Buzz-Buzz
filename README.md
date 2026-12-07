@@ -1,6 +1,6 @@
-# Project EarthBound
+# Project Buzz-Buzz
 
-Project EarthBound is a clean-room runtime for EarthBound on the shared C#
+Project Buzz-Buzz is a clean-room runtime for EarthBound on the shared C#
 [wol-engine](https://github.com/RakuenSoftware/wol-engine), with independently written code and content read from
 the player's own verified cartridge.
 
