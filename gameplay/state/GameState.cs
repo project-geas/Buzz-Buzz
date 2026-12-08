@@ -4,6 +4,15 @@ using System.Collections.Generic;
 
 namespace Wol.Games.EarthBound.State;
 
+/// <summary>Player-selectable difficulty mode chosen at New Game.</summary>
+public enum DifficultyMode : byte
+{
+    Easy = 0,
+    Normal = 1,
+    Hard = 2,
+    Insane = 3,
+}
+
 /// <summary>Primary battle/overworld status ailments in EarthBound.</summary>
 public enum StatusAilment : byte
 {
@@ -70,6 +79,10 @@ public sealed class GameState
     /// <summary>Retail event flag 477 ($01DD): cleared while Ness is asleep in bed (shows TPT 26/27 Zzz), set on wake-up.</summary>
     public const ushort WakeUpEventFlag = 477;
 
+    /// <summary>Retail PSI Teleport unlock flags ($D5:789F) tracking progression from Onett to Twoson and Threed.</summary>
+    public const ushort TwosonVisitedFlag = 210;
+    public const ushort ThreedVisitedFlag = 211;
+
     // EarthBound 8-direction numbering: 0=Up, 1=UpRight, 2=Right, 3=DownRight, 4=Down, 5=DownLeft, 6=Left, 7=UpLeft.
     public const byte DirectionUp = 0, DirectionRight = 2, DirectionDown = 4, DirectionLeft = 6;
 
@@ -77,6 +90,7 @@ public sealed class GameState
     public int TextSpeed { get; set; }
     public int SoundMode { get; set; }
     public int WindowFlavor { get; set; }
+    public DifficultyMode Difficulty { get; set; } = DifficultyMode.Normal;
 
     public byte[] EventFlags { get; } = new byte[EventFlagBytes];
 
@@ -150,12 +164,48 @@ public sealed class GameState
         }
     }
 
+    /// <summary>
+    /// Progression stage for difficulty scaling: 0 = Onett (first town), 1 = Twoson, 2 = Threed and beyond.
+    /// </summary>
+    public int DifficultyTownStage()
+    {
+        if (GetFlag(ThreedVisitedFlag)) return 2;
+        if (GetFlag(TwosonVisitedFlag)) return 1;
+        return 0;
+    }
+
+    /// <summary>
+    /// Returns the active (EnemyDamageMultiplier, EnemyHpMultiplier) for <see cref="Difficulty"/> at the player's
+    /// current town progression stage:
+    /// - Easy: -50% enemy damage, -50% enemy HP everywhere.
+    /// - Normal: no changes (1.0x / 1.0x).
+    /// - Hard: +0% in Onett, scaling to +25% enemy damage and +25% enemy HP in Twoson and beyond.
+    /// - Insane: +0% in Onett, +25% in Twoson, scaling to +50% enemy damage and +50% enemy HP in Threed and beyond.
+    /// </summary>
+    public (double EnemyDamageMultiplier, double EnemyHpMultiplier) DifficultyMultipliers()
+    {
+        int stage = DifficultyTownStage();
+        return Difficulty switch
+        {
+            DifficultyMode.Easy => (0.50, 0.50),
+            DifficultyMode.Hard => stage >= 1 ? (1.25, 1.25) : (1.00, 1.00),
+            DifficultyMode.Insane => stage switch
+            {
+                >= 2 => (1.50, 1.50),
+                1 => (1.25, 1.25),
+                _ => (1.00, 1.00),
+            },
+            _ => (1.00, 1.00),
+        };
+    }
+
     /// <summary>Creates a fresh New Game state for <paramref name="slot"/> with the chosen file select preferences.</summary>
-    public static GameState CreateNew(int slot, int textSpeed, int soundMode, int windowFlavor) => new()
+    public static GameState CreateNew(int slot, int textSpeed, int soundMode, int windowFlavor, DifficultyMode difficulty = DifficultyMode.Normal) => new()
     {
         Slot = slot,
         TextSpeed = textSpeed,
         SoundMode = soundMode,
         WindowFlavor = windowFlavor,
+        Difficulty = difficulty,
     };
 }

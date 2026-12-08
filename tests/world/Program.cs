@@ -393,8 +393,11 @@ static bool HasVisiblePixels(byte[] rgba)
         state.LeaderDirection = GameState.DirectionDown;
         Step(2);
 
-        // Capture live overworld Command Menu and live retail NPC dialogue box over Onett!
-        session.Menu.Open();
+        // Verify QOL controls: Confirm (ButtonA) checks/talks directly without opening the menu; ButtonX opens the menu.
+        Step(1, pressed: EarthBoundGame.ButtonA);
+        if (session.Menu.IsOpen) throw new InvalidOperationException("Confirm (ButtonA) should talk/check directly, not open the menu.");
+        Step(1, pressed: EarthBoundGame.ButtonX);
+        if (!session.Menu.IsOpen) throw new InvalidOperationException("Menu button (ButtonX) did not open the overworld menu.");
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-menu.rgba"), game.Display.Video.Render().Pixels);
         session.Window.ApplyFlavorPalette(1); // Mint flavour preview

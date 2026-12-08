@@ -12,7 +12,7 @@ using Wol.Games.EarthBound.State;
 // Save storage round-trip and event flags work without a cartridge.
 {
     var saves = new SaveStorage();
-    var state = GameState.CreateNew(0, textSpeed: 1, soundMode: 1, windowFlavor: 2);
+    var state = GameState.CreateNew(0, textSpeed: 1, soundMode: 1, windowFlavor: 2, difficulty: DifficultyMode.Hard);
     state.Characters[0].Name = "Ness";
     state.Characters[0].Level = 5;
     state.Money = 1234;
@@ -22,8 +22,29 @@ using Wol.Games.EarthBound.State;
     saves.Save(0, state);
     if (!saves.Exists(0) || saves.Exists(1)) throw new InvalidOperationException("Save slot existence mismatch.");
     var loaded = saves.Load(0) ?? throw new InvalidOperationException("Saved slot failed to load.");
-    if (loaded.Leader.Name != "Ness" || loaded.Leader.Level != 5 || loaded.Money != 1234 || loaded.WindowFlavor != 2)
+    if (loaded.Leader.Name != "Ness" || loaded.Leader.Level != 5 || loaded.Money != 1234 || loaded.WindowFlavor != 2 || loaded.Difficulty != DifficultyMode.Hard)
         throw new InvalidOperationException("Loaded save state differs from saved state.");
+
+    // Verify all 4 difficulty modes and town-progression scaling (Onett -> Twoson -> Threed).
+    static void CheckMul(DifficultyMode mode, bool twoson, bool threed, double expDmg, double expHp)
+    {
+        var s = GameState.CreateNew(0, 0, 0, 0, mode);
+        if (twoson) s.SetFlag(GameState.TwosonVisitedFlag, true);
+        if (threed) s.SetFlag(GameState.ThreedVisitedFlag, true);
+        var (d, h) = s.DifficultyMultipliers();
+        if (Math.Abs(d - expDmg) > 0.001 || Math.Abs(h - expHp) > 0.001)
+            throw new InvalidOperationException($"Difficulty {mode} (twoson={twoson}, threed={threed}) returned ({d}, {h}), expected ({expDmg}, {expHp}).");
+    }
+    CheckMul(DifficultyMode.Easy, false, false, 0.50, 0.50);
+    CheckMul(DifficultyMode.Easy, true, true, 0.50, 0.50);
+    CheckMul(DifficultyMode.Normal, false, false, 1.00, 1.00);
+    CheckMul(DifficultyMode.Normal, true, true, 1.00, 1.00);
+    CheckMul(DifficultyMode.Hard, false, false, 1.00, 1.00);
+    CheckMul(DifficultyMode.Hard, true, false, 1.25, 1.25);
+    CheckMul(DifficultyMode.Hard, true, true, 1.25, 1.25);
+    CheckMul(DifficultyMode.Insane, false, false, 1.00, 1.00);
+    CheckMul(DifficultyMode.Insane, true, false, 1.25, 1.25);
+    CheckMul(DifficultyMode.Insane, true, true, 1.50, 1.50);
     if (!loaded.GetFlag(1) || !loaded.GetFlag(42) || !loaded.GetFlag(1023) || loaded.GetFlag(43))
         throw new InvalidOperationException("Event flags did not survive save round-trip.");
     saves.Copy(0, 1);
@@ -78,7 +99,7 @@ if (args.Length > 0)
     Frames(1, EarthBoundGame.ButtonDown);
     if (fileSelect.Slot != 0) throw new InvalidOperationException($"Cursor is on {fileSelect.Slot}, expected 0.");
 
-    // Choosing an empty slot walks through Text Speed -> Sound -> Window Style (with live palette preview) -> NewGame.
+    // Choosing an empty slot walks through Text Speed -> Sound -> Window Style (with live palette preview) -> Difficulty -> NewGame.
     Frames(20, EarthBoundGame.ButtonA); // opens TextSpeed
     Frames(1, EarthBoundGame.ButtonDown); // Medium (1)
     Frames(20, EarthBoundGame.ButtonA); // opens Sound
@@ -88,10 +109,13 @@ if (args.Length > 0)
     Frames(1, EarthBoundGame.ButtonDown); // Mint (1)
     ushort mintColour = game.Display.Palette.Colours[0x42];
     if (plainColour == mintColour) throw new InvalidOperationException("Window style preview did not update the window palette.");
-    Frames(20, EarthBoundGame.ButtonA); // confirms Mint -> NewGame
+    Frames(20, EarthBoundGame.ButtonA); // opens Difficulty (defaults to Normal = 1)
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "file-select-difficulty.rgba"), game.Display.Video.Render().Pixels);
+    Frames(1, EarthBoundGame.ButtonDown); // Hard (2)
+    Frames(20, EarthBoundGame.ButtonA); // confirms Hard -> NewGame
     if (fileSelect.Result != FileSelect.Choice.NewGame || fileSelect.SelectedState == null)
         throw new InvalidOperationException($"Expected NewGame with SelectedState, got {fileSelect.Result}.");
-    if (fileSelect.SelectedState.TextSpeed != 1 || fileSelect.SelectedState.SoundMode != 1 || fileSelect.SelectedState.WindowFlavor != 1)
+    if (fileSelect.SelectedState.TextSpeed != 1 || fileSelect.SelectedState.SoundMode != 1 || fileSelect.SelectedState.WindowFlavor != 1 || fileSelect.SelectedState.Difficulty != DifficultyMode.Hard)
         throw new InvalidOperationException("SelectedState did not record the chosen preferences.");
 
     // Choosing a populated slot opens Continue / Copy / Delete / Set Up and can Continue.

@@ -6,7 +6,7 @@ using System.Text;
 namespace Wol.Games.EarthBound.State;
 
 /// <summary>Summary of a populated save slot shown on the file select screen.</summary>
-public readonly record struct SaveSlotSummary(int Slot, string LeaderName, int LeaderLevel, int TextSpeed, int SoundMode, int WindowFlavor);
+public readonly record struct SaveSlotSummary(int Slot, string LeaderName, int LeaderLevel, int TextSpeed, int SoundMode, int WindowFlavor, DifficultyMode Difficulty = DifficultyMode.Normal);
 
 /// <summary>
 /// Persists the three EarthBound save slots. Backed by files in <c>saves/</c> under the installation root, or kept in
@@ -16,7 +16,7 @@ public sealed class SaveStorage
 {
     public const int SlotCount = 3;
     private const uint Magic = 0x53424557; // "WEBS"
-    private const ushort FormatVersion = 3;
+    private const ushort FormatVersion = 4;
 
     private readonly string? _directory;
     private readonly byte[]?[] _memory = new byte[SlotCount][];
@@ -54,7 +54,7 @@ public sealed class SaveStorage
     {
         var state = Load(slot);
         if (state == null) return null;
-        return new SaveSlotSummary(slot, state.Leader.Name, state.Leader.Level, state.TextSpeed, state.SoundMode, state.WindowFlavor);
+        return new SaveSlotSummary(slot, state.Leader.Name, state.Leader.Level, state.TextSpeed, state.SoundMode, state.WindowFlavor, state.Difficulty);
     }
 
     public void Save(int slot, GameState state)
@@ -69,6 +69,7 @@ public sealed class SaveStorage
             w.Write((byte)state.TextSpeed);
             w.Write((byte)state.SoundMode);
             w.Write((byte)state.WindowFlavor);
+            w.Write((byte)state.Difficulty);
             w.Write(state.EventFlags);
             w.Write(state.PlayerName);
             w.Write(state.PetName);
@@ -124,13 +125,15 @@ public sealed class SaveStorage
             using var stream = new MemoryStream(bytes);
             using var r = new BinaryReader(stream, Encoding.UTF8);
             if (r.ReadUInt32() != Magic) return null;
-            if (r.ReadUInt16() != FormatVersion) return null;
+            ushort version = r.ReadUInt16();
+            if (version != FormatVersion && version != 3) return null;
             var state = new GameState
             {
                 Slot = slot,
                 TextSpeed = r.ReadByte(),
                 SoundMode = r.ReadByte(),
                 WindowFlavor = r.ReadByte(),
+                Difficulty = version >= 4 ? (DifficultyMode)Math.Clamp((int)r.ReadByte(), 0, 3) : DifficultyMode.Normal,
             };
             var flags = r.ReadBytes(GameState.EventFlagBytes);
             if (flags.Length != GameState.EventFlagBytes) return null;

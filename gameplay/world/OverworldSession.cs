@@ -490,18 +490,22 @@ public sealed class OverworldSession : ITextScriptHost
             {
                 SaveGame();
             }
-            else if ((pressed & (EarthBoundGame.ButtonSelect | EarthBoundGame.ButtonX)) != 0)
+            else if ((pressed & EarthBoundGame.ButtonSelect) != 0)
             {
                 OpenTownMap();
                 if (_townMapIllustrated) return;
             }
-            else if ((pressed & EarthBoundGame.ButtonL) != 0)
+            else if ((pressed & (EarthBoundGame.ButtonX | EarthBoundGame.ButtonY)) != 0)
             {
-                TryInteractWithFacingNpc();
+                _menu.Open();
             }
-            else if ((pressed & EarthBoundGame.ButtonA) != 0)
+            else if ((pressed & (EarthBoundGame.ButtonA | EarthBoundGame.ButtonL)) != 0)
             {
-                if (!TryInteractWithFacingNpc()) _menu.Open();
+                if (!TryInteractWithFacingNpc())
+                {
+                    _window.DrawDialogue(new[] { "No problem here." });
+                    _statusBannerFrames = 45;
+                }
             }
             else if ((pressed & EarthBoundGame.ButtonB) != 0 && _state.RidingBicycle)
             {
@@ -658,6 +662,16 @@ public sealed class OverworldSession : ITextScriptHost
         _lastAreaKey = areaKey;
         _npcs.CollectVisible(CameraX, CameraY, _state, _visibleNpcs);
         _enemySpawns.SpawnForViewport(CameraX, CameraY, _overworldEnemies);
+        var (_, dt, _) = _map.SectorAt(_state.LeaderX, _state.LeaderY);
+        if (dt == 2)
+        {
+            _state.SetFlag(GameState.TwosonVisitedFlag, true);
+        }
+        else if (dt is >= 3 and <= 9)
+        {
+            _state.SetFlag(GameState.TwosonVisitedFlag, true);
+            _state.SetFlag(GameState.ThreedVisitedFlag, true);
+        }
         int sectorSong = _map.ResolveSectorMusic(_state.LeaderX, _state.LeaderY, _state);
         int resolvedTrack = sectorSong > 0 && sectorSong <= SpcPackTable.SongCount ? sectorSong : _areaMusicTrack;
         if (resolvedTrack != _areaMusicTrack)

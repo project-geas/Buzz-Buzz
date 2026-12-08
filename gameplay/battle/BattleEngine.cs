@@ -115,16 +115,19 @@ public sealed class BattleEngine
     private void StartEnemies(Display display, int[] enemyIds, int backgroundLayer, int backgroundLayer2, byte letterboxStyle)
     {
         _activeEnemies.Clear();
+        var (_, enemyHpMul) = _state.DifficultyMultipliers();
         foreach (int id in enemyIds)
         {
             var cfg = _enemies.Read(id);
             if (cfg.Id == 0) continue;
-            _activeEnemies.Add(new ActiveEnemyState { Config = cfg, Hp = Math.Max(1, (int)cfg.Hp) });
+            int scaledHp = Math.Max(1, (int)Math.Round(cfg.Hp * enemyHpMul));
+            _activeEnemies.Add(new ActiveEnemyState { Config = cfg, Hp = scaledHp });
         }
         if (_activeEnemies.Count == 0)
         {
             var fallback = _enemies.Read(121);
-            _activeEnemies.Add(new ActiveEnemyState { Config = fallback, Hp = Math.Max(1, (int)fallback.Hp) });
+            int scaledHp = Math.Max(1, (int)Math.Round(fallback.Hp * enemyHpMul));
+            _activeEnemies.Add(new ActiveEnemyState { Config = fallback, Hp = scaledHp });
         }
 
         for (int i = 0; i < 4; i++)
@@ -598,7 +601,9 @@ public sealed class BattleEngine
             var target = _state.Characters[targetIdx];
             int raw = Math.Max(1, enemy.Config.Offense * 2 - target.EffectiveDefense(_items));
             if (_defending[targetIdx]) raw = Math.Max(1, raw / 2);
-            int dmg = Math.Max(1, raw + _rng.Next(-1, 2));
+            int baseDmg = Math.Max(1, raw + _rng.Next(-1, 2));
+            var (enemyDmgMul, _) = _state.DifficultyMultipliers();
+            int dmg = Math.Max(1, (int)Math.Round(baseDmg * enemyDmgMul));
             _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - dmg);
             _screenShakeFrames = 12;
             lastMsg = $"{enemy.Config.Name} hits {target.Name} for {dmg}!";

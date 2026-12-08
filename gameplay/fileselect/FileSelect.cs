@@ -75,7 +75,7 @@ public sealed class FileSelect
     public enum Choice { None, NewGame, Continue }
 
     /// <summary>The screens the file select shows.</summary>
-    private enum Screen { Files, Menu, CopyTarget, DeleteConfirm, TextSpeed, Sound, WindowStyle }
+    private enum Screen { Files, Menu, CopyTarget, DeleteConfirm, TextSpeed, Sound, WindowStyle, Difficulty }
 
     private readonly EarthBoundGame _game;
     private readonly SaveStorage _saves;
@@ -93,6 +93,7 @@ public sealed class FileSelect
     private bool _redraw = true;
     private bool _startingNewGame;
     private int _textSpeed, _sound, _windowStyle;
+    private DifficultyMode _difficulty = DifficultyMode.Normal;
 
     /// <summary>The file slot the cursor is on (0–2), or <see cref="SettingsItem"/> when on Settings.</summary>
     public int Slot => _slot;
@@ -113,6 +114,7 @@ public sealed class FileSelect
     public int TextSpeed => _textSpeed;
     public int SoundMode => _sound;
     public int WindowStyle => _windowStyle;
+    public DifficultyMode Difficulty => _difficulty;
 
     public FileSelect(EarthBoundGame game, SaveStorage? saves = null)
     {
@@ -228,10 +230,12 @@ public sealed class FileSelect
             case Screen.Sound:
                 return (new[] { Text(SoundText, SoundTextLength), Text(StereoText, StereoTextLength),
                     Text(MonoText, MonoTextLength) }, _cursor + 1);
-            default:
+            case Screen.WindowStyle:
                 return (new[] { Text(WindowStyleText, WindowStyleTextLength), Text(PlainText, PlainTextLength),
                     Text(MintText, MintTextLength), Text(StrawberryText, StrawberryTextLength),
                     Text(BananaText, BananaTextLength) }, _cursor + 1);
+            default:
+                return (new[] { "Please select difficulty.", "Easy", "Normal", "Hard", "Insane" }, _cursor + 1);
         }
     }
 
@@ -292,6 +296,7 @@ public sealed class FileSelect
                     _textSpeed = summary.TextSpeed;
                     _sound = summary.SoundMode;
                     _windowStyle = summary.WindowFlavor;
+                    _difficulty = summary.Difficulty;
                     ApplyWindowPalette(_windowStyle);
                     _startingNewGame = false;
                     Show(Screen.Menu);
@@ -301,6 +306,7 @@ public sealed class FileSelect
                     _textSpeed = 0;
                     _sound = 0;
                     _windowStyle = 0;
+                    _difficulty = DifficultyMode.Normal;
                     _startingNewGame = true;
                     Show(Screen.TextSpeed);
                 }
@@ -331,12 +337,16 @@ public sealed class FileSelect
                 _sound = _cursor;
                 Show(Screen.WindowStyle);
                 break;
-            default:
+            case Screen.WindowStyle:
                 _windowStyle = _cursor;
                 ApplyWindowPalette(_windowStyle);
+                Show(Screen.Difficulty);
+                break;
+            default:
+                _difficulty = (DifficultyMode)_cursor;
                 if (_startingNewGame)
                 {
-                    SelectedState = GameState.CreateNew(_slot, _textSpeed, _sound, _windowStyle);
+                    SelectedState = GameState.CreateNew(_slot, _textSpeed, _sound, _windowStyle, _difficulty);
                     Result = Choice.NewGame;
                 }
                 else
@@ -347,6 +357,7 @@ public sealed class FileSelect
                         state.TextSpeed = _textSpeed;
                         state.SoundMode = _sound;
                         state.WindowFlavor = _windowStyle;
+                        state.Difficulty = _difficulty;
                         _saves.Save(_slot, state);
                     }
                     Show(Screen.Menu);
@@ -379,6 +390,9 @@ public sealed class FileSelect
                 ApplyWindowPalette(_windowStyle);
                 Show(Screen.Sound);
                 break;
+            case Screen.Difficulty:
+                Show(Screen.WindowStyle);
+                break;
         }
     }
 
@@ -392,6 +406,7 @@ public sealed class FileSelect
             Screen.TextSpeed => _textSpeed,
             Screen.Sound => _sound,
             Screen.WindowStyle => _windowStyle,
+            Screen.Difficulty => (int)_difficulty,
             _ => 0,
         };
         if (screen == Screen.WindowStyle) ApplyWindowPalette(_cursor);
