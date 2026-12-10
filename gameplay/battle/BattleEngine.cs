@@ -1583,11 +1583,20 @@ public sealed class BattleEngine
     /// </summary>
     private void ApplyFlash(CharacterState actor, PsiConfig psi)
     {
+        // The cartridge's own words for each tier of Flash:
+        //   alpha  ($EF:5049) "can make the enemy start crying uncontrollably, and in some
+        //           circumstances, feel strange"
+        //   beta   ($EF:506B) "can make the enemy start crying uncontrollably, and in some
+        //           circumstances, can make the enemy feel strange, become numb, or even be destroyed"
+        //   gamma  ($EF:50AF) "Often, it will destroy an enemy in a single strike"
+        // The crying and the feeling strange are conditions of a battle only, and the retail's ten
+        // status names do not name them, so the port lays on the ones it can hold: the numbness is
+        // the Paralyzed and the destruction the Unconscious.
         StatusAilment[] conditions = psi.Tier switch
         {
-            1 => new[] { StatusAilment.Sniffling, StatusAilment.Possessed },
+            1 => new[] { StatusAilment.Possessed },
             2 => new[] { StatusAilment.Possessed, StatusAilment.Paralyzed, StatusAilment.Unconscious },
-            3 => new[] { StatusAilment.Sniffling, StatusAilment.Paralyzed, StatusAilment.Possessed, StatusAilment.Unconscious },
+            3 => new[] { StatusAilment.Unconscious },
             _ => new[] { StatusAilment.Unconscious },
         };
         foreach (var enemy in PsiEnemyTargets(psi.Effect.Target))
