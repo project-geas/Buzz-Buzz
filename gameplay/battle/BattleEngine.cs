@@ -16,7 +16,7 @@ namespace Wol.Games.EarthBound.Battle;
 public sealed class BattleEngine
 {
     public enum Outcome { Ongoing, Victory, Defeat, Escaped }
-    private enum Phase { ChooseCommand, ChooseTarget, ChoosePsi, ChooseGoods, Message, Ended }
+    private enum Phase { ChooseCommand, ChooseTarget, ChoosePsi, ChooseGoods, ChooseItemTarget, Message, Ended }
 
     private sealed class ActiveEnemyState
     {
@@ -220,6 +220,8 @@ public sealed class BattleEngine
     private int _targetCommand = CommandBash;
     private int _targetPsiIndex;
     private int _chosenTarget = -1;
+    private int _pendingItemSlot = -1;
+    private int _pendingItemTarget = -1;
     private bool _autoFight;
     private int _autoTick;
     private int _enemyFlashFrames;
@@ -589,6 +591,38 @@ public sealed class BattleEngine
                 break;
             }
 
+            case Phase.ChooseItemTarget:
+            {
+                // The retail lets the player choose the member an item is used on: the medicine's own
+                // line says "<name> took the <item> and used it on the <target>." ($C9:7C06), and the
+                // target is the one the player picked.
+                var members = AlivePartyMembers();
+                if (members.Count == 0 || (pressed & EarthBoundGame.ButtonB) != 0)
+                {
+                    _phase = Phase.ChooseCommand;
+                    _pendingItemSlot = -1;
+                    DrawCommands();
+                }
+                else if ((pressed & EarthBoundGame.ButtonUp) != 0)
+                {
+                    _pendingItemTarget = (_pendingItemTarget + members.Count - 1) % members.Count;
+                    DrawItemTargetSubmenu();
+                }
+                else if ((pressed & EarthBoundGame.ButtonDown) != 0)
+                {
+                    _pendingItemTarget = (_pendingItemTarget + 1) % members.Count;
+                    DrawItemTargetSubmenu();
+                }
+                else if ((pressed & EarthBoundGame.ButtonA) != 0)
+                {
+                    int slot = _pendingItemSlot;
+                    _pendingItemSlot = -1;
+                    _phase = Phase.ChooseCommand;
+                    if (slot >= 0) UseGoodsOn(_state.Characters[CurrentCharIndex()], slot, members[_pendingItemTarget]);
+                    else DrawCommands();
+                }
+                break;
+            }
             case Phase.ChooseGoods:
             {
                 var slots = ActorGoodsSlots();
@@ -706,7 +740,6 @@ public sealed class BattleEngine
                         workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                     break;
                 }
-                actor.Inventory[subChoice] = 0;
                 // The retail's own item-use messages: its item-use dispatcher ($C9:7B6B) picks one of these
                 // scripts by the item's own type, and each script takes the item's id in the argument
                 // register, which is where the retail puts it.
@@ -715,12 +748,14 @@ public sealed class BattleEngine
                     case ItemTable.TypeFood:
                     case ItemTable.TypeLargeFood:
                         // Food is eaten.
+                        actor.Inventory[subChoice] = 0;
                         ApplyItemEffect(actor, charIdx, item);
                         actionLines = RetailMessage(ItemTable.EatMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     case ItemTable.TypeDrink:
                         // A drink is drunk; a medicine is used on the character.
+                        actor.Inventory[subChoice] = 0;
                         ApplyItemEffect(actor, charIdx, item);
                         actionLines = item.Strength == ItemTable.EffectNone
                             ? RetailMessage(ItemTable.DrinkMessageAddress, actor.Name,
@@ -738,23 +773,30 @@ public sealed class BattleEngine
                                 argumentRegister: (uint)itemId);
                             break;
                         }
-                        ApplyItemEffect(actor, charIdx, item);
-                        actionLines = RetailMessage(ItemTable.UseOnMessageAddress, actor.Name, subjectName: actor.Name,
-                            workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
-                        break;
+                        // The retail lets the player choose the member the medicine is used on, and its own
+                        // line says which one it was used on.
+                        actor.Inventory[subChoice] = (byte)itemId;
+                        _pendingItemSlot = subChoice;
+                        _pendingItemTarget = Math.Max(0, charIdx);
+                        _phase = Phase.ChooseItemTarget;
+                        DrawItemTargetSubmenu();
+                        return;
                     }
                     case ItemTable.TypeCondiment:
                         // A condiment has nothing to do in a battle.
+                        actor.Inventory[subChoice] = 0;
                         actionLines = RetailMessage(ItemTable.NothingHappenedMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     case ItemTable.TypeBattleItem:
                         // A battle item is thrown at an enemy.
+                        actor.Inventory[subChoice] = 0;
                         ApplyBattleItemEffect(item);
                         actionLines = RetailMessage(UsedItemMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     default:
+                        actor.Inventory[subChoice] = 0;
                         actionLines = RetailMessage(ItemTable.CannotUseMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
@@ -1341,6 +1383,7 @@ public sealed class BattleEngine
             case Phase.ChooseTarget: DrawTargetSubmenu(); break;
             case Phase.ChoosePsi: DrawPsiSubmenu(); break;
             case Phase.ChooseGoods: DrawGoodsSubmenu(); break;
+            case Phase.ChooseItemTarget: DrawItemTargetSubmenu(); break;
         }
     }
 
@@ -1612,10 +1655,56 @@ public sealed class BattleEngine
         var lines = new string[count];
         for (int i = 0; i < count; i++)
         {
-            var psi = _psi.Read(powers[start + i]);
-            lines[i] = $"{_psi.ListName(powers[start + i])} ({psi.PpCost}PP)";
+            // The retail's own battle PSI list shows the power's name and the mark of its level and
+            // nothing else: the cost and the target are on the retail's own PSI info screen, which
+            // the battle does not open.
+            lines[i] = _psi.ListName(powers[start + i]);
         }
         _window.DrawBattleScreen(lines, _subCursor - start, false, ActivePartyMembers(), _activePartyIndex);
+    }
+
+    /// <summary>
+    /// Uses the item in the given slot of the actor's bag on the given member, and says what the
+    /// cartridge's own script says. The retail's line for a medicine is "$C9:7C06": "<name> took the
+    /// <item> and used it on the <target>."
+    /// </summary>
+    private void UseGoodsOn(CharacterState actor, int slot, int targetIndex)
+    {
+        byte itemId = actor.Inventory[slot];
+        actor.Inventory[slot] = 0;
+        var item = _items.Read(itemId);
+        var target = _state.Characters[targetIndex];
+        target.ApplyItem(item, _rng);
+        _rollingTargetHp[targetIndex] = target.Hp;
+        ShowMessage(RetailMessage(ItemTable.UseOnMessageAddress, actor.Name, subjectName: target.Name,
+            workingRegister: (uint)itemId, argumentRegister: (uint)itemId), Phase.ChooseCommand);
+    }
+
+    /// <summary>
+    /// The party members an item may be used on: the ones who are standing. The retail's own line for a
+    /// medicine says "<name> took the <item> and used it on the <target>." ($C9:7C06), so the target
+    /// is the one the player picks.
+    /// </summary>
+    private List<int> AlivePartyMembers()
+    {
+        var members = new List<int>();
+        foreach (byte id in _state.Party)
+            if (id is >= 1 and <= 4 && _state.Characters[id - 1].Hp > 0) members.Add(id - 1);
+        return members;
+    }
+
+    /// <summary>
+    /// The window the retail shows when the player picks the member an item is used on: the member's own
+    /// name, with the cursor on the one that is chosen.
+    /// </summary>
+    private void DrawItemTargetSubmenu()
+    {
+        var members = AlivePartyMembers();
+        if (members.Count == 0) return;
+        int index = Math.Clamp(_pendingItemTarget, 0, members.Count - 1);
+        var names = new string[members.Count];
+        for (int i = 0; i < members.Count; i++) names[i] = _state.Characters[members[i]].Name;
+        _window.DrawBattleScreen(names, index, false, ActivePartyMembers(), _activePartyIndex);
     }
 
     private void DrawGoodsSubmenu()

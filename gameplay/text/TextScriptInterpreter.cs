@@ -772,6 +772,8 @@ public sealed class TextScriptInterpreter
             }
             case 0x0E: // The name of the party member the script is about
             {
+                // The opcode takes no operand: the byte that follows it in the cartridge's own scripts is
+                // the next opcode, never a character number.
                 string subject = SubjectName ?? "";
                 if (subject.Length > 0) { PrintString(subject); charsPrinted += subject.Length; }
                 break;
