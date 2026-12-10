@@ -79,8 +79,8 @@ public sealed class DoorTable
             else if (type == TypeSwitch)
             {
                 var d = _rom.From(DoorDestinationBank | destOffset);
-                ushort flag = (ushort)(d[0] | (d[1] << 8));
-                int textAddr = TextScriptInterpreter.NormalizeAddress(d[2] | (d[3] << 8) | (d[4] << 16));
+                int textAddr = TextScriptInterpreter.NormalizeAddress(d[0] | (d[1] << 8) | (d[2] << 16));
+                ushort flag = (ushort)(d[4] | (d[5] << 8));
                 if (textAddr != 0)
                     result.Add(new DoorEntry(worldX, worldY, type, 0, 0, 0, flag, textAddr, 0));
             }

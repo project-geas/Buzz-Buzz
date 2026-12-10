@@ -1044,11 +1044,12 @@ static bool HasVisiblePixels(byte[] rgba)
     if (state.BankMoney != 190 || state.Money != 110 || session.AtmMenu.IsOpen)
         throw new InvalidOperationException($"ATM withdraw failed: bank={state.BankMoney}, cash={state.Money}");
 
-    // Test PhoneMenu (calling Dad saves to slot 0 and reports EXP to next level).
+    // Test PhoneMenu (calling Dad saves to slot 0 and runs Dad's retail phone script $C6:3229).
     session.OpenPhone();
     Step(1, pressed: EarthBoundGame.ButtonA); // call Dad
-    Step(1, pressed: EarthBoundGame.ButtonA); // close
     if (session.PhoneMenu.IsOpen) throw new InvalidOperationException("PhoneMenu did not close after Dad's call.");
+    for (int f = 0; f < 600 && session.TextScripts.IsRunning; f++)
+        Step(1, pressed: (f % 8 == 0) ? EarthBoundGame.ButtonA : (ushort)0);
 
     // Test Escargo Express StorageMenu (store Hamburger -> verify StoredItems -> retrieve back -> close).
     session.OpenStorage();
@@ -1266,7 +1267,7 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(1, pressed: EarthBoundGame.ButtonA);
         if (session.Menu.IsOpen) throw new InvalidOperationException("Confirm (ButtonA) should talk/check directly, not open the menu.");
         Step(1, pressed: EarthBoundGame.ButtonX);
-        if (!session.Menu.IsOpen) throw new InvalidOperationException("Menu button (ButtonX) did not open the overworld menu.");
+        if (!session.Menu.IsOpen) throw new InvalidOperationException($"Menu button (ButtonX) did not open the overworld menu (battle={session.Battle.IsActive}, text={session.TextScripts.IsRunning}, textContent='{session.TextScripts.CurrentText}').");
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-menu.rgba"), game.Display.Video.Render().Pixels);
 
