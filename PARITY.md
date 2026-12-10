@@ -645,11 +645,12 @@ Ordered by how visible the difference is.
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
 15. **The battle's item-use dispatcher is not run.** The cartridge dispatches on the item's own kind ($19
-   $21) and its effect ($19 $25) at $C9:7B6B; the port picks the line by the row's type byte instead. The
-   two agree for the food, drink, medicine, condiment and battle item cases, and the port now uses the
-   medicines as well and keeps the retail's rule about who may use an item (byte 28 of the row), but it
-   cannot choose a target for them: the retail lets the player pick the member a medicine is used on, and
-   the port uses it on the member who used it.
+    $21) and its effect ($19 $25) at $C9:7B6B; the port picks the line by the row's type byte instead. The
+    two agree for the food, drink, medicine, condiment and battle item cases, and the port now uses the
+    medicines as well, keeps the retail's rule about who may use an item (byte 28 of the row) and lets the
+    player pick the member a medicine is used on, the way the cartridge's own window does ($1A $09). What
+    is still the port's own is the dispatcher itself: the cartridge's is the game's own code and has not
+    been read, so the port picks the line by the row's type byte.
 16. **The Equip command's page is the port's own shape.** Nintendo's guide draws the retail's Equip screen
    with the character's four slots — Weapon, Body, Arms and Other — beside the bag, with a "None" entry to take
    something off; the port shows the four slots alone and takes the worn item off when the A button is pressed
