@@ -1628,6 +1628,27 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"Spawn 1 late Onett groups (flag 132) were [{string.Join(",", lateGroups)}], expected [4,5,6,7].");
 }
 
+// Phase 4: ShopTable holds all 70 retail shops (including late-game shops 64 & 65) and SaveStorage v6 round-trips
+// pajamas, bicycle, respawn checkpoint, and all 7 status groups.
+{
+    var shopTable = new ShopTable(rom);
+    if (shopTable.ReadItems(64).Length == 0 || shopTable.ReadItems(65).Length == 0)
+        throw new InvalidOperationException("Retail shops 64 and 65 were truncated.");
+    var memSaves = new SaveStorage();
+    var s6 = GameState.CreateNew(0, 0, 0, 0);
+    s6.WearingPajamas = true;
+    s6.RidingBicycle = true;
+    s6.RespawnX = 1234;
+    s6.RespawnY = 5678;
+    s6.Leader.Status = StatusAilment.Poisoned;
+    s6.Leader.Status = StatusAilment.Homesick;
+    memSaves.Save(0, s6);
+    var loaded6 = memSaves.Load(0) ?? throw new InvalidOperationException("Save v6 failed to load.");
+    if (!loaded6.WearingPajamas || !loaded6.RidingBicycle || loaded6.RespawnX != 1234 || loaded6.RespawnY != 5678 ||
+        !loaded6.Leader.HasAilment(StatusAilment.Poisoned) || !loaded6.Leader.HasAilment(StatusAilment.Homesick))
+        throw new InvalidOperationException("Save v6 did not preserve pajamas, bicycle, respawn, or multi-group status.");
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {

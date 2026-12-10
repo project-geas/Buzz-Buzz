@@ -25,7 +25,9 @@ public readonly record struct ItemConfig(
     byte RestoreHpUnits,
     byte RestorePp,
     int Script,
-    byte UseMask)
+    byte UseMask,
+    ushort ActionId = 0,
+    sbyte ExtraParam = 0)
 {
     /// <summary>
     /// The hit points the item restores when it is used: byte 32 of its row counts them in six-point units. An
@@ -221,6 +223,8 @@ public sealed class ItemTable
         byte restorePp = e[33];
         int script = ReadScriptAddress(e);
         byte useMask = e[28];
-        return new ItemConfig(itemId, sb.ToString().TrimEnd(), type, price, strength, restoreHpUnits, restorePp, script, useMask);
+        ushort actionId = (ushort)(e[29] | (e[30] << 8));
+        sbyte extraParam = (sbyte)e[34];
+        return new ItemConfig(itemId, sb.ToString().TrimEnd(), type, price, strength, restoreHpUnits, restorePp, script, useMask, actionId, extraParam);
     }
 }

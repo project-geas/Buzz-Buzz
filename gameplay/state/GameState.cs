@@ -301,11 +301,16 @@ public sealed class GameState
     public string FavoriteFood { get; set; } = "Steak";
     public string FavoriteThing { get; set; } = "Rockin";
 
+    public const int MaxMoney = 99_999;
+    public const int MaxBankMoney = 9_999_999;
+
     public int Money { get; set; }
     public int BankMoney { get; set; }
 
     public ushort LeaderX { get; set; } = StartX;
     public ushort LeaderY { get; set; } = StartY;
+    public ushort RespawnX { get; set; } = StartX;
+    public ushort RespawnY { get; set; } = StartY;
     public byte LeaderDirection { get; set; } = DirectionDown;
 
     /// <summary>True while Ness is wearing his pajamas at the start of the game (sprite group 437) until Mom changes him.</summary>
