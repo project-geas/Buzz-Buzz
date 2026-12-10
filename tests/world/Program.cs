@@ -1661,6 +1661,26 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!anyBoss) throw new InvalidOperationException("EnemyTable BossFlag decoded zero bosses.");
 }
 
+// Phase 6: N-SPC sequencer + 4-point Gaussian S-DSP + FIR echo + Pack 0 common SFX/instruments synthesis.
+{
+    var spcPacks = new SpcPackTable(rom);
+    var spcSynth = new SpcSynthesizer(spcPacks);
+    var nspc = new NspcPlayer(spcSynth);
+    var pcm = new short[4096];
+    foreach (int song in new[] { 0x01, 0x03, 0x05, 0xAF })
+    {
+        if (!nspc.Play(song)) throw new InvalidOperationException($"N-SPC failed to start retail song ${song:X2}.");
+        long energy = 0;
+        for (int b = 0; b < 8; b++)
+        {
+            nspc.Render(pcm);
+            for (int i = 0; i < pcm.Length; i++) energy += Math.Abs(pcm[i]);
+        }
+        if (energy == 0 || nspc.NotesPlayed == 0)
+            throw new InvalidOperationException($"N-SPC song ${song:X2} produced silence (energy={energy}, notes={nspc.NotesPlayed}).");
+    }
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {
