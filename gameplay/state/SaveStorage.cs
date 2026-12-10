@@ -16,7 +16,7 @@ public sealed class SaveStorage
 {
     public const int SlotCount = 3;
     private const uint Magic = 0x53424557; // "WEBS"
-    private const ushort FormatVersion = 4;
+    private const ushort FormatVersion = 5;
 
     private readonly string? _directory;
     private readonly byte[]?[] _memory = new byte[SlotCount][];
@@ -70,6 +70,7 @@ public sealed class SaveStorage
             w.Write((byte)state.SoundMode);
             w.Write((byte)state.WindowFlavor);
             w.Write((byte)state.Difficulty);
+            w.Write((byte)state.DifficultyStage);
             w.Write(state.EventFlags);
             w.Write(state.PlayerName);
             w.Write(state.PetName);
@@ -126,7 +127,7 @@ public sealed class SaveStorage
             using var r = new BinaryReader(stream, Encoding.UTF8);
             if (r.ReadUInt32() != Magic) return null;
             ushort version = r.ReadUInt16();
-            if (version != FormatVersion && version != 3) return null;
+            if (version != FormatVersion && version != 4 && version != 3) return null;
             var state = new GameState
             {
                 Slot = slot,
@@ -134,6 +135,7 @@ public sealed class SaveStorage
                 SoundMode = r.ReadByte(),
                 WindowFlavor = r.ReadByte(),
                 Difficulty = version >= 4 ? (DifficultyMode)Math.Clamp((int)r.ReadByte(), 0, 3) : DifficultyMode.Normal,
+                DifficultyStage = version >= 5 ? Math.Clamp((int)r.ReadByte(), 0, 2) : 0,
             };
             var flags = r.ReadBytes(GameState.EventFlagBytes);
             if (flags.Length != GameState.EventFlagBytes) return null;

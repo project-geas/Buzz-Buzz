@@ -21,6 +21,10 @@ obj/
 /test-results/
 /dist/
 /release-assets/
+/.eb-cap/
+/.eb-e2e/
+/.eb-scratch/
+/.eb-*.png
 
 # Python cache
 __pycache__/
@@ -39,3 +43,6 @@ __pycache__/
 /GEMINI.md
 /.mcp.json
 /.cursorrules
+
+# Agent session worktree metadata (never committed)
+/.a[0-9a-f]*/

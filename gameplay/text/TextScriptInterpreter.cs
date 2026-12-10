@@ -21,6 +21,12 @@ public interface ITextScriptHost
     void TriggerBattle(int enemyGroup) { }
     void OpenShop(int shopId) { }
     void OpenAtm() { }
+
+    /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
+    void OpenAmountPrompt() { }
+
+    /// <summary>True while a host-owned window (the shop list, the ATM, storage) is open; the script waits for it.</summary>
+    bool IsBlockingUiOpen() => false;
     void SpawnEntity(int tptEntry, int movementScript, int style) { }
     void DeleteEntity(int tptEntry, int style) { }
     void SetEntityDirection(int tptEntry, int direction) { }
@@ -44,17 +50,13 @@ public readonly record struct ScriptChoice(string Label, int ResultValue);
 /// </summary>
 public sealed class TextScriptInterpreter
 {
-    /// <summary>The three 256-entry 4-byte pointer tables for compressed text ($15, $16, $17).</summary>
-    public const int CompressedTable0 = 0xC8CDED;
-    public const int CompressedTable1 = 0xC8D1ED;
-    public const int CompressedTable2 = 0xC8D5ED;
-
     private readonly CartridgeRom _rom;
     private readonly GameState _state;
     private readonly ITextScriptHost _host;
     private readonly ItemTable _items;
     private readonly EnemyTable _enemies;
     private readonly PsiTable _psi;
+    private readonly CompressedText _compressed;
     private readonly Stack<int> _callStack = new();
     private readonly List<string> _lines = new();
     private readonly StringBuilder _currentLine = new();
@@ -64,13 +66,17 @@ public sealed class TextScriptInterpreter
     private uint _working;
     private uint _argument;
     private uint _secondary;
+
     private int _pauseFrames;
+    private int _pricedItem;
+    private int _pricedPrice;
     private bool _waitingForButton;
     private bool _waitingForChoice;
     private int _choiceCursor;
     private bool _clearAfterWait;
     private bool _windowOpen;
     private bool _running;
+    private int _messageCount;
 
     public bool IsRunning => _running;
     public bool WindowOpen => _windowOpen;
@@ -81,7 +87,47 @@ public sealed class TextScriptInterpreter
     public uint WorkingRegister { get => _working; set => _working = value; }
     public uint ArgumentRegister { get => _argument; set => _argument = value; }
     public uint SecondaryRegister { get => _secondary; set => _secondary = value; }
-    public string? BattleAttackerName { get; set; }
+
+    /// <summary>
+    /// Leaves the value a host-owned window put in the script's registers: the working register holds the value and
+    /// the condition says whether there was one, the way the retail's code compares what the window handed back.
+    /// </summary>
+    public void SetWindowResult(uint value)
+    {
+        _working = value;
+        _secondary = value != 0 ? 1u : 0u;
+    }
+
+    /// <summary>
+    /// Leaves the item the retail's shop list handed back in the script's registers: the argument register holds
+    /// the item id and the condition says whether an item was picked. The shop script copies the argument register
+    /// into the working register before it prices the item ($C5:E3BC), so the id has to arrive there.
+    /// </summary>
+    public void SetShopResult(uint itemId)
+    {
+        _argument = itemId;
+        _secondary = itemId != 0 ? 1u : 0u;
+    }
+    /// <summary>
+    /// The name of the character that is acting: the cartridge's $1C $0D prints it. It is the enemy in a battle
+    /// and the character using an item in the field.
+    /// </summary>
+    public string? ActorName { get; set; }
+
+    /// <summary>The name of the party member a script is about: the cartridge's $1C $0E prints it.</summary>
+    public string? SubjectName { get; set; }
+
+    /// <summary>
+    /// True while the script is one of the cartridge's battle messages. Those scripts hold one message
+    /// after another, and $02 ends a message instead of the script.
+    /// </summary>
+    public bool IsBattleMessage { get; set; }
+
+    /// <summary>
+    /// Which of a battle message script's messages to show. The battle action table says which of an
+    /// action's messages the action shows; the ones before it are run and thrown away.
+    /// </summary>
+    public int MessageIndex { get; set; }
 
     /// <summary>All visible lines currently in the active dialogue window.</summary>
     public string[] VisibleLines()
@@ -96,6 +142,61 @@ public sealed class TextScriptInterpreter
     /// <summary>All text printed so far in the current window, joined by newlines.</summary>
     public string CurrentText => string.Join("\n", VisibleLines());
 
+    /// <summary>True when the message that ran named an item.</summary>
+    public bool NamedItem { get; private set; }
+
+    /// <summary>
+    /// What the cartridge's battle message showed: the lines of text, and whether it named an item. The
+    /// retail's enemies that use an item — steal it, throw it, drink it — say the item's name in their
+    /// message, and the port's enemies do not take an item, so such a message is not one the port can show.
+    /// </summary>
+    public readonly record struct BattleMessageText(string[] Lines, bool NamedItem);
+
+    /// <summary>
+    /// Runs one of the cartridge's battle messages and returns what it showed. Those scripts print the
+    /// name of whoever is acting and the pronoun the cartridge keeps for it, and they can stop for a
+    /// button in the middle, so the text is taken piece by piece.
+    /// </summary>
+    public static BattleMessageText RunBattleMessage(CartridgeRom rom, GameState state, int address, string actorName,
+        uint workingRegister, int messageIndex, string? subjectName = null, uint argumentRegister = 0)
+    {
+        if (address < 0xC00000) return new BattleMessageText(Array.Empty<string>(), false);
+        var interp = new TextScriptInterpreter(rom, state)
+        {
+            ActorName = actorName,
+            SubjectName = subjectName,
+            IsBattleMessage = true,
+            MessageIndex = messageIndex,
+        };
+        interp.Start(address);
+        // The registers are the script's own: starting a script clears them, so they are set afterwards.
+        interp.WorkingRegister = workingRegister;
+        interp.ArgumentRegister = argumentRegister;
+        var lines = new List<string>();
+        for (int frame = 0; frame < 240 && interp.IsRunning; frame++)
+        {
+            if (interp.WaitingForButton)
+            {
+                // The retail's messages can stop for a button in the middle: keep what was shown and go on.
+                lines.AddRange(interp.VisibleLines());
+                interp.StepFrame(EarthBoundGame.ButtonA);
+                continue;
+            }
+            interp.StepFrame(0);
+        }
+        lines.AddRange(interp.VisibleLines());
+        var kept = new List<string>();
+        foreach (string line in lines)
+        {
+            string text = line.Trim();
+            if (text.Length > 0) kept.Add(text);
+        }
+        return new BattleMessageText(kept.ToArray(), interp.NamedItem);
+    }
+
+    /// <summary>Drops the text in the dialogue window, as a host-owned window taking over the screen does.</summary>
+    public void ClearText() => ClearWindow();
+
     public TextScriptInterpreter(CartridgeRom rom, GameState state, ITextScriptHost? host = null)
     {
         _rom = rom;
@@ -104,7 +205,11 @@ public sealed class TextScriptInterpreter
         _items = new ItemTable(rom);
         _enemies = new EnemyTable(rom);
         _psi = new PsiTable(rom);
+        _compressed = new CompressedText(rom);
     }
+
+    /// <summary>The cartridge's compressed text tables, the words the scripts splice into their text.</summary>
+    public CompressedText Compressed => _compressed;
 
     private sealed class NullHost : ITextScriptHost { }
 
@@ -125,6 +230,8 @@ public sealed class TextScriptInterpreter
         _choiceCursor = 0;
         _clearAfterWait = false;
         _windowOpen = true;
+        _messageCount = 0;
+        NamedItem = false;
         _running = _pc != 0;
     }
 
@@ -184,7 +291,7 @@ public sealed class TextScriptInterpreter
         int charsPrinted = 0;
         int opsBudget = 256;
 
-        while (_running && !_waitingForButton && !_waitingForChoice && _pauseFrames == 0 && opsBudget-- > 0)
+        while (_running && !_waitingForButton && !_waitingForChoice && _pauseFrames == 0 && !_host.IsBlockingUiOpen() && opsBudget-- > 0)
         {
             byte b = ReadByte();
             if (b >= 0x50)
@@ -205,28 +312,6 @@ public sealed class TextScriptInterpreter
         return _running;
     }
 
-    /// <summary>Decodes a single compressed text string from table 0–2 ($15–$17) at <paramref name="index"/>.</summary>
-    public string DecodeCompressed(int tableIndex, byte index)
-    {
-        int tableBase = tableIndex switch
-        {
-            0 => CompressedTable0,
-            1 => CompressedTable1,
-            _ => CompressedTable2,
-        };
-        int pointer = ReadAddressAt(tableBase + index * 4);
-        if (pointer == 0) return "";
-        var sb = new StringBuilder();
-        var span = _rom.From(pointer);
-        for (int i = 0; i < span.Length && i < 64; i++)
-        {
-            byte b = span[i];
-            if (b == 0) break;
-            if (b >= 0x50) sb.Append((char)(b - 0x30));
-        }
-        return sb.ToString();
-    }
-
     /// <summary>Reads a null/02-terminated plain EarthBound string at 24-bit <paramref name="address"/> (expanding $15-$17).</summary>
     public string DecodeInlineString(int address, int maxLength = 64)
     {
@@ -240,7 +325,7 @@ public sealed class TextScriptInterpreter
             if (b == 0x00 || b == 0x02) break;
             if (b >= 0x50) sb.Append((char)(b - 0x30));
             else if (b is 0x15 or 0x16 or 0x17 && i + 1 < span.Length)
-                sb.Append(DecodeCompressed(b - 0x15, span[++i]));
+                sb.Append(_compressed.Decode(b - 0x15, span[++i]));
         }
         return sb.ToString();
     }
@@ -255,11 +340,24 @@ public sealed class TextScriptInterpreter
                 break;
 
             case 0x02: // End of block / return from subroutine
+                if (IsBattleMessage && _callStack.Count == 0)
+                {
+                    // A battle message script holds one message after another: $02 ends the message.
+                    if (_messageCount >= MessageIndex) _running = false;
+                    else { _messageCount++; ClearWindow(); }
+                    break;
+                }
                 if (_callStack.Count > 0) _pc = _callStack.Pop();
                 else _running = false;
                 break;
 
             case 0x03: // Wait for button, then clear window
+                if (IsBattleMessage && _messageCount < MessageIndex)
+                {
+                    // The message this action shows is not this one: throw it away and run on.
+                    ClearWindow();
+                    break;
+                }
                 _waitingForButton = true;
                 _clearAfterWait = true;
                 break;
@@ -282,6 +380,7 @@ public sealed class TextScriptInterpreter
 
             case 0x07: // Load event flag into working register
                 _working = _state.GetFlag(ReadWord()) ? 1u : 0u;
+                _secondary = _working;
                 break;
 
             case 0x08: // Call subroutine
@@ -316,12 +415,12 @@ public sealed class TextScriptInterpreter
                 Jump(ReadAddress());
                 break;
 
-            case 0x0B: // Test working == byte
-                _working = _working == ReadByte() ? 1u : 0u;
+            case 0x0B: // Test working == byte: the condition says whether they match; the working register keeps its value.
+                _secondary = _working == ReadByte() ? 1u : 0u;
                 break;
 
             case 0x0C: // Test working != byte
-                _working = _working != ReadByte() ? 1u : 0u;
+                _secondary = _working != ReadByte() ? 1u : 0u;
                 break;
 
             case 0x0D: // Copy working/arg
@@ -366,7 +465,7 @@ public sealed class TextScriptInterpreter
             case 0x16: // Compressed text table 1
             case 0x17: // Compressed text table 2
             {
-                string text = DecodeCompressed(code - 0x15, ReadByte());
+                string text = _compressed.Decode(code - 0x15, ReadByte());
                 PrintString(text);
                 charsPrinted += text.Length;
                 break;
@@ -416,19 +515,23 @@ public sealed class TextScriptInterpreter
             case 0x02: break;
             case 0x03: ReadByte(); _windowOpen = true; break;
             case 0x04: _windowOpen = false; ClearWindow(); break;
-            case 0x05: ReadByte(); ReadByte(); break;
+            case 0x05: // The engine's number-entry window: the player enters the amount, which is left in the
+                        // working register for the script to read back with $1C $0A.
+                ReadByte();
+                _host.OpenAmountPrompt();
+                break;
             case 0x06: ClearWindow(); break;
             case 0x07:
             {
                 uint value = ReadDword();
                 byte reg = ReadByte();
                 uint target = reg == 0 ? _working : reg == 1 ? _argument : _secondary;
-                _working = target == value ? 1u : 0u;
+                _secondary = target == value ? 1u : 0u;
                 break;
             }
             case 0x08: ReadByte(); break;
             case 0x09: ReadByte(); break;
-            case 0x0A: break;
+            case 0x0A: break; // The retail shows the money here; the amount window is $18 $05.
             case 0x0D: ReadByte(); ReadByte(); break;
         }
     }
@@ -438,10 +541,9 @@ public sealed class TextScriptInterpreter
         byte sub = ReadByte();
         switch (sub)
         {
-            case 0x02: // Add choice option
+            case 0x02: // Add choice option; the label is inline script text ended by $02.
             {
-                int labelAddress = ReadAddress();
-                string label = DecodeInlineString(labelAddress);
+                string label = ReadInlineString();
                 _choices.Add(new ScriptChoice(label, _choices.Count + 1));
                 break;
             }
@@ -461,9 +563,16 @@ public sealed class TextScriptInterpreter
             {
                 byte id = ReadByte();
                 _working = _state.Party.Contains(id) ? 1u : 0u;
+                _secondary = _working;
                 break;
             }
-            case 0x19: ReadByte(); ReadByte(); break;
+            case 0x19: // What the shop pays for the item
+            {
+                ReadByte();
+                int item = ReadByte();
+                _argument = (uint)SellPrice(item);
+                break;
+            }
             case 0x1A: ReadByte(); break;
             case 0x1B: ReadByte(); break;
             case 0x1C: ReadByte(); ReadByte(); break;
@@ -484,15 +593,21 @@ public sealed class TextScriptInterpreter
         byte sub = ReadByte();
         switch (sub)
         {
-            case 0x00: ReadAddress(); ReadAddress(); ReadAddress(); ReadAddress(); ReadByte(); break;
-            case 0x01: ReadAddress(); ReadAddress(); ReadAddress(); ReadAddress(); ReadByte(); break;
-            case 0x04: _host.OpenAtm(); break;
-            case 0x05: ReadByte(); ReadByte(); break;
-            case 0x06: _host.OpenShop(ReadByte()); break;
+            case 0x00: break;
+            case 0x01: ReadAddress(); ReadAddress(); ReadAddress(); ReadAddress(); break;
+            case 0x04: // The ATM window; the opcode carries a parameter byte ($C6:88FF registers it).
+                ReadByte();
+                _host.OpenAtm();
+                break;
+            case 0x05: ReadByte(); break;
+            case 0x06: _pricedItem = 0; _host.OpenShop(ReadByte()); break;
             case 0x07: break;
             case 0x08: break;
             case 0x09: break;
-            case 0x0A: break;
+            case 0x0A: // The ATM's own check before it asks for an amount ($C6:3029): the machine is ready, and
+                        // the script goes on to the amount prompt of its own.
+                _working = 1;
+                break;
             case 0x0B: break;
         }
     }
@@ -502,10 +617,10 @@ public sealed class TextScriptInterpreter
         byte sub = ReadByte();
         switch (sub)
         {
-            case 0x00: _argument = _working; break;
-            case 0x01: _working = _argument; break;
-            case 0x02: { int t = ReadAddress(); if (_working == 0) Jump(t); break; }
-            case 0x03: { int t = ReadAddress(); if (_working != 0) Jump(t); break; }
+            case 0x00: _working = _argument; break;
+            case 0x01: _argument = _working; break;
+            case 0x02: { int t = ReadAddress(); if (_secondary == 0) Jump(t); break; }
+            case 0x03: { int t = ReadAddress(); if (_secondary != 0) Jump(t); break; }
             case 0x04: (_working, _argument) = (_argument, _working); break;
             case 0x05: _secondary = _working; break;
             case 0x06: _working = _secondary; break;
@@ -518,9 +633,18 @@ public sealed class TextScriptInterpreter
         switch (sub)
         {
             case 0x00: ReadByte(); break; // text colour
-            case 0x01: // Print special name (1=Food, 2=Thing, 3=Player, 4=Pet)
+            case 0x01: // Print special name (1=Food, 2=Thing, 3=Player, 4=Pet) or the bank balance (7)
             {
                 byte which = ReadByte();
+                if (which == 7)
+                {
+                    // The account balance: the ATM prints it after a dollar sign ($C6:2FC1 "@Balance: $<balance>"
+                    // and $C6:3320 "@$<balance> in the bank.").
+                    string balance = _state.BankMoney.ToString();
+                    PrintString(balance);
+                    charsPrinted += balance.Length;
+                    break;
+                }
                 string name = which switch
                 {
                     1 => _state.FavoriteFood,
@@ -556,6 +680,7 @@ public sealed class TextScriptInterpreter
                 string name = _items.Read(itemId).Name;
                 PrintString(name);
                 charsPrinted += name.Length;
+                NamedItem = true;
                 break;
             }
             case 0x06: break;
@@ -585,14 +710,31 @@ public sealed class TextScriptInterpreter
                 break;
             }
             case 0x0C: ReadByte(); break;
-            case 0x0D: break;
-            case 0x0E: ReadByte(); break;
-            case 0x0F: _working++; break;
+            case 0x0D: // The name of the enemy that is acting
+            {
+                string actor = ActorName ?? "";
+                if (actor.Length > 0) { PrintString(actor); charsPrinted += actor.Length; }
+                break;
+            }
+            case 0x0E: // The name of the party member the script is about
+            {
+                string subject = SubjectName ?? "";
+                if (subject.Length > 0) { PrintString(subject); charsPrinted += subject.Length; }
+                break;
+            }
+            case 0x0F: // Print the number in the working register
+            {
+                string s = _working.ToString();
+                PrintString(s);
+                charsPrinted += s.Length;
+                break;
+            }
             case 0x11: // Print retail enemy name
             {
                 byte id = ReadByte();
                 int enemyId = id == 0 ? (int)_working : id;
-                string name = _enemies.Read(enemyId).Name;
+                // An id no enemy has names the empty entry, which has no name at all.
+                string name = _enemies.Read(enemyId).Name ?? "";
                 if (name.Length > 0) { PrintString(name); charsPrinted += name.Length; }
                 break;
             }
@@ -600,19 +742,17 @@ public sealed class TextScriptInterpreter
             {
                 byte id = ReadByte();
                 int psiId = id == 0 ? (int)_working : id;
-                string name = _psi.Read(psiId).Name;
+                // A power no table row names has no name at all.
+                string name = _psi.Read(psiId).Name ?? "";
                 if (name.Length > 0) { PrintString(name); charsPrinted += name.Length; }
                 break;
             }
             case 0x13: ReadByte(); ReadByte(); break;
             case 0x14:
-            {
-                byte type = ReadByte();
-                string text = BattleAttackerName ?? (type == 1 ? (_state.Party.Count > 1 ? "They" : "He") : (_state.Party.Count > 1 ? "they" : "he"));
-                PrintString(text);
-                charsPrinted += text.Length;
+                // The cartridge reads a byte here and prints nothing: the routines that use this code
+                // print the name and the pronoun themselves.
+                ReadByte();
                 break;
-            }
             case 0x15:
             {
                 ReadByte();
@@ -637,6 +777,7 @@ public sealed class TextScriptInterpreter
                 _working = 0;
                 for (int i = 0; i < target.Inventory.Length; i++)
                     if (target.Inventory[i] == 0) { target.Inventory[i] = item; _working = 1; break; }
+                _secondary = _working;
                 break;
             }
             case 0x01: // Take item from character
@@ -647,40 +788,114 @@ public sealed class TextScriptInterpreter
                 _working = 0;
                 for (int i = 0; i < target.Inventory.Length; i++)
                     if (target.Inventory[i] == item) { target.Inventory[i] = 0; _working = 1; break; }
+                _secondary = _working;
                 break;
             }
-            case 0x02: // Check has item
+            case 0x02: // The shop's purchase: the sale may go ahead
+            {
+                ReadByte();
+                _working = 0;
+                _secondary = 0;
+                break;
+            }
+            case 0x03: // Check inventory room: the condition says whether there is room; the working register keeps its value.
             {
                 byte ch = ReadByte();
-                byte item = ReadByte();
-                var target = ResolveCharacter(ch);
-                _working = Array.IndexOf(target.Inventory, item) >= 0 ? 1u : 0u;
-                break;
-            }
-            case 0x03: // Check inventory room
-            {
-                var target = ResolveCharacter(ReadByte());
-                _working = Array.IndexOf(target.Inventory, (byte)0) >= 0 ? 1u : 0u;
+                var target = ch >= 1 && ch <= 4 ? _state.Characters[ch - 1] : _state.Leader;
+                _secondary = Array.IndexOf(target.Inventory, (byte)0) >= 0 ? 1u : 0u;
                 break;
             }
             case 0x04: ReadByte(); ReadByte(); break;
             case 0x05: ReadByte(); ReadByte(); break;
-            case 0x08: _state.Money += ReadWord(); break;
-            case 0x09: _state.Money = Math.Max(0, _state.Money - ReadWord()); break;
-            case 0x0A: ReadByte(); break;
-            case 0x0B: ReadByte(); break;
+            case 0x06: // Money into the bank account: the amount, or the amount in the argument register
+            {
+                uint amount = ReadDword();
+                if (amount == 0) amount = _argument;
+                _state.BankMoney += (int)amount;
+                break;
+            }
+            case 0x07: // Money out of the bank account: the amount, or the amount in the argument register
+            {
+                uint amount = ReadDword();
+                if (amount == 0) amount = _argument;
+                _state.BankMoney = Math.Max(0, _state.BankMoney - (int)amount);
+                break;
+            }
+            case 0x08: // Money in: the amount, or the price the script priced, or the amount in the argument register
+            {
+                ushort amount = ReadWord();
+                uint value = amount != 0 ? amount : _pricedPrice != 0 ? (uint)_pricedPrice : _argument;
+                _state.Money += (int)value;
+                break;
+            }
+            case 0x09: // Money out: the amount, or the price the script priced, or the amount in the argument register
+            {
+                ushort amount = ReadWord();
+                uint value = amount != 0 ? amount : _pricedPrice != 0 ? (uint)_pricedPrice : _argument;
+                _state.Money = Math.Max(0, _state.Money - (int)value);
+                break;
+            }
+            case 0x0A: // The price the item in the working register costs; the price is the current amount.
+            {
+                ReadByte();
+                PriceItem(sell: false);
+                break;
+            }
+            case 0x0B: // What the shop pays for the item in the working register
+            {
+                ReadByte();
+                PriceItem(sell: true);
+                break;
+            }
+            case 0x0E: // Give the item to the character
+            {
+                byte ch = ReadByte();
+                byte item = ReadByte();
+                GiveItem(ch, item);
+                break;
+            }
+            case 0x0F: // Take the item from the character
+            {
+                byte ch = ReadByte();
+                byte item = ReadByte();
+                TakeItem(ch, item);
+                break;
+            }
             case 0x0C: ReadByte(); ReadByte(); break;
             case 0x0D: ReadByte(); ReadByte(); ReadByte(); break;
-            case 0x0E: ReadByte(); ReadByte(); break;
-            case 0x0F: ReadByte(); ReadByte(); break;
             case 0x10: ReadByte(); ReadByte(); break;
             case 0x11: ReadByte(); ReadByte(); break;
             case 0x12: ReadByte(); ReadByte(); break;
-            case 0x14: _working = _state.Money >= ReadDword() ? 1u : 0u; break;
-            case 0x15: _working = _state.BankMoney >= ReadDword() ? 1u : 0u; break;
-            case 0x17: { uint amt = ReadDword(); if (amt == 0) amt = _working; _state.BankMoney += (int)amt; break; }
+            case 0x14: // The cash is short of the amount: the current amount, or the argument register.
+            {
+                uint amount = ReadDword();
+                int threshold = amount != 0 ? (int)amount : _pricedPrice != 0 ? _pricedPrice : (int)_argument;
+                _secondary = _state.Money < threshold ? 1u : 0u;
+                break;
+            }
+            case 0x15: // The same, against the bank
+            {
+                uint amount = ReadDword();
+                int threshold = amount != 0 ? (int)amount : _pricedPrice;
+                _secondary = _state.BankMoney < threshold ? 1u : 0u;
+                break;
+            }
+            case 0x17: // The amount is more than the bank balance: the working register is left with the excess.
+            {
+                uint amt = ReadDword();
+                int wanted = amt != 0 ? (int)amt : (int)_working;
+                int excess = wanted - _state.BankMoney;
+                _working = (uint)excess;
+                _secondary = excess > 0 ? 1u : 0u;
+                break;
+            }
             case 0x18: { uint amt = ReadDword(); if (amt == 0) amt = _working; _state.BankMoney = Math.Max(0, _state.BankMoney - (int)amt); break; }
-            case 0x19: ReadByte(); break;
+            case 0x19: // The shop's purchase prompt: the condition says whether the sale may go ahead.
+            {
+                ReadByte();
+                _secondary = 1;
+                break;
+            }
             case 0x20: ReadByte(); break;
             case 0x21: _working = (uint)Random.Shared.Next(ReadByte() + 1); break;
             case 0x22: break;
@@ -733,7 +948,17 @@ public sealed class TextScriptInterpreter
             case 0x05: break;
             case 0x06: _host.RestoreMusic(); break;
             case 0x07: ReadByte(); break;
-            case 0x11: { byte id = ReadByte(); if (!_state.Party.Contains(id)) _state.Party.Add(id); break; }
+            case 0x11:
+            {
+                byte id = ReadByte();
+                if (!_state.Party.Contains(id))
+                {
+                    _state.Party.Add(id);
+                    // A character who joins the party has the powers they have learned by their own level.
+                    if (id is >= 1 and <= 4) _psi.TeachPowers(_state.Characters[id - 1]);
+                }
+                break;
+            }
             case 0x12: { _state.Party.Remove(ReadByte()); break; }
             case 0x13: { byte ch = ReadByte(); byte dir = ReadByte(); if (ch == 1) _state.LeaderDirection = dir; break; }
             case 0x14: { byte dir = ReadByte(); _state.LeaderDirection = dir; _host.SetPartyDirection(dir); break; }
@@ -823,6 +1048,35 @@ public sealed class TextScriptInterpreter
         }
     }
 
+    /// <summary>Prices the item the running script is trading; the price goes to the secondary register.</summary>
+    private void PriceItem(bool sell)
+    {
+        if (_pricedItem == 0) _pricedItem = (int)_working;
+        _pricedPrice = sell ? SellPrice(_pricedItem) : _items.Read(_pricedItem).Price;
+        _secondary = (uint)_pricedPrice;
+    }
+
+    /// <summary>What the shop pays for an item: half of what it costs, as Nintendo's guide says.</summary>
+    private int SellPrice(int itemId) => _items.Read(itemId).Price / 2;
+
+    /// <summary>Gives the item to the character; an item of 0 is the item the script priced.</summary>
+    private void GiveItem(byte ch, byte item)
+    {
+        var target = ch >= 1 && ch <= 4 ? _state.Characters[ch - 1] : _state.Leader;
+        int itemId = item != 0 ? item : _pricedItem;
+        for (int i = 0; i < target.Inventory.Length; i++)
+            if (target.Inventory[i] == 0) { target.Inventory[i] = (byte)itemId; return; }
+    }
+
+    /// <summary>Takes the item from the character; an item of 0 is the item the script priced.</summary>
+    private void TakeItem(byte ch, byte item)
+    {
+        var target = ch >= 1 && ch <= 4 ? _state.Characters[ch - 1] : _state.Leader;
+        int itemId = item != 0 ? item : _pricedItem;
+        for (int i = 0; i < target.Inventory.Length; i++)
+            if (target.Inventory[i] == itemId) { target.Inventory[i] = 0; return; }
+    }
+
     private CharacterState ResolveCharacter(byte id)
     {
         int resolved = id == 0 ? (int)_working : id;
@@ -852,6 +1106,20 @@ public sealed class TextScriptInterpreter
     private void Jump(int target)
     {
         if (target != 0) _pc = target;
+    }
+
+    /// <summary>Reads an inline script string (as used by choice labels) ended by $02 or $00.</summary>
+    private string ReadInlineString()
+    {
+        var sb = new StringBuilder();
+        while (true)
+        {
+            byte b = ReadByte();
+            if (b == 0x02 || b == 0x00) break;
+            if (b >= 0x50) sb.Append((char)(b - 0x30));
+            else if (b is 0x15 or 0x16 or 0x17) sb.Append(_compressed.Decode(b - 0x15, ReadByte()));
+        }
+        return sb.ToString();
     }
 
     private byte ReadByte() => _rom.From(_pc++)[0];

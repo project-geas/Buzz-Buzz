@@ -37,11 +37,20 @@ public sealed class OverworldSprites
     private const int MaxObjTiles = 512;   // 512 OBJ tiles ($6000–$7FFF, 8 × 8 sprites, bit 0 of attr selects high 256)
 
     private readonly CartridgeRom _rom;
-    private readonly Dictionary<(int GroupId, int FrameIndex), int> _tileCache = new();
+    /// <summary>The sprite groups the cartridge holds and the frames each of them has.</summary>
+    private const int SpriteGroupCount = 465;
+    private const int FramesPerGroup = 8;
+
+    // The OBJ tile each sprite group's frame was given; -1 when it is not loaded yet.
+    private readonly int[] _tileCache = new int[SpriteGroupCount * FramesPerGroup];
     private int _nextTile;
     private int _oamIndex;
 
-    public OverworldSprites(CartridgeRom rom) => _rom = rom;
+    public OverworldSprites(CartridgeRom rom)
+    {
+        _rom = rom;
+        Array.Fill(_tileCache, -1);
+    }
 
     /// <summary>Loads the 8 retail overworld sprite palettes ($C3:0000) into CGRAM $100–$1FF.</summary>
     public void LoadPalettes(Display display)
@@ -53,7 +62,7 @@ public sealed class OverworldSprites
     /// <summary>Resets the OBJ VRAM tile allocator (e.g. on area transition).</summary>
     public void ClearTileCache()
     {
-        _tileCache.Clear();
+        Array.Fill(_tileCache, -1);
         _nextTile = 0;
     }
 
@@ -113,8 +122,9 @@ public sealed class OverworldSprites
         int romOffset = frameWord & 0xFFFC;
         int tileCount = info.WidthTiles * info.HeightTiles;
 
-        var key = (groupId, frameIndex);
-        if (!_tileCache.TryGetValue(key, out int baseTile))
+        int cacheKey = groupId * FramesPerGroup + frameIndex;
+        int baseTile = _tileCache[cacheKey];
+        if (baseTile < 0)
         {
             if (_nextTile + tileCount > MaxObjTiles)
             {
@@ -122,7 +132,7 @@ public sealed class OverworldSprites
             }
             baseTile = _nextTile;
             _nextTile += tileCount;
-            _tileCache[key] = baseTile;
+            _tileCache[cacheKey] = baseTile;
 
             int srcAddr = (info.Bank << 16) | romOffset;
             var tiles = _rom.From(srcAddr)[..(tileCount * 32)];

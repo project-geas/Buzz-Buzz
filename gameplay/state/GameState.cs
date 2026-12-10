@@ -13,15 +13,27 @@ public enum DifficultyMode : byte
     Insane = 3,
 }
 
-/// <summary>Primary battle/overworld status ailments in EarthBound.</summary>
+/// <summary>
+/// The conditions EarthBound's status names table holds ($C4:5B70): the retail shows the name that goes with the
+/// number the character carries, and the retail code picks it as the table's first plus the number less one
+/// times sixteen bytes ($C1:9822). The names are, in order, Unconscious, Diamondized, Paralyzed, Nauseous,
+/// Poisoned, Sunstroke, Sniffling, Mashroomized, Possessed and Homesick.
+/// </summary>
 public enum StatusAilment : byte
 {
     None = 0,
-    Poison = 1,
-    Cold = 2,
-    Numbness = 3,
-    Mushroomized = 4,
-    Unconscious = 5,
+    Unconscious = 1,
+    Diamondized = 2,
+    Paralyzed = 3,
+    Nauseous = 4,
+    Poisoned = 5,
+    Sunstroke = 6,
+
+    /// <summary>The retail calls a cold this; its own message says the character "caught a cold".</summary>
+    Sniffling = 7,
+    Mashroomized = 8,
+    Possessed = 9,
+    Homesick = 10,
 }
 
 /// <summary>
@@ -54,6 +66,108 @@ public sealed class CharacterState
     public StatusAilment Status { get; set; }
     public List<int> LearnedPsi { get; } = new();
 
+    /// <summary>
+    /// Applies what an item does to this character. The item's own row says how much it restores (byte 32 counts
+    /// hit points in six-point units, byte 33 counts points of PP) and what else it does (byte 31: 1 restores PP,
+    /// 2 restores HP and PP, 3 raises a random stat, 4 to 8 raise IQ, Guts, Speed, Vitality or Luck, 9 cures a
+    /// cold and 10 cures poison).
+    /// </summary>
+    public void ApplyItem(ItemConfig item, Random rng)
+    {
+        // The retail's medicines cure the conditions their own text says they cure, and the Secret herb and
+        // the Horn of life bring back a character who has fallen.
+        var medicine = ItemTable.Medicine(item.Id);
+        if (medicine is { } cure)
+        {
+            foreach (StatusAilment ailment in cure.Cures)
+                if (Status == ailment) Status = StatusAilment.None;
+            if (cure.Revives && Hp == 0) Hp = cure.MaxesHp ? MaxHp : (ushort)1;
+            return;
+        }
+
+        int healHp = 0;
+        int healPp = 0;
+        switch ((int)item.Strength)
+        {
+            case ItemTable.EffectRandomStat:
+                RaiseStat(rng.Next(5), item.RestoreHpUnits);
+                break;
+            case ItemTable.EffectIq:
+            case ItemTable.EffectGuts:
+            case ItemTable.EffectSpeed:
+            case ItemTable.EffectVitality:
+            case ItemTable.EffectLuck:
+                RaiseStat((int)item.Strength - ItemTable.EffectIq, item.RestoreHpUnits);
+                break;
+            case ItemTable.EffectCold:
+                if (Status == StatusAilment.Sniffling) Status = StatusAilment.None;
+                break;
+            case ItemTable.EffectPoison:
+                if (Status == StatusAilment.Poisoned) Status = StatusAilment.None;
+                break;
+            default:
+                // Everything else restores what the item's own row says it restores.
+                healHp = item.RestoredHp;
+                healPp = item.RestoredPp;
+                break;
+        }
+        if (healHp > 0) Hp = (ushort)Math.Min(MaxHp, Hp + healHp);
+        if (healPp > 0) Pp = (ushort)Math.Min(MaxPp, Pp + healPp);
+    }
+
+    /// <summary>
+    /// Equips the item in the slot its type names and returns the item that was in that slot, so the caller
+    /// can put it back into the inventory. The retail's four worn kinds name the slot in byte 25 of the item's
+    /// row: the weapon (and the beam weapons), the body (and the charms), the arm and the other.
+    /// </summary>
+    public byte Equip(ItemConfig item)
+    {
+        switch (item.Type)
+        {
+            case ItemTable.TypeWeapon:
+            case ItemTable.TypeBeamWeapon:
+            {
+                byte previous = EquippedWeapon;
+                EquippedWeapon = (byte)item.Id;
+                return previous;
+            }
+            case ItemTable.TypeBody:
+            case ItemTable.TypeCharm:
+            {
+                byte previous = EquippedBody;
+                EquippedBody = (byte)item.Id;
+                return previous;
+            }
+            case ItemTable.TypeArms:
+            {
+                byte previous = EquippedArms;
+                EquippedArms = (byte)item.Id;
+                return previous;
+            }
+            case ItemTable.TypeOther:
+            {
+                byte previous = EquippedOther;
+                EquippedOther = (byte)item.Id;
+                return previous;
+            }
+            default:
+                return 0;
+        }
+    }
+
+    /// <summary>Raises one of the five stats: IQ, Guts, Speed, Vitality or Luck.</summary>
+    private void RaiseStat(int stat, int amount)
+    {
+        switch (stat)
+        {
+            case 0: Iq = (byte)Math.Min(255, Iq + amount); break;
+            case 1: Guts = (byte)Math.Min(255, Guts + amount); break;
+            case 2: Speed = (byte)Math.Min(255, Speed + amount); break;
+            case 3: Vitality = (byte)Math.Min(255, Vitality + amount); break;
+            case 4: Luck = (byte)Math.Min(255, Luck + amount); break;
+        }
+    }
+
     public int EffectiveOffense(ItemTable items) => Offense + Math.Max(0, (int)items.Read(EquippedWeapon).Strength);
 
     public int EffectiveDefense(ItemTable items) => Defense
@@ -79,10 +193,6 @@ public sealed class GameState
     /// <summary>Retail event flag 477 ($01DD): cleared while Ness is asleep in bed (shows TPT 26/27 Zzz), set on wake-up.</summary>
     public const ushort WakeUpEventFlag = 477;
 
-    /// <summary>Retail PSI Teleport unlock flags ($D5:789F) tracking progression from Onett to Twoson and Threed.</summary>
-    public const ushort TwosonVisitedFlag = 210;
-    public const ushort ThreedVisitedFlag = 211;
-
     // EarthBound 8-direction numbering: 0=Up, 1=UpRight, 2=Right, 3=DownRight, 4=Down, 5=DownLeft, 6=Left, 7=UpLeft.
     public const byte DirectionUp = 0, DirectionRight = 2, DirectionDown = 4, DirectionLeft = 6;
 
@@ -91,6 +201,12 @@ public sealed class GameState
     public int SoundMode { get; set; }
     public int WindowFlavor { get; set; }
     public DifficultyMode Difficulty { get; set; } = DifficultyMode.Normal;
+
+    /// <summary>
+    /// The difficulty's progression stage: 0 = Onett, 1 = Twoson, 2 = Threed and beyond. The port's own state (the
+    /// retail event flags stay the retail's), raised by the overworld when the party reaches a town.
+    /// </summary>
+    public int DifficultyStage { get; set; }
 
     public byte[] EventFlags { get; } = new byte[EventFlagBytes];
 
@@ -167,12 +283,7 @@ public sealed class GameState
     /// <summary>
     /// Progression stage for difficulty scaling: 0 = Onett (first town), 1 = Twoson, 2 = Threed and beyond.
     /// </summary>
-    public int DifficultyTownStage()
-    {
-        if (GetFlag(ThreedVisitedFlag)) return 2;
-        if (GetFlag(TwosonVisitedFlag)) return 1;
-        return 0;
-    }
+    public int DifficultyTownStage() => Math.Clamp(DifficultyStage, 0, 2);
 
     /// <summary>
     /// Returns the active (EnemyDamageMultiplier, EnemyHpMultiplier) for <see cref="Difficulty"/> at the player's
