@@ -29,6 +29,13 @@ public sealed class OverworldMenu
     private const int CheckName = 0xEFA3A2, CheckNameLength = 5;
     private const int StatusName = 0xEFA3AC, StatusNameLength = 6;
 
+    // The retail's own words for the four slots of a character's equipment: "Weapons", "Body", "Arms"
+    // and "Others", in that order, at $C4:5C58. The "None" the retail shows for an empty slot is at
+    // $C4:5C82, right after the empty list's "(Nothing)" at $C4:5C78.
+    private const int EquipSlotNames = 0xC45C58;
+    private const int EquipSlotNameLength = 8;
+    private const int EquipNoneText = 0xC45C82, EquipNoneLength = 4;
+
     // The retail's four commands for an item, in six-byte slots at $C4:3550: Use, Give, Drop and Help. The
     // cartridge builds that menu when the player picks an item out of the Goods window ($C1:3699), and
     // Nintendo's guide says the same: the player can "select items and Use, Give, Drop, or get Help!"
@@ -38,6 +45,7 @@ public sealed class OverworldMenu
 
     private readonly string[] _commands;
     private readonly string[] _goodsActions;
+    private readonly string[] _slotNames;
 
     private readonly GameState _state;
     private readonly ItemTable _items;
@@ -119,6 +127,9 @@ public sealed class OverworldMenu
         _goodsActions = new string[GoodsActionCount];
         for (int i = 0; i < GoodsActionCount; i++)
             _goodsActions[i] = RetailName(rom, GoodsActionNames + i * GoodsActionNameLength, GoodsActionNameLength);
+        _slotNames = new string[4];
+        for (int i = 0; i < _slotNames.Length; i++)
+            _slotNames[i] = RetailName(rom, EquipSlotNames + i * EquipSlotNameLength, EquipSlotNameLength);
     }
 
     /// <summary>One of the retail strings the cartridge holds at <paramref name="address"/>, read as ASCII + $30.</summary>
@@ -360,6 +371,16 @@ public sealed class OverworldMenu
     }
 
     /// <summary>
+    /// One of the cartridge's own field lines, run out of the cartridge at 24-bit <paramref name="address"/>.
+    /// The field lines are the cartridge's scripts — the one for a character who recovered hit points
+    /// ($EF:69BA), the one for a character who is well again ($EF:6E81), the one for a power with too few
+    /// points ($C8:FAAA) — and each of them names the character the line is about.
+    /// </summary>
+    private string RetailFieldLine(int address, string subjectName, uint workingRegister = 0) =>
+        TextScriptInterpreter.FieldLine(_items.Rom, _state, address, subjectName, workingRegister);
+
+
+    /// <summary>
     /// Uses a power outside a battle: Life-Up restores the hit points of the member, Heal clears the
     /// member's ailment, and Teleport opens the list of the towns the party has been to.
     /// </summary>
@@ -368,7 +389,8 @@ public sealed class OverworldMenu
         var member = PsiMember();
         var psi = _psi.Read(row);
         // The cartridge's own line for a power with too few points ($C8:FAAA).
-        if (member.Pp < psi.PpCost) { _feedback = "@Not enough PP!"; return; }
+        // The cartridge's own line for a power with too few points ($C8:FAAA).
+        if (member.Pp < psi.PpCost) { _feedback = RetailFieldLine(0xC8FAAA, member.Name); return; }
         switch (psi.Effect.Kind)
         {
             case PsiEffectKind.Recovery:
@@ -384,11 +406,12 @@ public sealed class OverworldMenu
                     target.Hp = (ushort)Math.Min(target.MaxHp, target.Hp + amount);
                     healed += target.Hp - before;
                 }
-                // The retail's own field message ($EF:69BA): the character's name, then the hit points
-                // restored on the line below.
+                // The retail's own field message: the cartridge's script at $EF:69BA says the
+                // character's name and the hit points restored on the line below, and the one at
+                // $EF:69A1 says the hit points are maxed out.
                 _feedback = psi.Effect.FullRecovery
-                    ? $"@{member.Name}'s HP are maxed out!"
-                    : $"@{member.Name} recovered {healed} HP!";
+                    ? RetailFieldLine(0xEF69A1, member.Name)
+                    : RetailFieldLine(0xEF69BA, member.Name, (uint)healed);
                 break;
             }
             case PsiEffectKind.Cure:
@@ -406,7 +429,8 @@ public sealed class OverworldMenu
                         target.Hp = _psi.HealMaxesHp(psi.Tier) ? target.MaxHp : (ushort)Math.Max(1, (int)target.Hp);
                     }
                 }
-                _feedback = $"{member.Name} feels much better!";
+                // The retail's own field line for a character who is well again ($EF:6E81).
+                _feedback = RetailFieldLine(0xEF6E81, member.Name);
                 break;
             }
             case PsiEffectKind.Overworld:
@@ -542,6 +566,16 @@ public sealed class OverworldMenu
         return id is >= 1 and <= 4 ? _state.Characters[id - 1] : _state.Leader;
     }
 
+    /// <summary>
+    /// The name of the item in one of the four equipment slots. The retail shows its own "None" for a slot
+    /// with nothing in it ($C4:5C82) and the item's own name otherwise.
+    /// </summary>
+    private string EquippedName(byte itemId)
+    {
+        if (itemId == 0) return RetailName(_items.Rom, EquipNoneText, EquipNoneLength);
+        return _items.Read(itemId).Name;
+    }
+
     private void UnequipSlot(int slotIndex)
     {
         var leader = ViewedMember();
@@ -634,13 +668,15 @@ public sealed class OverworldMenu
             }
             case Page.Equip:
             {
+                // The retail's own words for the four slots: the cartridge keeps them at $C4:5C58
+                // ("Weapons", "Body", "Arms" and "Others") and the "None" of the list at $C4:5C82.
                 var viewed = ViewedMember();
                 _window.DrawDialogue(new[]
                 {
-                    $"{viewed.Name} Weapons: " + _items.Read(viewed.EquippedWeapon).Name,
-                    "Body: " + _items.Read(viewed.EquippedBody).Name,
-                    "Arms: " + _items.Read(viewed.EquippedArms).Name,
-                    "Others: " + _items.Read(viewed.EquippedOther).Name,
+                    $"{viewed.Name} {_slotNames[0]}: " + EquippedName(viewed.EquippedWeapon),
+                    $"{_slotNames[1]}: " + EquippedName(viewed.EquippedBody),
+                    $"{_slotNames[2]}: " + EquippedName(viewed.EquippedArms),
+                    $"{_slotNames[3]}: " + EquippedName(viewed.EquippedOther),
                 }, cursorLine: _subCursor);
                 break;
             }

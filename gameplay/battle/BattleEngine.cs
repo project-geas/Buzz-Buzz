@@ -82,6 +82,38 @@ public sealed class BattleEngine
     // The retail's own line for using a power with too few points of PP ($C8:FAC8): "@Not enough PP!"
     private const int NotEnoughPpMessageAddress = 0xC8FAAA;
 
+    // The retail's own battle results. The cartridge's battle-results script ($EF:79EF onwards) says what
+    // each member gained and what each of their statistics went up by, and the lines are the cartridge's:
+    // "@<name> gained <n> exp." ($EF:79EF) and "@<name>'s level is now <n>!" ($EF:7A67). The number each of
+    // them prints is the one in the working register, which the script's own code fills in.
+    private const int ExpGainedMessageAddress = 0xEF79EF;
+    private const int LevelUpMessageAddress = 0xEF7A67;
+
+    // The retail's own line for each of the nine values that go up when a character reaches a level. The
+    // cartridge's results script has one script for each, in the order it names them: Offense ($EF:7A7D),
+    // Defense ($EF:7A97), Speed ($EF:7AB1), Guts ($EF:7AC9), Vitality ($EF:7AE0), IQ ($EF:7AFB), Luck
+    // ($EF:7B11), maximum HP ($EF:7B28) and maximum PP ($EF:7B46).
+    private static readonly int[] StatUpMessageAddresses =
+    {
+        0xEF7A7D, 0xEF7A97, 0xEF7AB1, 0xEF7AC9, 0xEF7AE0, 0xEF7AFB, 0xEF7B11, 0xEF7B28, 0xEF7B46,
+    };
+
+    // The retail's own line for losing the battle ($EF:7A50): "@<name> lost the battle...".
+    private const int LostBattleMessageAddress = 0xEF7A50;
+
+    // The retail's own lines for an attack that misses: "Just missed!" ($EF:76C8), "...narrowly missed
+    // hitting the target!" ($EF:76D8) and the third, which says the target "missed hitting the target!"
+    // ($EF:76E5). The retail's attacks can miss, and Nintendo's guide says that a character's Luck
+    // "affects whether or not an attack on you misses".
+    private static readonly int[] MissMessageAddresses = { 0xEF76C8, 0xEF76D8, 0xEF76E5 };
+
+    // The retail's own battle action table entries for an enemy that cannot act because it is asleep or
+    // because it is paralyzed: 111 ($EF:838A, "@<name> has fallen asleep!") and 112 ($EF:83A8, "@<name>
+    // cannot move around!"). The enemy's four actions are the four words at offsets 70 to 77 of its own
+    // row in the enemy configuration table, and they index that table.
+    private const ushort AsleepAction = 111;
+    private const ushort ParalyzedAction = 112;
+
     // The retail battle command menu ($C2:35A0 onwards) is a grid of four columns by two rows, read left to
     // right and then down. The first column holds the character's own attack above their PSI or Spy, the second
     // Goods above Defend, and the third the character's own command. The character who leads the party also has
@@ -407,7 +439,8 @@ public sealed class BattleEngine
         if (!AnyPartyMemberAlive() && Result == Outcome.Ongoing)
         {
             Result = Outcome.Defeat;
-            ShowMessage(new[] { $"{_state.Leader.Name}'s party collapsed..." }, Phase.Ended);
+            // The retail's own line for losing the battle ($EF:7A50): "@<name> lost the battle...".
+            ShowMessage(RetailMessage(LostBattleMessageAddress, _state.Leader.Name), Phase.Ended);
             return true;
         }
 
@@ -632,16 +665,10 @@ public sealed class BattleEngine
                 _enemyFlashFrames = 14;
                 // The retail's own line for the attack: it says who attacks. The damage is shown in
                 // the hit points window, not in the text.
-                var attackLines = new List<string>(RetailMessage(AttackMessageAddress, actor.Name));
-                if (smash)
-                {
-                    // The cartridge's own word for a critical hit: its tips call them "SMAAAAASHing hits"
-                    // and Nintendo's guide says the same. The cartridge holds no line for one in a battle
-                    // and the damage of a hit is shown in the hit points window, as it is for every other
-                    // hit, so the text carries no number.
-                    attackLines.Add("SMAAAAASH!!");
-                }
-                actionLines = attackLines.ToArray();
+                // The retail's own line for the attack: it says who attacks. The damage is shown in
+                // the hit points window and not in the text, and the cartridge holds no line for a
+                // critical hit in a battle, so there is nothing more to say.
+                actionLines = RetailMessage(AttackMessageAddress, actor.Name);
                 break;
             }
             case CommandPsi:
@@ -743,21 +770,15 @@ public sealed class BattleEngine
 
             case CommandPray:
             {
-                // The retail's prayer is a mystery: the cartridge's own outcomes ($EF:9A4A onwards) and
-                // Nintendo's guide say that Paula's prayer can heal friends and foes alike, zap everyone,
-                // restore points of PP, bring the dead back, put them to sleep, strike them with Brain
-                // Shock, lower their defense, or fail. The port keeps the simplest of those, the warm
-                // light that heals the party, and shows the cartridge's own line for the command itself.
-                foreach (byte pid in _state.Party)
-                {
-                    if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
-                    {
-                        var m = _state.Characters[pid - 1];
-                        m.Hp = (ushort)Math.Min(m.MaxHp, m.Hp + 20);
-                        _rollingTargetHp[pid - 1] = m.Hp;
-                    }
-                }
-                actionLines = RetailMessage(PrayMessageAddress, actor.Name);
+                // The retail's prayer is a mystery: the cartridge's own outcome table ($D5:7E48, thirty
+                // entries) and its own outcome scripts ($EF:9A47 onwards) say what each of the outcomes
+                // does and what the player reads, and Nintendo's guide sets down what each of Paula's
+                // lights does. The port lets the cartridge speak for the outcome it picks.
+                var outcome = PickPrayerOutcome();
+                ApplyPrayerOutcome(outcome.Outcome);
+                var prayerLines = new List<string>(RetailMessage(PrayMessageAddress, actor.Name));
+                prayerLines.AddRange(RetailMessage(outcome.Address, actor.Name));
+                actionLines = prayerLines.ToArray();
                 break;
             }
 
@@ -776,10 +797,11 @@ public sealed class BattleEngine
             case CommandSpy:
             {
                 var target = FirstAliveEnemy();
-                if (target == null) { actionMsg = $"{actor.Name} spied around!"; break; }
+                if (target == null) break;
                 var cfg = target.Config;
-                // The retail's own line for looking an enemy over. The retail shows the enemy's numbers in a
-                // window of their own, so they are kept in the text here.
+                // The retail's own line for looking an enemy over ($EF:8530): it says who is looking and
+                // names the enemy. The retail shows the enemy's numbers in a window of their own, so they
+                // are kept in the text here.
                 var spy = new List<string>(RetailMessage(SpyMessageAddress, actor.Name, 0, cfg.Name));
                 spy.Add($"Offense {cfg.Offense} / Defense {cfg.Defense}!");
                 actionLines = spy.ToArray();
@@ -853,7 +875,10 @@ public sealed class BattleEngine
             if (!enemy.Alive) continue;
             if (enemy.Asleep || enemy.Paralyzed)
             {
-                lines.Add(enemy.Asleep ? $"{enemy.Config.Name} is fast asleep!" : $"{enemy.Config.Name} can't move!");
+                // Retail's own words for an enemy that cannot act: the battle action table keeps one for
+                // each ($EF:838A, "@<name> has fallen asleep!", and $EF:83A8, "@<name> cannot move
+                // around!"), and the enemy acts out of that table.
+                lines.AddRange(RetailActionMessage(enemy, enemy.Asleep ? AsleepAction : ParalyzedAction));
                 continue;
             }
             int slot = enemy.Config.ActionOrder == 1
@@ -867,15 +892,26 @@ public sealed class BattleEngine
                 _ => enemy.Config.Action3,
             };
 
-            // Retail idle/taunt actions (e.g. 62, 66, 242 = waste turn / guard / bark).
-            if (action is 62 or 66 or 242)
+            // The retail's own idle actions are the ones the battle action table holds for an enemy
+            // that does nothing on its turn: 25 (it falls down), 26 (it is absentminded), 27 (it is
+            // reeling), 28 (it is wobbly) and 3 (it is on guard). Each says so in the cartridge's own
+            // words, so the port lets the cartridge speak.
+            if (action is 25 or 26 or 27 or 28 or 3)
             {
-                lines.Add($"{enemy.Config.Name} is sizing up the situation!");
+                lines.AddRange(RetailActionMessage(enemy, action));
                 continue;
             }
 
             int targetIdx = aliveParty[_rng.Next(aliveParty.Count)];
             var target = _state.Characters[targetIdx];
+            // The retail's attacks can miss, and the character's Luck is what decides it: Nintendo's
+            // guide says that a character's Luck "affects whether or not an attack on you misses".
+            if (_rng.Next(MissChance(target.Luck)) == 0)
+            {
+                lines.AddRange(RetailMessage(MissMessageAddresses[_rng.Next(MissMessageAddresses.Length)],
+                    target.Name));
+                continue;
+            }
             int raw = Math.Max(1, enemy.Config.Offense * 2 - target.EffectiveDefense(_items));
             if (_defending[targetIdx]) raw = Math.Max(1, raw / 2);
             int blocked = 0;
@@ -914,6 +950,13 @@ public sealed class BattleEngine
         return lines.ToArray();
     }
 
+    /// <summary>
+    /// How many values the random number takes when an attack on a character with the given amount of
+    /// Luck misses. The retail's own rule is that a character's Luck decides whether an attack on them
+    /// misses, and the more Luck a character has the less often they are missed.
+    /// </summary>
+    private static int MissChance(byte luck) => Math.Max(1, 32 - luck * 2);
+
     private void HandleVictory(string finalBlow)
     {
         uint totalExp = 0;
@@ -930,9 +973,14 @@ public sealed class BattleEngine
         Result = Outcome.Victory;
         bool isBoss = totalExp >= 200;
         BattleMusicTrack = isBoss ? 0x06 : 0x05; // Retail "You Win!" / "You Win! (Boss)" SPC fanfare (Pack 5)
-        bool leveledUp = false;
-        string levelName = "";
-        byte newLevel = 1;
+        // The retail's own battle results: the cartridge's script says what each member gained and what each
+        // of their statistics went up by, and the port lets the cartridge speak.
+        var lines = new List<string>();
+        string? deathMsg = _activeEnemies.Count > 0
+            ? DecodeBattleScriptLine(_activeEnemies[^1].Config.DeathTextAddress, _activeEnemies[^1].Config.Name)
+            : null;
+        if (deathMsg != null) lines.Add(deathMsg);
+        else if (finalBlow.Length > 0) lines.Add(finalBlow);
 
         foreach (byte id in _state.Party)
         {
@@ -944,25 +992,18 @@ public sealed class BattleEngine
             _rollingTargetHp[idx] = Math.Max(1, (int)ch.Hp);
             ch.Experience += (int)totalExp;
             int nextLevelExp = _expTable.RequiredExp(ch.Id, ch.Level + 1);
-            if (nextLevelExp > 0 && ch.Experience >= nextLevelExp && ch.Level < 99)
+            bool leveled = nextLevelExp > 0 && ch.Experience >= nextLevelExp && ch.Level < 99;
+            if (leveled)
             {
                 ch.Level++;
-                ch.MaxHp += 6;
-                ch.Hp = ch.MaxHp;
-                ch.MaxPp += 2;
-                ch.Pp = ch.MaxPp;
-                ch.Offense += 2;
-                ch.Defense += 1;
-                ch.Speed += 1;
-                leveledUp = true;
-                levelName = ch.Name;
-                newLevel = ch.Level;
+                ApplyLevelUpGrowth(ch, ch.Level);
                 LearnUnlockedPsi(ch);
             }
+            lines.AddRange(BattleResultLines(ch, totalExp, leveled));
         }
 
-        // Retail present-box item drop roll (chance = (1 << DropRate) / 128).
-        string? dropMsg = null;
+        // Retail present-box item drop roll (chance = (1 << DropRate) / 128). The cartridge says nothing
+        // about it in the battle: the present simply appears in the bag.
         if (_activeEnemies.Count > 0)
         {
             var last = _activeEnemies[^1].Config;
@@ -970,21 +1011,230 @@ public sealed class BattleEngine
             {
                 var leaderInv = _state.Leader.Inventory;
                 int empty = Array.IndexOf(leaderInv, (byte)0);
-                if (empty >= 0)
-                {
-                    leaderInv[empty] = last.DropItemId;
-                    dropMsg = $"Got a present: {_items.Read(last.DropItemId).Name}!";
-                }
+                if (empty >= 0) leaderInv[empty] = last.DropItemId;
             }
         }
 
-        string? deathMsg = _activeEnemies.Count > 0
-            ? DecodeBattleScriptLine(_activeEnemies[^1].Config.DeathTextAddress, _activeEnemies[^1].Config.Name)
-            : null;
-        var lines = new List<string> { deathMsg ?? finalBlow, $"YOU WON! +{totalExp} EXP, ${totalMoney}" };
-        if (leveledUp) lines.Add($"{levelName} reached Level {newLevel}!");
-        if (dropMsg != null) lines.Add(dropMsg);
         ShowMessage(lines.ToArray(), Phase.Ended);
+    }
+
+    /// <summary>
+    /// The retail's own battle results for one member: the cartridge's script says what the member gained and
+    /// what each of their statistics went up by. The gain is the experience the battle gave and the level is
+    /// the member's own; the cartridge's script prints the number from the working register, so the port hands
+    /// it over the same way.
+    /// </summary>
+    private string[] BattleResultLines(CharacterState ch, uint expGained, bool leveledUp)
+    {
+        var lines = new List<string>();
+        lines.AddRange(RetailMessage(ExpGainedMessageAddress, ch.Name, expGained, subjectName: ch.Name));
+        if (!leveledUp) return lines.ToArray();
+        lines.AddRange(RetailMessage(LevelUpMessageAddress, ch.Name, ch.Level, subjectName: ch.Name));
+        var growth = LevelUpTable.GrowthFor(ch.Id, ch.Level);
+        for (int i = 0; i < growth.Length && i < StatUpMessageAddresses.Length; i++)
+        {
+            if (growth[i] == 0) continue;
+            lines.AddRange(RetailMessage(StatUpMessageAddresses[i], ch.Name, (uint)growth[i], subjectName: ch.Name));
+        }
+        return lines.ToArray();
+    }
+
+    /// <summary>
+    /// Applies what the member's statistics grew by when they reached their new level: the seven statistics,
+    /// in the order the cartridge's own results script names them — Offense, Defense, Speed, Guts, Vitality,
+    /// IQ and Luck — and then the maximum hit points and the maximum psychic points.
+    ///
+    /// A character that reaches a level is at their new maximum, the way the retail's own level-up screen
+    /// shows it: the hit points and the psychic points are filled up again.
+    /// </summary>
+    private static void ApplyLevelUpGrowth(CharacterState ch, byte level)
+    {
+        var growth = LevelUpTable.GrowthFor(ch.Id, level);
+        ch.Offense = (byte)Math.Min(255, ch.Offense + growth[LevelUpTable.Offense]);
+        ch.Defense = (byte)Math.Min(255, ch.Defense + growth[LevelUpTable.Defense]);
+        ch.Speed = (byte)Math.Min(255, ch.Speed + growth[LevelUpTable.Speed]);
+        ch.Guts = (byte)Math.Min(255, ch.Guts + growth[LevelUpTable.Guts]);
+        ch.Vitality = (byte)Math.Min(255, ch.Vitality + growth[LevelUpTable.Vitality]);
+        ch.Iq = (byte)Math.Min(255, ch.Iq + growth[LevelUpTable.Iq]);
+        ch.Luck = (byte)Math.Min(255, ch.Luck + growth[LevelUpTable.Luck]);
+        ch.MaxHp = (ushort)Math.Min(ushort.MaxValue, ch.MaxHp + growth[LevelUpTable.MaxHp]);
+        ch.MaxPp = (ushort)Math.Min(ushort.MaxValue, ch.MaxPp + growth[LevelUpTable.MaxPp]);
+        ch.Hp = ch.MaxHp;
+        ch.Pp = ch.MaxPp;
+    }
+
+    // The retail's own prayer outcome table ($D5:7E48, thirty entries of twelve bytes: the address of
+    // the script that shows the outcome's message, the address of the script that plays its animation
+    // and the outcome's flags). The prayer picks one of them at random and the cartridge says what it did.
+    //
+    // The outcomes are the ones the cartridge's own scripts describe: the one that calls for help, the
+    // one that bursts into bits, the one that freezes the party in time, the one that generates an
+    // electric field, the one that gives the kiss of death, the one that scatters spores, the one that
+    // binds the party, the one that shouts something scary, the one that disrupts the senses, the one
+    // that summons a storm, the one that plays a haunting melody and the rest.
+    /// <summary>
+    /// The retail's own prayer outcomes, each with what it does to the party. The cartridge's own scripts
+    /// name the outcome and Nintendo's guide sets down what each of Paula's lights does: the warm light
+    /// heals the party, the dazzling light zaps everyone, the mysterious light restores the points of
+    /// psychic power, the golden light restores one character completely, the rainbow light brings the
+    /// dead back, the mysterious aroma puts everyone to sleep, the thunder strikes with Brain Shock and
+    /// the heavy air lowers everyone's defense.
+    /// </summary>
+    private enum PrayerOutcome
+    {
+        None,
+        CalledForHelp,
+        SowedSeeds,
+        ExplodedIntoBits,
+        BurstIntoFlames,
+        FrozeInTime,
+        ElectricField,
+        NauseatingBreath,
+        KissOfDeath,
+        ScatteredSpores,
+        WonderfulPowder,
+        BindingAttack,
+        ScaryWords,
+        DisruptedSenses,
+        StinkyBreath,
+        ScaldingEspresso,
+        ExtinguishingBlast,
+        HauntingMelody,
+        FireSpray,
+        MoldSpores,
+        StickyMucus,
+        SpiderSilk,
+        SummonedStorm,
+        SomethingMysterious,
+        ArcticBreath,
+        SporeScatter,
+        Posessed,
+        SizingUp,
+        Light,
+        BrainShock,
+        DefenseDown,
+        Sleep,
+        Revive,
+        RestorePp,
+    }
+
+    /// <summary>The retail's own prayer outcome table, read out of the cartridge's table of scripts.</summary>
+    private static readonly (int Address, PrayerOutcome Outcome)[] PrayerOutcomes =
+    {
+        (0xEF9A47, PrayerOutcome.CalledForHelp),
+        (0xEF9A5E, PrayerOutcome.SowedSeeds),
+        (0xEF9A7E, PrayerOutcome.ExplodedIntoBits),
+        (0xEF9A9E, PrayerOutcome.BurstIntoFlames),
+        (0xEF9ABB, PrayerOutcome.CalledForHelp),
+        (0xEF9B02, PrayerOutcome.FrozeInTime),
+        (0xEF9B20, PrayerOutcome.ElectricField),
+        (0xEF9B43, PrayerOutcome.ElectricField),
+        (0xEF9B73, PrayerOutcome.ElectricField),
+        (0xEF9B96, PrayerOutcome.NauseatingBreath),
+        (0xEF9BC3, PrayerOutcome.NauseatingBreath),
+        (0xEF9BE6, PrayerOutcome.KissOfDeath),
+        (0xEF9C02, PrayerOutcome.ArcticBreath),
+        (0xEF9C30, PrayerOutcome.ScatteredSpores),
+        (0xEF9C51, PrayerOutcome.SomethingMysterious),
+        (0xEF9C7E, PrayerOutcome.WonderfulPowder),
+        (0xEF9CAD, PrayerOutcome.MoldSpores),
+        (0xEF9CD1, PrayerOutcome.BindingAttack),
+        (0xEF9CF1, PrayerOutcome.StickyMucus),
+        (0xEF9D14, PrayerOutcome.SpiderSilk),
+        (0xEF9D3E, PrayerOutcome.SpiderSilk),
+        (0xEF9D62, PrayerOutcome.ScaryWords),
+        (0xEF9D81, PrayerOutcome.SomethingMysterious),
+        (0xEF9DA1, PrayerOutcome.DisruptedSenses),
+        (0xEF9DBD, PrayerOutcome.SizingUp),
+        (0xEF9DDA, PrayerOutcome.StinkyBreath),
+        (0xEF9E05, PrayerOutcome.SummonedStorm),
+        (0xEF9E22, PrayerOutcome.ScaldingEspresso),
+        (0xEF9E47, PrayerOutcome.HauntingMelody),
+        (0xEF9E69, PrayerOutcome.ExtinguishingBlast),
+        (0xEF9E92, PrayerOutcome.Light),
+        (0xEF9EB4, PrayerOutcome.FireSpray),
+        (0xEF9ED7, PrayerOutcome.FireSpray),
+    };
+
+    /// <summary>
+    /// Picks the prayer's outcome the way the retail does: one of the outcomes its own table holds, at
+    /// random. The retail's code reads a random number and picks one of the outcomes with it.
+    /// </summary>
+    private (int Address, PrayerOutcome Outcome) PickPrayerOutcome()
+    {
+        int index = _rng.Next(PrayerOutcomes.Length);
+        return PrayerOutcomes[index];
+    }
+
+    /// <summary>
+    /// Does what the prayer's outcome does to the party. Nintendo's guide sets down what each of Paula's
+    /// lights does: the warm light heals friends and foes alike, the dazzling light zaps everyone, the
+    /// mysterious light restores the points of psychic power, the golden light restores one character
+    /// completely, the rainbow light brings the dead back, the mysterious aroma puts everyone to sleep,
+    /// the thunder strikes with Brain Shock and the heavy air lowers everyone's defense.
+    ///
+    /// The cartridge's own outcome scripts name what happened; the effects themselves are the ones the
+    /// guide gives.
+    /// </summary>
+    private void ApplyPrayerOutcome(PrayerOutcome outcome)
+    {
+        var party = new List<int>();
+        foreach (byte id in _state.Party)
+            if (id is >= 1 and <= 4 && _state.Characters[id - 1].Hp > 0) party.Add(id - 1);
+
+        switch (outcome)
+        {
+            case PrayerOutcome.Light:
+            {
+                // The warm light heals the party, the way the retail's own prayer does.
+                foreach (int idx in party)
+                {
+                    var m = _state.Characters[idx];
+                    m.Hp = (ushort)Math.Min(m.MaxHp, m.Hp + 20);
+                    _rollingTargetHp[idx] = m.Hp;
+                }
+                break;
+            }
+            case PrayerOutcome.BrainShock:
+            {
+                // The thunder strikes with Brain Shock: the party is unable to concentrate.
+                foreach (int idx in party) _state.Characters[idx].Status = StatusAilment.Possessed;
+                break;
+            }
+            case PrayerOutcome.DefenseDown:
+            {
+                // The heavy air lowers everyone's defense.
+                foreach (int idx in party) _state.Characters[idx].Defense = (byte)Math.Max(0, _state.Characters[idx].Defense - 1);
+                break;
+            }
+            case PrayerOutcome.Sleep:
+            {
+                // The mysterious aroma puts everyone to sleep.
+                foreach (int idx in party) _state.Characters[idx].Status = StatusAilment.Unconscious;
+                break;
+            }
+            case PrayerOutcome.Revive:
+            {
+                // The rainbow light brings the dead back.
+                foreach (byte id in _state.Party)
+                {
+                    if (id is < 1 or > 4) continue;
+                    var m = _state.Characters[id - 1];
+                    if (m.Hp == 0) { m.Hp = m.MaxHp; m.Status = StatusAilment.None; _rollingTargetHp[id - 1] = m.Hp; }
+                }
+                break;
+            }
+            case PrayerOutcome.RestorePp:
+            {
+                // The mysterious light restores the points of psychic power.
+                foreach (int idx in party)
+                {
+                    var m = _state.Characters[idx];
+                    m.Pp = (ushort)Math.Min(m.MaxPp, m.Pp + 10);
+                }
+                break;
+            }
+        }
     }
 
     private void LearnUnlockedPsi(CharacterState ch) => _psi.TeachPowers(ch);

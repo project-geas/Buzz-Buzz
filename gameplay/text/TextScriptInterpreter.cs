@@ -153,6 +153,60 @@ public sealed class TextScriptInterpreter
     public readonly record struct BattleMessageText(string[] Lines, bool NamedItem);
 
     /// <summary>
+    /// Runs one of the cartridge's field lines and returns what it showed. The field lines are the
+    /// cartridge's own scripts — the one for a character who recovered hit points ($EF:69BA), the one for
+    /// a character who is well again ($EF:6E81), the one for a power with too few points ($C8:FAAA) — and
+    /// they print the name of the character the line is about from the subject register.
+    ///
+    /// A field line is one message, not a series of them, so the script runs until it ends.
+    /// </summary>
+    public static string FieldLine(CartridgeRom rom, GameState state, int address, string subjectName,
+        uint workingRegister = 0, uint argumentRegister = 0)
+    {
+        if (address < 0xC00000) return "";
+        var interp = new TextScriptInterpreter(rom, state)
+        {
+            ActorName = subjectName,
+            SubjectName = subjectName,
+        };
+        interp.Start(address);
+        // The registers are the script's own: starting a script clears them, so they are set afterwards.
+        interp.WorkingRegister = workingRegister;
+        interp.ArgumentRegister = argumentRegister;
+        // A field line clears its window when it ends, so what it showed is kept as the script runs.
+        // The window is taken a piece at a time: each step of the script adds to the line being
+        // written, so the text is kept as it stands when the script ends.
+        var shown = new List<string>();
+        string[] last = Array.Empty<string>();
+        for (int frame = 0; frame < 240 && interp.IsRunning; frame++)
+        {
+            if (interp.WaitingForButton) interp.StepFrame(EarthBoundGame.ButtonA);
+            else interp.StepFrame(0);
+            var lines = interp.VisibleLines();
+            if (lines.Length == 0) continue;
+            // The line being written is the last one; the ones before it are finished.
+            var kept = new List<string>();
+            for (int i = 0; i < lines.Length - 1; i++)
+            {
+                string finished = lines[i].Trim();
+                if (finished.Length > 0) kept.Add(finished);
+            }
+            string writing = lines[^1].Trim();
+            if (writing.Length > 0) kept.Add(writing);
+            shown = kept;
+            last = lines;
+        }
+        // The script cleared its window as it ended, so what it showed is what was last written.
+        var result = new List<string>();
+        for (int i = 0; i < shown.Count; i++)
+        {
+            string text = shown[i].Trim();
+            if (text.Length > 0) result.Add(text);
+        }
+        return string.Join("\n", result);
+    }
+
+    /// <summary>
     /// Runs one of the cartridge's battle messages and returns what it showed. Those scripts print the
     /// name of whoever is acting and the pronoun the cartridge keeps for it, and they can stop for a
     /// button in the middle, so the text is taken piece by piece.
@@ -738,13 +792,17 @@ public sealed class TextScriptInterpreter
                 if (name.Length > 0) { PrintString(name); charsPrinted += name.Length; }
                 break;
             }
-            case 0x12: // Print retail PSI name
+            case 0x12: // Print a number: the one in the working register, or the one the operand names.
             {
+                // The retail's own scripts print a number with this opcode, never a name: the shield's
+                // own line says "<name>'s psychic shield deflected <n> times!" ($EF:70E0) and the
+                // enemy's line says the same ($EF:7116). Every use in the cartridge passes a zero, so
+                // the number is the one in the working register.
                 byte id = ReadByte();
-                int psiId = id == 0 ? (int)_working : id;
-                // A power no table row names has no name at all.
-                string name = _psi.Read(psiId).Name ?? "";
-                if (name.Length > 0) { PrintString(name); charsPrinted += name.Length; }
+                uint value = id == 0 ? _working : id;
+                string number = value.ToString();
+                PrintString(number);
+                charsPrinted += number.Length;
                 break;
             }
             case 0x13: ReadByte(); ReadByte(); break;

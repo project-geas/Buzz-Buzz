@@ -15,6 +15,8 @@
   <PropertyGroup>
     <!-- The other projects' generated files are not part of the game's assembly. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);**/obj/**;**/bin/**</DefaultItemExcludes>
+    <!-- The tools are their own programs, not part of the game. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tools/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="gameplay/**/*.cs;tests/**/*.cs" />
