@@ -69,10 +69,9 @@ public sealed class BattleEngine
     // The retail's own lines for the Mirror ($EF:6AA6): "•Yikes!" and "<actor> turned into  <enemy>!".
     private const int MirrorMessageAddress = 0xEF6A99;
 
-    // The retail's own lines for using an item. Its item-use dispatcher ($C9:7B6B) picks one of these
-    // scripts by the item's own type, and each script takes the item's id in the argument register: it
-    // swaps it into the working register before it names the item.
-    private const int UsedItemMessageAddress = 0xEF8E27;
+    // The retail's own line for a battle item that is thrown at an enemy ($C9:7EB7): "@<name> threw
+    // the <item>!"
+    private const int ThrewItemMessageAddress = 0xC97EB7;
 
 
     // The retail's own line for using a power ($EF:8543): it says who tried it and names the power. The
@@ -789,10 +788,11 @@ public sealed class BattleEngine
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     case ItemTable.TypeBattleItem:
-                        // A battle item is thrown at an enemy.
+                        // A battle item is thrown at an enemy, and the cartridge's own line for it says
+                        // so ($C9:7EB7): "@<name> threw the <item>!"
                         actor.Inventory[subChoice] = 0;
                         ApplyBattleItemEffect(item);
-                        actionLines = RetailMessage(UsedItemMessageAddress, actor.Name,
+                        actionLines = RetailMessage(ThrewItemMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     default:
