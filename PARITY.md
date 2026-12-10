@@ -392,6 +392,32 @@ between two things on the same screen); no absolute colour and no glyph shape is
   and "PP Cost:  10" — and the field menu's "To one of us" and "PP Cost:  5", which are the words the
   cartridge holds.
 
+- The retail's own battle results. The cartridge's battle-results script says what each member gained in
+  experience ($EF:79EF, "@<name> gained <n> exp."), the level they reached ($EF:7A67, "@<name>'s level is
+  now <n>!") and, for each of the nine values that went up, what it went up by — Offense ($EF:7A7D),
+  Defense ($EF:7A97), Speed ($EF:7AB1), Guts ($EF:7AC9), Vitality ($EF:7AE0), IQ ($EF:7AFB), Luck ($EF:7B11),
+  maximum HP ($EF:7B28) and maximum PP ($EF:7B46). The party that loses says what the cartridge says
+  ($EF:7A50, "@<name> lost the battle..."). The numbers each of those lines prints come from the working
+  register, the way the cartridge's own script fills it.
+- The retail's own prayer. The cartridge keeps a table of thirty outcomes at $D5:7E48, each with the script
+  that says what happened ($EF:9A47 onwards), and the prayer picks one of them at random.
+- The retail's own words for an enemy that cannot act. The retail's battle action table ($D5:7FE0) holds an
+  entry for each: 25, 26, 27 and 28 for the enemy that falls down, is absentminded, is reeling or is wobbly,
+  111 for the enemy that has fallen asleep ($EF:838A) and 112 for the enemy that cannot move around
+  ($EF:83A8).
+- The retail's own lines for an attack that misses: "Just missed!" ($EF:76C8), "...narrowly missed hitting
+  the target!" ($EF:76D8) and the third at $EF:76E5. The cartridge's own field lines say what happened to a
+  character as well: they caught a cold ($EF:6B2F), were diamondized ($EF:6AC7), became numb ($EF:6AE0),
+  were possessed by a mini-ghost ($EF:6B98), could not stop crying ($EF:6BBB), suddenly could not move
+  ($EF:6BD3), had their body solidify ($EF:6BEF), fell asleep ($EF:6C55), got over the cold ($EF:6EBC),
+  stopped crying ($EF:6ED1), had their sunstroke cured ($EF:6F38), woke up ($EF:6F54), were revived
+  ($EF:6F7C), felt much better ($EF:6E81) and had their body return to normal ($EF:6E4A).
+- The retail's own list window, $19 $19: the list the player picks from. The cartridge's scripts open it in
+  two ways — the shared script for a gift ($C7:DD03) opens the list of the party's members and the shop's
+  sell list ($C5:E43B) opens the list of the items to sell — and what the player picks is left in the
+  register the retail's own scripts read.
+- The retail's own $1C $12 opcode prints a number, which is what the cartridge's own scripts use it for
+  ("<name>'s psychic shield deflected <n> times!", $EF:70E0).
 - The retail's rule about who may wear what. Byte 28 of the item's row is the mask of the party members who
   may use the item: one bit for each character, and bit $80 for the items that may also be used on another
   member. The cartridge's own check is at $C3:EE14 — it reads byte 28 of the row and ANDs it with the
@@ -456,25 +482,32 @@ Ordered by how visible the difference is.
    the battle's lines are still the port's own.** The enemy attacks, the party's own attack line, the
    standing guard message, the escape messages, the prayer, the item lines, the encounter texts and the death
    texts are the cartridge's own scripts (listed above). The retail shows the damage of a hit in the hit
-   points window and not in the text, so none of those lines carries a number. What is still the port's own is
-   the extra line the port adds to a critical hit. The word is the cartridge's own: its tips call these
-   "SMAAAAASHing hits" and Nintendo's guide says "SMAAASH attacks" and that the frequency of them depends on
-   the character's Guts. The cartridge holds no line for a critical hit in a battle, so the port's note is its
-   own; it carries no number now, because the retail's damage is in the hit points window. The port's rate of
-   critical hits does not depend on Guts, and neither the cartridge nor the guide gives the curve. Also still
-   the port's own are "No item selected!", the line for
-   using the Mirror command, the line for an enemy that does nothing on its turn ("X is sizing up the
-   situation!") and the lines for an enemy that is asleep or paralyzed ("X is fast asleep!" and "X can't
-   move!"): the cartridge holds no text for any of those (no bank and neither of the three compressed word
-   tables says "asleep", "paralyzed" or "move"), so the port's own wording is still in place. The cartridge's
-   own wording for a condition is at $EF:8445 ("is acting a little bit strange", "is acting a bit unusual"
-   and "is feeling funky"), but the field's scripts are what reach it (bank $ED's jump table points at
-   $EF:8477), and the battle's own wording for a condition has not been found.
-   The retail's attacks can miss and the port's never do. The cartridge holds the lines it shows for a
-   hit that misses ("Just missed!" at $EF:76C8, "...narrowly missed hitting the target!" at $EF:76DA and
-   "<target> dodged quickly!"), and Nintendo's guide says that a character's Luck "affects whether or not an
-   attack on you misses". The rate itself is in neither the cartridge nor the guide, so the port does not
-   guess at one.
+    points window and not in the text, so none of those lines carries a number. What was the port's own is
+    the extra line the port added to a critical hit. The word is the cartridge's own: its tips call these
+    "SMAAAAASHing hits" and Nintendo's guide says "SMAAASH attacks" and that the frequency of them depends
+    on the character's Guts. The cartridge holds no line for a critical hit in a battle, so the port's note
+    was its own, and it is gone now: the port says nothing more than the cartridge's own line for the
+    attack. The port's rate of critical hits does not depend on Guts, and neither the cartridge nor the
+    guide gives the curve.
+    The enemy that does nothing on its turn and the enemy that is asleep or paralyzed now say what the
+    cartridge says: the retail's battle action table holds an entry for each of them (25, 26, 27 and 28 for
+    the idle turns, 111 for the enemy that has fallen asleep and 112 for the enemy that cannot move around),
+    and each entry's own script says so in the cartridge's words.
+    The retail's attacks can miss and the port's now do too, with one of the cartridge's own three lines
+    ("Just missed!" at $EF:76C8, "...narrowly missed hitting the target!" at $EF:76D8 and the third at
+    $EF:76E5). Nintendo's guide says that a character's Luck "affects whether or not an attack on you
+    misses", so the port decides the miss by the character's Luck; the rate itself is in neither the
+    cartridge nor the guide, so it is the port's.
+    The battle's results are the cartridge's own: what each member gained in experience, the level they
+    reached and, for each of the nine values that went up, the cartridge's own line for it ($EF:79EF for
+    the experience, $EF:7A67 for the level and $EF:7A7D, $EF:7A97, $EF:7AB1, $EF:7AC9, $EF:7AE0, $EF:7AFB,
+    $EF:7B11, $EF:7B28 and $EF:7B46 for the Offense, the Defense, the Speed, the Guts, the Vitality, the IQ,
+    the Luck, the maximum HP and the maximum PP). The party that loses says what the cartridge says
+    ($EF:7A50). What is still the port's own is how much each of the nine values grows at a level: the
+    cartridge keeps the growth of each character in the bank the installation does not keep, so the port
+    supplies it.
+    Also still the port's own are "No item selected!", "No PSI selected!" and the line for using the Mirror
+    command: the cartridge holds no text for any of those, so the port's own wording is in place.
    The Mirror's line is the cartridge's now ($EF:6A99: "•Yikes!" and "<actor> turned into  <enemy>!").
    What the Mirror does is not: Nintendo's guide says the Mirror lets Poo take the form of an enemy for that
    battle and that the player does not control his attacks, so Poo fights as the enemy does. The port shows
@@ -490,21 +523,22 @@ Ordered by how visible the difference is.
    and received <number> HP damage!", $EF:7780) and with the field's "joined the battle" and "started to
    grow" lines. The port shows no line for those field statuses either. The messages that name an item
    — the Mook stealing one and drinking it — are not shown either, because the port's enemies do not take an
-   item. The prayer is a simplification as well: the cartridge's own outcomes ($EF:9A4A onwards: "called for
-   help", "sowed some seeds around itself", "exploded into bits", "burst into flames", "froze you in time",
-   "stole a <item> in the confusion of the battle" and a dozen more) and Nintendo's guide, which sets down
-   what each of Paula's lights does (the warm light heals friends and foes alike, the dazzling light zaps
-   everyone, the mysterious light restores PP, the golden light restores one character completely, the rainbow
-   light brings the dead back, the mysterious aroma puts everyone to sleep, the thunder strikes with Brain
-   Shock and the heavy air lowers everyone's defense), say that the prayer picks one of many outcomes at
-   random. The port keeps only the warm light, which heals the party, and shows no line for the outcome. The
-   port's prayer used to hurt Giygas by a made-up amount; nothing in the cartridge or the guide says that it
-   does, so that is gone.
+    item. The prayer is the cartridge's own now: the cartridge keeps a table of thirty outcomes at
+    $D5:7E48, each with the script that says what happened ($EF:9A47 onwards: "called for help", "sowed
+    some seeds around itself", "exploded into bits", "burst into flames", "froze you in time", "stole a
+    <item> in the confusion of the battle" and two dozen more), and the port picks one of them and says
+    what that script says. What the outcome does to the party is the one Nintendo's guide sets down (the
+    warm light heals friends and foes alike, the dazzling light zaps everyone, the mysterious light restores
+    PP, the golden light restores one character completely, the rainbow light brings the dead back, the
+    mysterious aroma puts everyone to sleep, the thunder strikes with Brain Shock and the heavy air lowers
+    everyone's defense). The port's prayer used to hurt Giygas by a made-up amount; nothing in the cartridge
+    or the guide says that it does, so that is gone.
 3. **The battle's PSI list is still the port's own shape.** The names are the cartridge's own and the
-   level of each power is now the retail's own Greek letter out of the cartridge's font, but the retail's
-   battle PSI menu is a screen the guide does not picture and the cartridge's code for it has not been read,
-   so the port keeps its own arrangement of the list and its own "(6PP)" for the cost, where the retail
-   writes "PP Cost:" and what the power aims at.
+   level of each power is the retail's own Greek letter out of the cartridge's font, and the list shows
+   the name and the mark and nothing else, which is what the retail's own list code does ($C1:C4F9 reads
+   the name out of the cartridge's own table and the mark out of $C3:F112). The retail's battle PSI menu
+   is a screen the guide does not picture and the cartridge's code for its shape has not been read, so the
+   port keeps its own arrangement of the list.
 4. **The confirmation summary's layout is the port's own.** Retail draws each name in its
    own little box with the character's sprite beside it, the pet in a box at the top right, and
    the food and the thing in wide boxes on the right with their values under the labels; the port
@@ -536,14 +570,19 @@ Ordered by how visible the difference is.
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
    rest of the family above — and the field's Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
-   ($C8:FAAA) when a power has too few points. What is left of the port's own wording is: "Your bag is
-   full!", "Nothing equipped there.", "Unequipped <item>.", "Can't ride the bike with friends!", "Sound
-   Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
-   is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
-   "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the Town Map here." and
-   "THE END?"; retail's screens carry different text. The empty goods list is the cartridge's own: the label at
-   $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list. The shop's own
-   wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
+    ($C8:FAAA) when a power has too few points, and the character who is well again says the cartridge's
+    own line too ($EF:6E81, "@<name> felt much better!"). An item that is dropped says what the cartridge's
+    own drop script says, run out of the cartridge ($C7:C63B, "@<name> got rid of the <item>."), and the
+    equip page names the four slots with the cartridge's own words ("Weapons", "Body", "Arms" and "Others",
+    at $C4:5C58) and the cartridge's own "None" for an empty one ($C4:5C82).
+    What is left of the port's own wording is: "Your bag is
+    full!", "Nothing equipped there.", "Unequipped <item>.", "Can't ride the bike with friends!", "Sound
+    Stone (0/8): ...", "Your account is empty!", "No cash on hand!", "Storage
+    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
+    "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the [[vault:v1:74354f58-af86-4ea4-a7ea-d79d2cf5071e]] here." and
+    "THE END?"; retail's screens carry different text. The empty goods list is the cartridge's own: the label at
+    $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list.
+   The shop's own wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
    the buying and says every line the player reads ("I'm sorry, but you don't have enough money.",
    "Here you go!  Your [item]!", "Do you still want to buy it?"). The ATM and storage menus the port
    still has are the last of that kind, and the player never sees them: the ATM in the world is the
@@ -559,25 +598,25 @@ Ordered by how visible the difference is.
    located yet, so the battle window keeps the player's flavour.
 11. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
    are still not ported.
-12. **The Goods command opens the retail's menu of the item's own commands, but the lines the Give and
-   the Drop commands show are the port's own.** The cartridge builds a menu of four commands — Use, Give,
-   Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of the Goods window
-   ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get Help! about
-   them"). The port reads those four names from the cartridge and opens the same menu. Use is the item's own
-   path, and Help runs the item's own script, the one the item's row points at, exactly as the cartridge
-   does ($C1:3777). Give and Drop are the two the port cannot run the cartridge's way: the retail's Give
-   asks the engine for a window of the party's members, the retail's Drop runs a script that leaves the item
-   on the ground, and the scripts for both read the character and the item out of the registers the retail's
-   engine fills in ($1B, $1C and $1D) in a way the port has not resolved. So the port moves the item and
-   says the line the cartridge's own scripts spell out, splicing the words out of the cartridge's own
-   compressed tables: the drop script ($C7:C639) says "@<name> got rid of the <item>." and the shared
-   script ($C7:DD03) says "@(<giver> added the <item> to <receiver>'s stuff.)". The item a drop removes
-   does not stay on the ground for the player to pick up again, the window the Give command shows is the
-   port's own, and so is the window that lists the member's items: Nintendo's picture of the retail Goods
-   screen draws that list as a window of its own with the member's name at the top left and the items in
-   two columns, while the port shows a line of names in a plain dialogue box. That picture is cut off at
-   the bottom of the page, so whether the party cards stay on the screen while the list is open is not
-   known.
+12. **[[vault:v1:e8d9ea00-fe34-4096-b983-dcdc0c051fef]] command opens the retail's menu of the item's own commands; the Give
+    command's window is still the port's own.** The cartridge builds a menu of four commands — Use, Give,
+    Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of the Goods window
+    ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get Help! about
+    them"). The port reads those four names from the cartridge and opens the same menu. Use is the item's own
+    path, and Help runs the item's own script, the one the item's row points at, exactly as the cartridge
+    does ($C1:3777). Drop runs the cartridge's own drop script ($C7:C63B), so it says exactly what the
+    cartridge says ("@<name> got rid of the <item>."), but the item a drop removes does not stay on the
+    ground for the player to pick up again.
+    Give is the one the port cannot run the cartridge's way: the retail's Give asks the engine for a window
+    of the party's members and the shared script ($C7:DD03) names the member who gave the item and the one
+    who received it, reading them out of the registers the retail's engine fills in. So the port moves the
+    item and says the line the cartridge's own script spells out, splicing the words out of the cartridge's
+    own compressed tables ("@(<giver> added the <item> to <receiver>'s stuff.)"), and the window the Give
+    command shows is the port's own, as is the window that lists the member's items: Nintendo's picture of
+    the retail Goods screen draws that list as a window of its own with the member's name at the top left
+    and the items in two columns, while the port shows a line of names in a plain dialogue box. That
+    picture is cut off at the bottom of the page, so whether the party cards stay on the screen while the
+    list is open is not known.
 13. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
    the port can hold.** The cartridge's words for the conditions are "colds, sunstroke, falling asleep,
    uncontrollable crying, and feeling strange", "being diamondized and paralysis" and the unconsciousness a
