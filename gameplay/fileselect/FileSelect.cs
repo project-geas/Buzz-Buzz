@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using Wol.Games.EarthBound.Formats;
 using Wol.Games.EarthBound.State;
 using Wol.Games.EarthBound.Text;
 using Wol.Games.EarthBound.Video;
@@ -60,17 +61,16 @@ public sealed class FileSelect
     private const int LinePitch = 16, TextTop = 23;
 
     // The colours within the palettes.
-    private const int TextWhite = 1, CursorEdge = 6;                         // the text's
-    private const int WindowWhite = 1, WindowGrey = 14, WindowBlack = 15;     // the window's
+    private const int TextWhite = 1, CursorEdge = 2;                         // BG3 2bpp text sub-palette 0
+    private const int WindowWhite = 1, WindowGrey = 14, WindowBlack = 15;     // BG1 4bpp window sub-palette 4
 
     // Where each layer's tiles and tilemap go in the console's memory, in word addresses.
     private const int TextTiles = 0x0000, TextMap = 0x5800;
     private const int WindowTiles = 0x1000, WindowMap = 0x5C00;
     private const int CheckerTiles = 0x3000, CheckerMap = 0x7C00;
 
-    // Where each layer's palette goes in the console's colour memory, in bytes: the backgrounds take the first
-    // eight sub-palettes of sixteen colours and share them four each.
-    private const int TextPalette = 0x00, WindowPalette = 0x80, CheckerboardPaletteOffset = 0x100;
+    // Where each layer's palette goes in the console's colour memory, in bytes.
+    private const int TextPalette = 0x00, CheckerboardPaletteOffset = 0x40, WindowPalette = 0x80;
 
     // The tiles a background's layer holds: the text's are few, the window's are a rectangle of them.
     private const int TextTileCount = 256, WindowTileCount = 512;
@@ -86,9 +86,10 @@ public sealed class FileSelect
     private readonly GameFont _font;
     private readonly byte[] _windowTiles = new byte[WindowTileCount * 32];
     private readonly byte[] _windowMap = new byte[0x800];
-    private readonly byte[] _textTiles = new byte[TextTileCount * 32];
+    private readonly byte[] _textTiles = new byte[TextTileCount * 16];
     private readonly int[] _textCell = new int[0x400];
     private readonly byte[] _textMap = new byte[0x800];
+    private int _scrollTick;
 
     private Screen _screen = Screen.Files;
     private int _cursor;
@@ -134,48 +135,44 @@ public sealed class FileSelect
     public void Load()
     {
         var display = _game.Display;
-        // ($C4:7370) The screen's layers: Mode 1 (text on BG1, window on BG2, checkerboard on BG3).
-        display.SetMode(1);
-        display.SetBackground(0, 0, 0x5800, 0x0000);
-        display.SetBackground(1, 0, 0x5C00, 0x1000);
-        display.SetBackground(2, 0, 0x7C00, 0x3000);
+        // Mode 1 with BG3 priority (0x09): BG1 = 4bpp window (sub-pal 4), BG2 = 4bpp retail checkerboard (sub-pal 2),
+        // BG3 = 2bpp high-priority text & cursor (sub-pal 0).
+        display.SetMode(0x09);
+        display.SetBackground(0, 0, WindowMap, WindowTiles);
+        display.SetBackground(1, 0, CheckerMap, CheckerTiles);
+        display.SetBackground(2, 0, TextMap, TextTiles);
         display.MainScreen = 0x07;
 
         ApplyWindowPalette(_windowStyle);
-        // Mode 1 BG3 is 2bpp (4 colours per sub-palette, CGRAM $00..$3F). Place the retail checkerboard's green
-        // (colour 1) and blue (colour 8) from $CB:CED4 into BG3 sub-palette 4 ($20..$27), unused by BG1 (pal 0) and BG2 (pal 4).
-        var cbPal = _game.Read(CheckerboardPalette);
-        display.Palette.Write(0x20, new byte[] { 0, 0, cbPal[2], cbPal[3], cbPal[16], cbPal[17], 0, 0 });
+        // Full 16-colour retail checkerboard palette ($CB:CED4) in BG2 sub-palette 2 (CGRAM $20..$2F).
+        display.Palette.Write(CheckerboardPaletteOffset, _game.Read(CheckerboardPalette)[..32]);
         display.PaletteUpload = Display.UploadAll;
 
-        // Build the 2bpp alternating 8×8 checkerboard tiles (tile 0 = colour 1 green, tile 1 = colour 2 blue) on BG3.
-        var cbTiles = new byte[2 * 16];
-        for (int row = 0; row < 8; row++)
-        {
-            cbTiles[row * 2] = 0xFF;          // tile 0: bitplane 0 = 1 -> colour 1 (green)
-            cbTiles[16 + row * 2 + 1] = 0xFF; // tile 1: bitplane 1 = 1 -> colour 2 (blue)
-        }
+        // Decompress the retail 4bpp checkerboard tiles ($CB:D73D) and 32×32 tilemap ($CB:C0CA) onto BG2.
+        var cbTiles = HalCompression.Expand(_game.Rom.From(CheckerboardGraphics));
         display.TransferToVram(0, CheckerTiles, cbTiles, cbTiles.Length);
 
+        var rawMap = HalCompression.Expand(_game.Rom.From(CheckerboardTilemap));
         var cbMap = new byte[0x800];
-        for (int r = 0; r < 32; r++)
-            for (int c = 0; c < 32; c++)
-            {
-                ushort entry = (ushort)(((r + c) & 1) | (4 << 10)); // BG3 sub-palette 4
-                int at = (r * 32 + c) * 2;
-                cbMap[at] = (byte)entry;
-                cbMap[at + 1] = (byte)(entry >> 8);
-            }
+        int entries = Math.Min(rawMap.Length / 2, 0x400);
+        for (int i = 0; i < entries; i++)
+        {
+            ushort entry = (ushort)(rawMap[i * 2] | (rawMap[i * 2 + 1] << 8));
+            entry = (ushort)((entry & 0xE3FF) | (2 << 10)); // BG2 sub-palette 2
+            cbMap[i * 2] = (byte)entry;
+            cbMap[i * 2 + 1] = (byte)(entry >> 8);
+        }
         display.TransferToVram(0, CheckerMap, cbMap, cbMap.Length);
     }
 
-    /// <summary>Writes the text and window palettes for <paramref name="flavor"/> (0–3) into CGRAM.</summary>
+    /// <summary>Writes the text and window palettes for <paramref name="flavor"/> (0–4) into CGRAM.</summary>
     private void ApplyWindowPalette(int flavor)
     {
-        int clamped = Math.Clamp(flavor, 0, 3);
+        int clamped = Math.Clamp(flavor, 0, 4);
         var bytes = _game.Read(WindowPalettes + clamped * 64);
         var palette = _game.Display.Palette;
-        palette.Write(TextPalette, bytes[..32]);
+        // BG3 2bpp sub-palette 0: 0=transparent, 1=TextWhite (col 1), 2=CursorEdge (col 6), 3=shadow (col 2).
+        palette.Write(TextPalette, new byte[] { 0, 0, bytes[2], bytes[3], bytes[12], bytes[13], bytes[4], bytes[5] });
         palette.Write(WindowPalette, bytes[32..64]);
         _game.Display.PaletteUpload = Display.UploadAll;
     }
@@ -185,14 +182,29 @@ public sealed class FileSelect
     {
         var display = _game.Display;
         Load();
+        bool firstDraw = true;
         while (Result == Choice.None)
         {
+            _scrollTick++;
+            ushort scroll = (ushort)((_scrollTick >> 2) & 0xFF);
+            display.Sprites.Scroll[2] = scroll;
+            display.Sprites.Scroll[3] = scroll;
+            display.Video.HorizontalScroll[1] = scroll;
+            display.Video.VerticalScroll[1] = scroll;
+
             if (_redraw)
             {
-                // The screen is blanked while the window and the text are drawn and sent to the console.
-                foreach (int frame in display.Blank()) yield return frame;
-                Draw();
-                foreach (int frame in display.FadeIn(1, 1)) yield return frame;
+                if (firstDraw)
+                {
+                    foreach (int frame in display.Blank()) yield return frame;
+                    Draw();
+                    foreach (int frame in display.FadeIn(1, 1)) yield return frame;
+                    firstDraw = false;
+                }
+                else
+                {
+                    Draw();
+                }
                 _redraw = false;
                 continue;
             }
@@ -278,7 +290,12 @@ public sealed class FileSelect
         if (item >= count) item -= count;
         if (item == _cursor) return;
         _cursor = item;
-        if (_screen == Screen.Files) _slot = item;
+        if (_screen == Screen.Files)
+        {
+            _slot = item;
+            var summary = _slot < Slots ? _saves.Summary(_slot) : null;
+            ApplyWindowPalette(summary?.WindowFlavor ?? 0);
+        }
         if (_screen == Screen.WindowStyle) ApplyWindowPalette(_cursor);
         MoveCursor();
     }
@@ -425,10 +442,10 @@ public sealed class FileSelect
         BuildWindow(lines.Length);
         BuildText(lines, cursor);
         var display = _game.Display;
-        display.TransferToVram(0, WindowTiles, _windowTiles, _windowTiles.Length);
-        display.TransferToVram(0, WindowMap, _windowMap, _windowMap.Length);
-        display.TransferToVram(0, TextTiles, _textTiles, _textTiles.Length);
-        display.TransferToVram(0, TextMap, _textMap, _textMap.Length);
+        display.Video.WriteVram(WindowTiles, 0x80, 0x01, false, _windowTiles, _windowTiles.Length);
+        display.Video.WriteVram(WindowMap, 0x80, 0x01, false, _windowMap, _windowMap.Length);
+        display.Video.WriteVram(TextTiles, 0x80, 0x01, false, _textTiles, _textTiles.Length);
+        display.Video.WriteVram(TextMap, 0x80, 0x01, false, _textMap, _textMap.Length);
         _cursorLine = cursor;
     }
 
@@ -446,13 +463,17 @@ public sealed class FileSelect
         _cursorLine = cursor;
     }
 
-    /// <summary>Sends the two entries of the tilemap that hold the cursor.</summary>
+    /// <summary>Sends the two entries of the tilemap (and their 2bpp tiles) that hold the cursor.</summary>
     private void SendCursor(int line)
     {
         int row = (TextTop + 1 + line * LinePitch + 3) / 8, column = CursorLeft / 8;
         for (int r = row; r <= row + 1; r++)
         {
-            int at = (r * 32 + column) * 2;
+            int cell = r * 32 + column;
+            int cellTile = _textCell[cell];
+            if (cellTile > 0)
+                _game.Display.TransferToVram(0, TextTiles + cellTile * 8, _textTiles.AsSpan(cellTile * 16, 16), 16);
+            int at = cell * 2;
             _game.Display.TransferToVram(0, TextMap + at / 2, _textMap.AsSpan(at, 2), 2);
         }
     }
@@ -558,13 +579,13 @@ public sealed class FileSelect
             for (int column = 0; column < 32; column++)
             {
                 int cell = row * 32 + column;
-                SetMapEntry(_textMap, row, column, _textCell[cell] < 0 ? 0 : _textCell[cell], 0, false);
+                SetMapEntry(_textMap, row, column, _textCell[cell] < 0 ? 0 : _textCell[cell], 0, true);
             }
     }
 
     /// <summary>
     /// A pixel of the text layer: the tile that holds the cell it falls in is given one if it has none, and the
-    /// pixel is written into it.
+    /// pixel is written into it (2bpp on BG3).
     /// </summary>
     private void SetTextPixel(int x, int y, int colour, ref int tile)
     {
@@ -576,7 +597,15 @@ public sealed class FileSelect
             if (tile >= TextTileCount) return;
             _textCell[cell] = tile++;
         }
-        SetTilePixel(_textTiles, _textCell[cell] * 32, x % 8, (y + 1) % 8, colour);
+        SetTilePixel2bpp(_textTiles, _textCell[cell] * 16, x % 8, (y + 1) % 8, colour);
+    }
+
+    /// <summary>A pixel of a two bits a pixel tile.</summary>
+    private static void SetTilePixel2bpp(byte[] tiles, int at, int x, int y, int colour)
+    {
+        byte bit = (byte)(0x80 >> x);
+        if ((colour & 1) != 0) tiles[at + y * 2] |= bit; else tiles[at + y * 2] &= (byte)~bit;
+        if ((colour & 2) != 0) tiles[at + y * 2 + 1] |= bit; else tiles[at + y * 2 + 1] &= (byte)~bit;
     }
 
     /// <summary>A pixel of a four bits a pixel tile.</summary>

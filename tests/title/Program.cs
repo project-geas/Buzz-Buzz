@@ -108,7 +108,20 @@ if (args.Length > 0)
             shownLogos[attract.Logo] = true;
             Save($"logo-{attract.Logo}.rgba", game);
         }
-        if (attract.Picture == Attract.Shown.WarAgainstGiygas && giygasStart < 0) giygasStart = frame;
+        if (attract.Picture == Attract.Shown.WarAgainstGiygas && giygasStart < 0)
+        {
+            giygasStart = frame;
+            if (attract.MusicTrack != 0x01) throw new InvalidOperationException($"War Against Giygas track was ${attract.MusicTrack:X2}, expected $01.");
+            if (game.Display.SubScreen != 0x02 || game.Display.ColourMathAddSub != 0x01)
+                throw new InvalidOperationException("War Against Giygas did not enable BG2 sub-screen colour addition.");
+        }
+        if (giygasStart >= 0 && frame == giygasStart + 120)
+        {
+            var composite = game.Display.Render();
+            var mainOnly = game.Display.Video.Render();
+            if (composite.Pixels.AsSpan().SequenceEqual(mainOnly.Pixels))
+                throw new InvalidOperationException("War Against Giygas BG2 colour addition produced no visible difference over BG1.");
+        }
         if (giygasStart >= 0 && fullColour < 0 && frame == giygasStart + 0xEC + 0x1E0 + 1)
         {
             fullColour = frame;

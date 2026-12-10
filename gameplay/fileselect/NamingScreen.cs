@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Wol.Games.EarthBound.Formats;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.State;
 using Wol.Games.EarthBound.Text;
@@ -33,7 +34,18 @@ public sealed class NamingScreen
 
     private static readonly int[] PromptLengths = { 16, 14, 17, 20, 14, 23, 27 };
 
+    // Retail confirmation summary strings in bank $C4 (ASCII + $30).
+    public const int ConfirmFoodAddress = 0xC4C2AC, ConfirmFoodLength = 14;       // "Favorite food:"
+    public const int ConfirmThingAddress = 0xC4C2BA, ConfirmThingLength = 14;     // "Coolest thing:"
+    public const int ConfirmQuestionAddress = 0xC4C2C8, ConfirmQuestionLength = 13; // "Are you sure?"
+    public const int ConfirmYepAddress = 0xC4C2D5, ConfirmYepLength = 3;          // "Yep"
+    public const int ConfirmNopeAddress = 0xC4C2D9, ConfirmNopeLength = 4;        // "Nope"
+
+    /// <summary>Retail purple checkerboard palette for the naming screen ($CB:CEF4, 32 bytes).</summary>
+    public const int NamingCheckerboardPalette = 0xCBCEF4;
+
     private readonly string[] _prompts = new string[Categories];
+    private readonly string _confirmFood, _confirmThing, _confirmQuestion, _confirmYep, _confirmNope;
 
     private static readonly int[] MaxLengths = { 5, 5, 5, 5, 6, 6, 6 };
 
@@ -137,6 +149,11 @@ public sealed class NamingScreen
             _presetIndex[i] = -1;
             _prompts[i] = ReadPrompt(game.Rom, PromptAddresses[i], PromptLengths[i]);
         }
+        _confirmFood = ReadPrompt(game.Rom, ConfirmFoodAddress, ConfirmFoodLength);
+        _confirmThing = ReadPrompt(game.Rom, ConfirmThingAddress, ConfirmThingLength);
+        _confirmQuestion = ReadPrompt(game.Rom, ConfirmQuestionAddress, ConfirmQuestionLength);
+        _confirmYep = ReadPrompt(game.Rom, ConfirmYepAddress, ConfirmYepLength);
+        _confirmNope = ReadPrompt(game.Rom, ConfirmNopeAddress, ConfirmNopeLength);
         RebuildCells();
     }
 
@@ -218,30 +235,25 @@ public sealed class NamingScreen
         display.MainScreen = 0x13; // BG1 + BG2 + OBJ
 
         _window.ApplyFlavorPalette(_state.WindowFlavor);
-        display.Palette.Write(0x40, _game.Read(FileSelect.CheckerboardPalette)[..32]);
+        display.Palette.Write(0x40, _game.Read(NamingCheckerboardPalette)[..32]);
         _sprites.LoadPalettes(display);
         _sprites.ClearTileCache();
         display.PaletteUpload = Display.UploadAll;
 
-        // Build the retail 8x8 green/blue checkerboard on BG2 using FileSelect.CheckerboardPalette ($CB:CED4) in sub-palette 2.
-        // Tile 0 = solid colour 1 (green), Tile 1 = solid colour 8 (blue); tilemap alternates (row + col) & 1.
-        var checkerTiles = new byte[2 * 32];
-        for (int row = 0; row < 8; row++)
-        {
-            checkerTiles[row * 2] = 0xFF;            // tile 0: bitplane 0 = 1 -> colour 1 (green)
-            checkerTiles[32 + 16 + row * 2 + 1] = 0xFF; // tile 1: bitplane 3 = 1 -> colour 8 (blue)
-        }
+        // Decompress the retail 4bpp checkerboard tiles ($CB:D73D) and 32×32 tilemap ($CB:C0CA) onto BG2.
+        var checkerTiles = HalCompression.Expand(_game.Rom.From(FileSelect.CheckerboardGraphics));
         display.Video.WriteVram(0x0000, 0x80, 0x01, false, checkerTiles, checkerTiles.Length);
 
+        var rawMap = HalCompression.Expand(_game.Rom.From(FileSelect.CheckerboardTilemap));
         var checkerMap = new byte[32 * 32 * 2];
-        for (int r = 0; r < 32; r++)
-            for (int c = 0; c < 32; c++)
-            {
-                ushort entry = (ushort)(((r + c) & 1) | (2 << 10)); // sub-palette 2, low priority behind BG1 & OBJ
-                int at = (r * 32 + c) * 2;
-                checkerMap[at] = (byte)entry;
-                checkerMap[at + 1] = (byte)(entry >> 8);
-            }
+        int mapEntries = Math.Min(rawMap.Length / 2, 32 * 32);
+        for (int i = 0; i < mapEntries; i++)
+        {
+            ushort entry = (ushort)(rawMap[i * 2] | (rawMap[i * 2 + 1] << 8));
+            entry = (ushort)((entry & 0xE3FF) | (2 << 10)); // sub-palette 2, behind BG1 & OBJ
+            checkerMap[i * 2] = (byte)entry;
+            checkerMap[i * 2 + 1] = (byte)(entry >> 8);
+        }
         display.Video.WriteVram(0x5800, 0x80, 0x01, false, checkerMap, checkerMap.Length);
 
         Redraw();
@@ -396,7 +408,7 @@ public sealed class NamingScreen
         }
         else
         {
-            _window.DrawNamingConfirm(_chosen, _confirmCursor);
+            _window.DrawNamingConfirm(_chosen, _confirmCursor, _confirmFood, _confirmThing, _confirmQuestion, _confirmYep, _confirmNope);
         }
     }
 
@@ -456,6 +468,7 @@ public sealed class NamingScreen
         {
             for (int i = 0; i < 4; i++)
                 _sprites.Draw(display.Video, SpriteGroups[i], direction: 4, walkFrame, screenX: 48 + i * 52, screenY: 50, priority: 3);
+            _sprites.Draw(display.Video, SpriteGroups[4], direction: 4, walkFrame, screenX: 24, screenY: 88, priority: 3);
         }
     }
 

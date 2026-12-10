@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using Wol.Engine.Imaging;
 using Wol.Engine.SNES;
 
 namespace Wol.Games.EarthBound.Video;
@@ -33,6 +34,18 @@ public sealed class Display
     /// <summary>The main-screen layers' shadow ($1A), sent each vertical blank.</summary>
     public byte MainScreen { get; set; }
 
+    /// <summary>The sub-screen layers' shadow ($212D / TS), used with <see cref="ColourMathAddSub"/>.</summary>
+    public byte SubScreen { get; set; }
+
+    /// <summary>
+    /// Colour math select ($2131 / CGADSUB): bits 0–5 enable colour math on BG1–BG4/OBJ/backdrop; bit 6 halves the
+    /// result; bit 7 subtracts instead of adds.
+    /// </summary>
+    public byte ColourMathAddSub { get; set; }
+
+    /// <summary>Optional per-scanline HDMA horizontal scroll offset callback (y -> deltaX) for the sub-screen layer.</summary>
+    public Func<int, int>? SubScreenHdmaX { get; set; }
+
     /// <summary>BGMODE's shadow ($0F).</summary>
     public byte BackgroundMode { get; private set; }
 
@@ -41,7 +54,6 @@ public sealed class Display
 
     private int _fadeStep, _fadePeriod, _fadeCounter;
     private readonly List<(int Mode, int Address, byte[] Data)> _transfers = new();
-    private int _transferBudget;
 
     public Display(byte[] scratch, Func<int, ReadOnlySpan<byte>> rom)
     {
@@ -83,10 +95,9 @@ public sealed class Display
     public void TransferToVram(int mode, int address, ReadOnlySpan<byte> data, int size)
     {
         if ((Brightness & Blanked) != 0) { Transfer(mode, address, data, size); return; }
-        if (_transferBudget + size >= 0x1201)
-            throw new NotSupportedException("A transfer larger than a frame's budget waits for the next frame in retail; that wait is not ported yet.");
-        _transferBudget += size;
-        _transfers.Add((mode, address, data[..Math.Min(data.Length, size)].ToArray()));
+        int copyLen = Math.Min(data.Length, size);
+        if (copyLen <= 0) return;
+        _transfers.Add((mode, address, data[..copyLen].ToArray()));
     }
 
     private void Transfer(int mode, int address, ReadOnlySpan<byte> data, int size)
@@ -160,9 +171,75 @@ public sealed class Display
             else Brightness = next;
         }
         Video.MainScreen = MainScreen;
-        foreach (var (mode, address, data) in _transfers) Transfer(mode, address, data, data.Length);
-        _transfers.Clear();
-        _transferBudget = 0;
+        int sent = 0;
+        int executed = 0;
+        while (executed < _transfers.Count)
+        {
+            var (mode, address, data) = _transfers[executed];
+            if (executed > 0 && sent + data.Length > 0x1200) break;
+            Transfer(mode, address, data, data.Length);
+            sent += data.Length;
+            executed++;
+        }
+        if (executed > 0) _transfers.RemoveRange(0, executed);
+    }
+
+    /// <summary>
+    /// Renders the current SNES picture, applying sub-screen colour math (<see cref="SubScreen"/> +
+    /// <see cref="ColourMathAddSub"/>) and optional per-scanline HDMA distortion (<see cref="SubScreenHdmaX"/>) when enabled.
+    /// </summary>
+    public RasterImage Render()
+    {
+        var main = Video.Render();
+        if (SubScreen == 0 || (ColourMathAddSub & 0x3F) == 0) return main;
+
+        // Render the sub-screen layer alone through SnesVideo, then composite per-scanline with SNES colour math.
+        byte savedMain = Video.MainScreen;
+        Video.MainScreen = SubScreen;
+        var sub = Video.Render();
+        Video.MainScreen = savedMain;
+
+        int w = main.Width, h = main.Height;
+        var outPixels = new byte[main.Pixels.Length];
+        Buffer.BlockCopy(main.Pixels, 0, outPixels, 0, outPixels.Length);
+        var subPixels = sub.Pixels;
+        bool subtract = (ColourMathAddSub & 0x80) != 0;
+        bool half = (ColourMathAddSub & 0x40) != 0;
+        var hdmaX = SubScreenHdmaX;
+
+        for (int y = 0; y < h; y++)
+        {
+            int dx = hdmaX != null ? hdmaX(y) : 0;
+            int rowOff = y * w;
+            for (int x = 0; x < w; x++)
+            {
+                int sx = (x + dx) & (w - 1);
+                int dst = (rowOff + x) * 4;
+                int src = (rowOff + sx) * 4;
+                int sr = subPixels[src], sg = subPixels[src + 1], sb = subPixels[src + 2];
+                if (sr == 0 && sg == 0 && sb == 0) continue;
+
+                int mr = outPixels[dst], mg = outPixels[dst + 1], mb = outPixels[dst + 2];
+                int r, g, b;
+                if (subtract)
+                {
+                    r = Math.Max(0, mr - sr);
+                    g = Math.Max(0, mg - sg);
+                    b = Math.Max(0, mb - sb);
+                }
+                else
+                {
+                    r = Math.Min(255, mr + sr);
+                    g = Math.Min(255, mg + sg);
+                    b = Math.Min(255, mb + sb);
+                }
+                if (half) { r >>= 1; g >>= 1; b >>= 1; }
+                outPixels[dst] = (byte)r;
+                outPixels[dst + 1] = (byte)g;
+                outPixels[dst + 2] = (byte)b;
+            }
+        }
+        return new RasterImage(w, h, main.Format, outPixels);
     }
 
     // ---- Blocking fades and waits.

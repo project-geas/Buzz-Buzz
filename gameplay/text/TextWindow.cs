@@ -857,56 +857,35 @@ public sealed class TextWindow
             DrawString(cell.Text, cell.X, cell.Y, palette: 0, ref tile);
         }
 
-        // Fill all empty background cells with the retail green/blue checkerboard (tiles 2 & 3, sub-palette 2).
-        FillCheckerboardBackground();
+        // Leave empty BG1 cells transparent (tile 0) so the scrolling retail 4bpp BG2 checkerboard shows through.
         Upload();
     }
 
-    /// <summary>Draws EarthBound's retail Naming Screen confirmation summary ("Are you sure?" Yep / Nope).</summary>
-    public void DrawNamingConfirm(string[] chosenNames, int cursorIndex)
+    /// <summary>Draws EarthBound's retail Naming Screen confirmation summary using ROM-decoded labels.</summary>
+    public void DrawNamingConfirm(string[] chosenNames, int cursorIndex,
+        string foodLabel = "Favorite food:", string thingLabel = "Coolest thing:",
+        string questionLabel = "Are you sure?", string yepLabel = "Yep", string nopeLabel = "Nope")
     {
         BeginBuild();
         int tile = SolidBlackTile + 3;
 
         DrawFrame(16, 12, 239, 152, ref tile);
-        // Leave top band (y=16..56) for the 4 party sprites + King walking above their names.
+        // Leave top band (y=16..56) for the 4 party sprites + King walking above/beside their names.
         DrawString($"{chosenNames[0]}", 32, 60, palette: 0, ref tile);
         DrawString($"{chosenNames[1]}", 84, 60, palette: 0, ref tile);
         DrawString($"{chosenNames[2]}", 136, 60, palette: 0, ref tile);
         DrawString($"{chosenNames[3]}", 188, 60, palette: 0, ref tile);
-        DrawString($"{chosenNames[4]}", 32, 84, palette: 0, ref tile);
-        DrawString($"Favorite food: {chosenNames[5]}", 32, 104, palette: 0, ref tile);
-        DrawString($"Coolest thing: {chosenNames[6]}", 32, 124, palette: 0, ref tile);
+        DrawString($"{chosenNames[4]}", 48, 84, palette: 0, ref tile);
+        DrawString($"{foodLabel} {chosenNames[5]}", 32, 104, palette: 0, ref tile);
+        DrawString($"{thingLabel} {chosenNames[6]}", 32, 124, palette: 0, ref tile);
 
         DrawFrame(16, 160, 239, 212, ref tile);
-        DrawString("Are you sure?", 32, 168, palette: 0, ref tile);
-        DrawString("Yep", 64, 188, palette: 0, ref tile);
-        DrawString("Nope", 144, 188, palette: 0, ref tile);
+        DrawString(questionLabel, 32, 168, palette: 0, ref tile);
+        DrawString(yepLabel, 64, 188, palette: 0, ref tile);
+        DrawString(nopeLabel, 144, 188, palette: 0, ref tile);
         DrawCursor(cursorIndex == 0 ? 54 : 134, 191, ref tile);
 
-        FillCheckerboardBackground();
         Upload();
-    }
-
-    private void FillCheckerboardBackground()
-    {
-        const int greenTile = CheckerGreenTile;
-        const int blueTile = CheckerBlueTile;
-        for (int row = 0; row < 8; row++)
-        {
-            _tiles[greenTile * 32 + row * 2] = 0xFF;            // colour 1 (green in $CB:CED4)
-            _tiles[blueTile * 32 + 16 + row * 2 + 1] = 0xFF;    // colour 8 (blue in $CB:CED4)
-        }
-        for (int r = 0; r < 28; r++)
-            for (int c = 0; c < 32; c++)
-            {
-                int cell = r * 32 + c;
-                if (_cellTile[cell] < 0)
-                {
-                    _cellTile[cell] = ((r + c) & 1) == 0 ? greenTile : blueTile;
-                    _cellPalette[cell] = 2;
-                }
-            }
     }
 
     private void DrawCursor(int cx, int cy, ref int tile)
