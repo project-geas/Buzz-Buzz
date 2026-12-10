@@ -374,11 +374,13 @@ public sealed class OverworldSession : ITextScriptHost
             _battleInvulnFrames = 120;
             if (_battle.Result == BattleEngine.Outcome.Defeat)
             {
-                // Retail defeat recovery: halve cash on hand, restore leader HP, return home.
+                // Retail defeat recovery: halve cash on hand, restore leader HP (0 PP), clear battle statuses, return to last checkpoint.
                 _state.Money /= 2;
                 _state.Leader.Hp = _state.Leader.MaxHp;
-                _state.LeaderX = GameState.StartX;
-                _state.LeaderY = GameState.StartY;
+                _state.Leader.Pp = 0;
+                foreach (var ch in _state.Characters) ch.ClearBattleStatuses();
+                _state.LeaderX = _state.RespawnX;
+                _state.LeaderY = _state.RespawnY;
                 _state.LeaderDirection = GameState.DirectionDown;
                 ResetTrail();
             }

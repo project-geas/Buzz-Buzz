@@ -35,7 +35,19 @@ public readonly record struct EnemyConfig(
     byte DropRate,
     byte DropItemId,
     int EncounterTextAddress,
-    int DeathTextAddress);
+    int DeathTextAddress,
+    byte TheFlag = 0,
+    byte Unrunnable = 0,
+    byte BossFlag = 0,
+    byte MissRate = 0,
+    ushort FinalAction = 0,
+    byte FireWeakness = 0,
+    byte FreezeWeakness = 0,
+    byte FlashWeakness = 0,
+    byte ParalysisWeakness = 0,
+    byte HypnosisWeakness = 0,
+    byte BrainshockWeakness = 0,
+    byte MaxCallCount = 0);
 
 /// <summary>
 /// Reads EarthBound's 231 retail enemy definitions directly from the installed cartridge ($D5:9589, stride 94 bytes).
@@ -88,8 +100,21 @@ public sealed class EnemyTable
         ushort act3 = (ushort)(e[76] | (e[77] << 8));
         byte dropRate = e[87];
         byte dropItemId = e[88];
+        byte theFlag = e[0];
+        byte unrunnable = e[86];
+        byte bossFlag = e[90];
+        byte missRate = e[66];
+        ushort finalAction = (ushort)(e[78] | (e[79] << 8));
+        byte fireWeak = e[81];
+        byte freezeWeak = e[82];
+        byte flashWeak = e[85];
+        byte paraWeak = e[84];
+        byte hypnoWeak = e[83];
+        byte brainWeak = e[85];
+        byte maxCall = e[93];
         return new EnemyConfig(enemyId, sb.ToString().TrimEnd(), type, gender, battleSprite, battlePalette, overworldSprite,
             hp, pp, exp, money, level, battleMusic, offense, defense, speed, guts, luck,
-            actionOrder, act0, act1, act2, act3, dropRate, dropItemId, encounterTxt, deathTxt);
+            actionOrder, act0, act1, act2, act3, dropRate, dropItemId, encounterTxt, deathTxt,
+            theFlag, unrunnable, bossFlag, missRate, finalAction, fireWeak, freezeWeak, flashWeak, paraWeak, hypnoWeak, brainWeak, maxCall);
     }
 }

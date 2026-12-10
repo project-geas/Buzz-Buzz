@@ -476,11 +476,11 @@ public sealed class BattleEngine
                 else if ((pressed & EarthBoundGame.ButtonA) != 0)
                 {
                     byte command = commands[Math.Clamp(_cursor, 0, commands.Length - 1)];
-                    if (command == CommandBash && AliveEnemyCount > 1)
+                    if ((command == CommandBash || command == CommandShoot) && AliveEnemyCount > 1)
                     {
                         _phase = Phase.ChooseTarget;
                         _subCursor = 0;
-                        _targetCommand = CommandBash;
+                        _targetCommand = command;
                         DrawTargetSubmenu();
                     }
                     else if (command == CommandPsi)
@@ -617,6 +617,7 @@ public sealed class BattleEngine
         switch (command)
         {
             case CommandBash:
+            case CommandShoot:
             {
                 var alive = AliveEnemies();
                 if (alive.Count == 0) { HandleVictory("Victory!"); return; }
@@ -624,10 +625,19 @@ public sealed class BattleEngine
                 int offense = actor.EffectiveOffense(_items) * (_offenseBoost[charIdx] ? 2 : 1);
                 int defense = target.Config.Defense;
                 if (target.DefenseDown) defense /= 2;
-                int baseDmg = Math.Max(1, offense * 2 - defense);
-                int variance = _rng.Next(-baseDmg / 4, baseDmg / 4 + 1);
-                bool smash = _rng.Next(20) == 0;
-                int dmg = Math.Max(1, (baseDmg + variance) * (smash ? 2 : 1));
+                // Retail SMAAAASH chance scales with Guts (min 1/20, or Guts/500) and deals 4*Offense - Defense.
+                bool smash = _rng.Next(500) < Math.Max(25, (int)actor.Guts);
+                int dmg;
+                if (smash)
+                {
+                    dmg = Math.Max(1, offense * 4 - defense);
+                }
+                else
+                {
+                    int baseDmg = Math.Max(1, offense * 2 - defense);
+                    int variance = _rng.Next(-baseDmg / 4, baseDmg / 4 + 1);
+                    dmg = Math.Max(1, baseDmg + variance);
+                }
                 target.Hp = Math.Max(0, target.Hp - dmg);
                 _enemyFlashFrames = 14;
                 // The retail's own line for the attack: it says who attacks. The damage is shown in
@@ -905,11 +915,11 @@ public sealed class BattleEngine
             }
         }
 
-        // Poison damage tick at end of round.
+        // Poison damage tick at end of round (~20 HP in retail).
         foreach (int idx in aliveParty)
         {
-            if (_state.Characters[idx].Status == StatusAilment.Poisoned)
-                _rollingTargetHp[idx] = Math.Max(0, _rollingTargetHp[idx] - 5);
+            if (_state.Characters[idx].HasAilment(StatusAilment.Poisoned))
+                _rollingTargetHp[idx] = Math.Max(0, _rollingTargetHp[idx] - 20);
         }
         return lines.ToArray();
     }
@@ -928,11 +938,16 @@ public sealed class BattleEngine
         _state.Money += totalMoney;
         _state.BankMoney += totalMoney;
         Result = Outcome.Victory;
-        bool isBoss = totalExp >= 200;
+        bool isBoss = totalExp >= 200 || _activeEnemies.Exists(e => e.Config.BossFlag != 0);
         BattleMusicTrack = isBoss ? 0x06 : 0x05; // Retail "You Win!" / "You Win! (Boss)" SPC fanfare (Pack 5)
         bool leveledUp = false;
         string levelName = "";
         byte newLevel = 1;
+
+        int livingCount = 0;
+        foreach (byte id in _state.Party)
+            if (id is >= 1 and <= 4 && _state.Characters[id - 1].Hp > 0) livingCount++;
+        uint expPerMember = livingCount > 0 ? Math.Max(1u, totalExp / (uint)livingCount) : totalExp;
 
         foreach (byte id in _state.Party)
         {
@@ -940,20 +955,22 @@ public sealed class BattleEngine
             int idx = id - 1;
             var ch = _state.Characters[idx];
             if (ch.Hp == 0) continue;
-            // Victory immediately stops mortal rolling HP!
+            // Victory immediately stops mortal rolling HP and clears battle-only statuses.
             _rollingTargetHp[idx] = Math.Max(1, (int)ch.Hp);
-            ch.Experience += (int)totalExp;
-            int nextLevelExp = _expTable.RequiredExp(ch.Id, ch.Level + 1);
-            if (nextLevelExp > 0 && ch.Experience >= nextLevelExp && ch.Level < 99)
+            ch.ClearBattleStatuses();
+            ch.Experience += (int)expPerMember;
+            while (ch.Level < 99)
             {
+                int nextLevelExp = _expTable.RequiredExp(ch.Id, ch.Level + 1);
+                if (nextLevelExp <= 0 || ch.Experience < nextLevelExp) break;
                 ch.Level++;
                 ch.MaxHp += 6;
                 ch.Hp = ch.MaxHp;
                 ch.MaxPp += 2;
                 ch.Pp = ch.MaxPp;
-                ch.Offense += 2;
-                ch.Defense += 1;
-                ch.Speed += 1;
+                ch.Offense = (byte)Math.Min(255, ch.Offense + 2);
+                ch.Defense = (byte)Math.Min(255, ch.Defense + 1);
+                ch.Speed = (byte)Math.Min(255, ch.Speed + 1);
                 leveledUp = true;
                 levelName = ch.Name;
                 newLevel = ch.Level;
@@ -1299,7 +1316,10 @@ public sealed class BattleEngine
         };
         foreach (var enemy in PsiEnemyTargets(psi.Effect.Target))
         {
+            if (enemy.Config.FlashWeakness >= 3) continue; // Immune to Flash
             var condition = conditions[_rng.Next(conditions.Length)];
+            if (condition == StatusAilment.Unconscious && enemy.Config.BossFlag != 0)
+                continue; // Bosses cannot be instant-killed by Flash
             enemy.Condition = condition;
             if (condition == StatusAilment.Paralyzed) enemy.Paralyzed = true;
             if (condition == StatusAilment.Unconscious) enemy.Hp = 0;

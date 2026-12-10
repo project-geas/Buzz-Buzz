@@ -1649,6 +1649,18 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException("Save v6 did not preserve pajamas, bicycle, respawn, or multi-group status.");
 }
 
+// Phase 5: BattleBackgrounds reads distortion from cfg[13] (layer 295 -> dist 114, type 2 interlaced wave),
+// and EnemyTable decodes boss/resistance bytes.
+{
+    var bgGame = new EarthBoundGame(rom);
+    var bgs = new BattleBackgrounds(rom);
+    if (!bgs.Load(bgGame.Display, 295) || bgs.DistortionType != 2)
+        throw new InvalidOperationException($"BattleBackgrounds layer 295 distortion type was {bgs.DistortionType}, expected 2 (interlaced horizontal from cfg[13]=114).");
+    var enemies5 = new EnemyTable(rom);
+    bool anyBoss = Enumerable.Range(0, EnemyTable.Count).Any(i => enemies5.Read(i).BossFlag != 0);
+    if (!anyBoss) throw new InvalidOperationException("EnemyTable BossFlag decoded zero bosses.");
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {

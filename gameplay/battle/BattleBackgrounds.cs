@@ -34,8 +34,11 @@ public sealed class BattleBackgrounds
     private byte _cycleType;
     private byte _cycleStart;
     private byte _cycleEnd;
+    private byte _cycleStartB;
+    private byte _cycleEndB;
     private byte _cycleSpeed;
     private int _cycleTimer;
+    private bool _cycleReverse;
     private int _scrollTick;
     private byte _distType;
     private double _distFreq;
@@ -72,19 +75,22 @@ public sealed class BattleBackgrounds
         _cycleType = cfg[3];
         _cycleStart = cfg[4];
         _cycleEnd = cfg[5];
+        _cycleStartB = cfg[6];
+        _cycleEndB = cfg[7];
         _cycleSpeed = cfg[8];
         _cycleTimer = 0;
+        _cycleReverse = false;
         _scrollTick = 0;
 
-        byte distId = cfg[9];
+        byte distId = cfg[13];
         var dist = _rom.From(DistortionTable + distId * DistortionStride);
         _distType = dist[2];
         ushort rawFreq = (ushort)(dist[3] | (dist[4] << 8));
         ushort rawAmp = (ushort)(dist[5] | (dist[6] << 8));
-        ushort rawSpeed = (ushort)(dist[13] | (dist[14] << 8));
+        sbyte rawSpeed = (sbyte)dist[7];
         _distFreq = rawFreq == 0 ? 0.06 : Math.Clamp(rawFreq / 65536.0 * Math.PI * 2.0, 0.02, 0.5);
-        _distAmp = rawAmp == 0 ? 0.0 : Math.Clamp(rawAmp / 1024.0, 1.0, 24.0);
-        _distSpeed = rawSpeed == 0 ? 0.08 : Math.Clamp(rawSpeed / 4096.0, 0.02, 0.4);
+        _distAmp = rawAmp == 0 ? 0.0 : Math.Clamp(rawAmp / 256.0, 1.0, 24.0);
+        _distSpeed = rawSpeed == 0 ? 0.08 : Math.Clamp(Math.Abs(rawSpeed) / 64.0, 0.02, 0.4);
 
         int gfxPtr = ReadPointer24(GraphicsTable + gfxIndex * 4);
         int arrPtr = ReadPointer24(ArrangementTable + gfxIndex * 4);
@@ -137,14 +143,14 @@ public sealed class BattleBackgrounds
         _cycleSpeed2 = cfg[8];
         _cycleTimer2 = 0;
 
-        var dist = _rom.From(DistortionTable + cfg[9] * DistortionStride);
+        var dist = _rom.From(DistortionTable + cfg[13] * DistortionStride);
         _distType2 = dist[2];
         ushort rawFreq = (ushort)(dist[3] | (dist[4] << 8));
         ushort rawAmp = (ushort)(dist[5] | (dist[6] << 8));
-        ushort rawSpeed = (ushort)(dist[13] | (dist[14] << 8));
+        sbyte rawSpeed = (sbyte)dist[7];
         _distFreq2 = rawFreq == 0 ? 0.06 : Math.Clamp(rawFreq / 65536.0 * Math.PI * 2.0, 0.02, 0.5);
-        _distAmp2 = rawAmp == 0 ? 0.0 : Math.Clamp(rawAmp / 1024.0, 1.0, 24.0);
-        _distSpeed2 = rawSpeed == 0 ? 0.08 : Math.Clamp(rawSpeed / 4096.0, 0.02, 0.4);
+        _distAmp2 = rawAmp == 0 ? 0.0 : Math.Clamp(rawAmp / 256.0, 1.0, 24.0);
+        _distSpeed2 = rawSpeed == 0 ? 0.08 : Math.Clamp(Math.Abs(rawSpeed) / 64.0, 0.02, 0.4);
 
         int gfxPtr = ReadPointer24(GraphicsTable + gfxIndex * 4);
         int arrPtr = ReadPointer24(ArrangementTable + gfxIndex * 4);
@@ -213,10 +219,17 @@ public sealed class BattleBackgrounds
             if (++_cycleTimer >= _cycleSpeed)
             {
                 _cycleTimer = 0;
-                ushort last = _palette[_cycleEnd];
-                for (int i = _cycleEnd; i > _cycleStart; i--)
-                    _palette[i] = _palette[i - 1];
-                _palette[_cycleStart] = last;
+                if (_cycleType == 3 && _cycleReverse)
+                    RotateBackward(_palette, _cycleStart, _cycleEnd);
+                else
+                    RotateForward(_palette, _cycleStart, _cycleEnd);
+
+                if (_cycleType == 2 && _cycleEndB > _cycleStartB && _cycleEndB < 16)
+                    RotateForward(_palette, _cycleStartB, _cycleEndB);
+
+                if (_cycleType == 3 && (_scrollTick / Math.Max(1, (int)_cycleSpeed)) % Math.Max(1, _cycleEnd - _cycleStart) == 0)
+                    _cycleReverse = !_cycleReverse;
+
                 UploadPalette(display);
             }
         }
@@ -233,13 +246,34 @@ public sealed class BattleBackgrounds
         }
     }
 
+    private static void RotateForward(ushort[] pal, int start, int end)
+    {
+        ushort last = pal[end];
+        for (int i = end; i > start; i--) pal[i] = pal[i - 1];
+        pal[start] = last;
+    }
+
+    private static void RotateBackward(ushort[] pal, int start, int end)
+    {
+        ushort first = pal[start];
+        for (int i = start; i < end; i++) pal[i] = pal[i + 1];
+        pal[end] = first;
+    }
+
     /// <summary>Computes the retail HDMA horizontal pixel offset for scanline <paramref name="y"/> at the current tick.</summary>
     public int ScanlineOffsetX(int y)
     {
-        if (_distType == 0 || _distAmp <= 0.0) return 0;
+        if (_distType is 0 or 3 || _distAmp <= 0.0) return 0;
         double wave = Math.Sin(y * _distFreq + _scrollTick * _distSpeed) * _distAmp;
         if (_distType == 2 && (y & 1) != 0) wave = -wave; // interlaced horizontal oscillation
         return (int)Math.Round(wave);
+    }
+
+    /// <summary>Computes the retail HDMA vertical pixel offset for scanline <paramref name="y"/> (type 3 vertical distortion).</summary>
+    public int ScanlineOffsetY(int y)
+    {
+        if (_distType != 3 || _distAmp <= 0.0) return 0;
+        return (int)Math.Round(Math.Sin(y * _distFreq + _scrollTick * _distSpeed) * _distAmp);
     }
 
     /// <summary>
@@ -346,13 +380,25 @@ public sealed class BattleBackgrounds
         }
     }
 
-    /// <summary>Applies per-scanline HDMA wave distortion across scanlines [<paramref name="minY"/>, <paramref name="maxY"/>).</summary>
+    /// <summary>Applies per-scanline HDMA wave distortion (horizontal, interlaced, or vertical) across scanlines [<paramref name="minY"/>, <paramref name="maxY"/>).</summary>
     public void ApplyScanlineDistortion(byte[] rgba256x224, int minY = 0, int maxY = 224)
     {
         if (_distType == 0 || _distAmp <= 0.0 || rgba256x224.Length < 256 * 224 * 4) return;
-        var rowCopy = new byte[256 * 4];
         int y0 = Math.Clamp(minY, 0, 224);
         int y1 = Math.Clamp(maxY, y0, 224);
+        if (_distType == 3)
+        {
+            var snapshot = new byte[rgba256x224.Length];
+            Buffer.BlockCopy(rgba256x224, 0, snapshot, 0, snapshot.Length);
+            int span = Math.Max(1, y1 - y0);
+            for (int y = y0; y < y1; y++)
+            {
+                int srcY = y0 + (((y - y0) + ScanlineOffsetY(y)) % span + span) % span;
+                Buffer.BlockCopy(snapshot, srcY * 256 * 4, rgba256x224, y * 256 * 4, 256 * 4);
+            }
+            return;
+        }
+        var rowCopy = new byte[256 * 4];
         for (int y = y0; y < y1; y++)
         {
             int shift = ScanlineOffsetX(y) & 0xFF;
