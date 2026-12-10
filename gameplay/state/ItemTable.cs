@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using System;
 using System.Text;
 using Wol.Games.EarthBound.Installation;
 
@@ -6,13 +7,40 @@ namespace Wol.Games.EarthBound.State;
 
 /// <summary>
 /// One entry from EarthBound's retail Item Configuration Table ($D5:5000, 39 bytes per entry).
+///
+/// The row says what the item is (byte 25, the type), what it costs (bytes 26 and 27) and what it does.
+/// Byte 31 is the special effect of the things that can be used, and the stat bonus of the things that are
+/// worn. Bytes 32 and 33 say how much the item restores: byte 32 counts hit points in six-point units and
+/// byte 33 counts points of PP. The cartridge's own item descriptions confirm the reading: the Cookie's row
+/// says one unit and its description says "you recover about 6 HP", the Royal iced tea's row says ten units
+/// and its description says "you recover about 60 HP", and the PSI caramel's row says twenty points of PP
+/// and its description says "Replenishes 20 PP".
 /// </summary>
 public readonly record struct ItemConfig(
     int Id,
     string Name,
     byte Type,
     ushort Price,
-    sbyte Strength);
+    sbyte Strength,
+    byte RestoreHpUnits,
+    byte RestorePp,
+    int Script,
+    byte UseMask)
+{
+    /// <summary>
+    /// The hit points the item restores when it is used: byte 32 of its row counts them in six-point units. An
+    /// item that only restores psychic power restores no hit points.
+    /// </summary>
+    public int RestoredHp => Strength == ItemTable.EffectRestorePp ? 0 : RestoreHpUnits * 6;
+
+    /// <summary>The points of psychic power the item restores when it is used; byte 33 of its row counts them.</summary>
+    public int RestoredPp => (int)Strength switch
+    {
+        ItemTable.EffectRestorePp => RestorePp,
+        ItemTable.EffectRestoreHpAndPp => RestoreHpUnits,
+        _ => RestorePp > 1 ? RestorePp : 0,
+    };
+}
 
 /// <summary>
 /// Reads EarthBound's 254 retail item definitions directly from the installed cartridge ($D5:5000, stride 39 bytes).
@@ -23,13 +51,161 @@ public sealed class ItemTable
     public const int Stride = 39;
     public const int Count = 254;
 
+    // The retail's item types (byte 25 of the item row). The four worn kinds name the slot the item goes in,
+    // which the cartridge's own item scripts confirm: the charms say they must be equipped on the body, the
+    // bracelets on the arm, and the hats and ribbons as other.
+    public const byte TypeBody = 0x04;        // the teddy bears
+    public const byte TypeWeapon = 0x10;      // the bats
+    public const byte TypeBeamWeapon = 0x11; // the guns
+    public const byte TypeCharm = 0x14;       // the charms
+    public const byte TypeArms = 0x18;        // the bracelets
+    public const byte TypeOther = 0x1C;       // the hats and ribbons
+    public const byte TypeFood = 0x20;
+    public const byte TypeDrink = 0x24;       // the drinks, and the medicines that come in a bottle
+    public const byte TypeCondiment = 0x28;
+    public const byte TypeLargeFood = 0x2C;
+    public const byte TypeMedicine = 0x30;    // the wet towel, the herbs and the rest
+    public const byte TypeBattleItem = 0x34;
+    public const byte TypeBattleItemAlt = 0x35;
+
+    // The cartridge's own lines for using an item. They are scripts: the one for food ($C9:7BAB, "@Ness ate the
+    // <item>."), the one for a drink ($C9:7C5F, "@Ness drank the <item>."), the one for a medicine used on
+    // someone ($C9:7C06, "@Ness took the <item> and used it on the <target>."), the one for something with
+    // nothing to do ($C7:7DD2, "@Ness used the <item>. But nothing happened."), the one for wearing an item
+    // ($C7:7E12, "@Ness equipped the <item> instead.") and the one for an item that cannot be used ($C7:7EB7,
+    // "@Ness tried to use the <item>, but <name> could not use the <item> very well.").
+    public const int EatMessageAddress = 0xC97BAB;
+    public const int DrinkMessageAddress = 0xC97C5F;
+    public const int UseOnMessageAddress = 0xC97C06;
+    public const int NothingHappenedMessageAddress = 0xC77DD2;
+    public const int EquippedMessageAddress = 0xC77E12;
+    public const int CannotUseMessageAddress = 0xC77EB7;
+
+    // The cartridge's own line for an item that was not meant for the character who tried to wear it
+    // ($C7:7E86): "@Ness tried to equip the <item>. But <item> wasn't meant for Ness."
+    public const int NotMeantForMessageAddress = 0xC77E86;
+
+    // The retail's own label for a list with nothing in it, at $C4:5C78: "(Nothing)". The string the cartridge
+    // holds there runs on into the word "None" that follows it, so the label is the first nine bytes of it.
+    public const int EmptyListText = 0xC45C78, EmptyListLength = 9;
+
+    // The retail says, in byte 28 of the item's row, which of the party members may use the item: one bit
+    // for each of the four characters and bit $80 for the items that may also be used on another member.
+    // The cartridge's own check is at $C3:EE14: it reads byte 28 of the row and ANDs it with the
+    // character's own bit, which it takes from the four-byte table at $C4:58AB (01, 02, 04 and 08, one for
+    // Ness, Paula, Jeff and Poo). The item's own text agrees: the bat's script calls $C5:6B8E ("@Ness can
+    // equip this weapon."), the fry pan's $C5:6B97 ("@Paula ..."), the pop gun's $C5:6BA0 ("@Jeff ...") and
+    // the Sword of Kings' $C5:6BA9 ("@Poo ..."), and Nintendo's chart of the items says the Bracer, Cloak
+    // and Diadem of Kings "can be used only by Poo", the ribbons "only by Paula" and the battle items
+    // "only by Jeff".
+    public const byte UseNess = 0x01;
+    public const byte UsePaula = 0x02;
+    public const byte UseJeff = 0x04;
+    public const byte UsePoo = 0x08;
+    public const byte UseOnOthers = 0x80;
+
+    // The special effects byte 31 names for the items that can be used.
+    public const byte EffectNone = 0;
+    public const byte EffectRestorePp = 1;
+    public const byte EffectRestoreHpAndPp = 2;
+    public const byte EffectRandomStat = 3;
+    public const byte EffectIq = 4;
+    public const byte EffectGuts = 5;
+    public const byte EffectSpeed = 6;
+    public const byte EffectVitality = 7;
+    public const byte EffectLuck = 8;
+    public const byte EffectCold = 9;
+    public const byte EffectPoison = 10;
+
+    /// <summary>What one of the retail's medicines does, from the cartridge's own text for the item.</summary>
+    public readonly record struct MedicineEffect(StatusAilment[] Cures, bool Revives, bool MaxesHp);
+
+    // The conditions the cartridge's own medicine texts name, and the retail's ten status names
+    // ($C4:5B70) that they pick out. A cold is the Sniffling, a sunstroke the Sunstroke, a poisoning the
+    // Poisoned, the nausea the Nauseous, the numbness the Paralyzed and the diamondizing the Diamondized.
+    // The three conditions of the texts that the retail does not name among its ten — falling asleep,
+    // uncontrollable crying and feeling strange — are conditions of a battle only, so no medicine here
+    // reaches them.
+    private static readonly StatusAilment[] RefreshCures =
+    {
+        StatusAilment.Sniffling, StatusAilment.Sunstroke, StatusAilment.Poisoned, StatusAilment.Nauseous,
+    };
+
+    private static readonly StatusAilment[] SecretCures =
+    {
+        StatusAilment.Sniffling, StatusAilment.Sunstroke, StatusAilment.Poisoned, StatusAilment.Nauseous,
+        StatusAilment.Paralyzed, StatusAilment.Diamondized,
+    };
+
+    // The retail's medicines are the items of type $30 that cure something of their own. The cartridge says
+    // what each one cures in the item's own script (bytes 35 to 37 of its row):
+    //   the Wet towel ($C5:4952) "It's great for those times that you get sunstroke."
+    //   the Refreshing herb ($C5:4979) "It helps when you have been poisoned, or you are feeling nauseous. It
+    //     also has other uses..." and then $C5:6D02 ("colds, sunstroke, falling asleep, uncontrollable crying,
+    //     and feeling strange.")
+    //   the Secret herb ($C5:49C3) "May revive a friend who is unconscious." with the same list and $C5:6D38
+    //     ("This is effective when you have paralysis, or you have been diamondized.")
+    //   the Horn of life ($C5:49FF) "Revives a friend who is unconscious." with the same list, and the Cup of
+    //     Lifenoodles ($C5:6892), which jumps to the Horn of life's text.
+    // Nintendo's chart of the items agrees: the Wet towel "Stops sunstroke", the Refreshing herb "Cures a cold,
+    // sunstroke, crying, poison, feeling strange and nausea", the Secret herb "Cures all bad conditions and
+    // wakes someone who is unconscious" and the Horn of life "Completely cures unconsciousness and all other
+    // adverse conditions".
+    public static MedicineEffect? Medicine(int itemId) => itemId switch
+    {
+        127 => new MedicineEffect(new[] { StatusAilment.Sunstroke }, false, false),
+        128 => new MedicineEffect(RefreshCures, false, false),
+        129 => new MedicineEffect(SecretCures, true, false),
+        130 => new MedicineEffect(SecretCures, true, true),
+        252 => new MedicineEffect(SecretCures, true, true),
+        _ => null,
+    };
+
     private readonly CartridgeRom _rom;
 
     public ItemTable(CartridgeRom rom) => _rom = rom;
 
+    /// <summary>
+    /// Whether the character may use the item. The cartridge checks the item's own mask (byte 28 of its row)
+    /// against the character's bit, taken from the table at $C4:58AB, before it equips or uses anything.
+    /// </summary>
+    public static bool CanBeUsedBy(ItemConfig item, byte characterId) =>
+        (item.UseMask & CharacterBit(characterId)) != 0;
+
+    /// <summary>The character's own bit of the mask: Ness, Paula, Jeff and Poo have one bit each.</summary>
+    private static byte CharacterBit(byte characterId) => characterId switch
+    {
+        1 => UseNess,
+        2 => UsePaula,
+        3 => UseJeff,
+        _ => UsePoo,
+    };
+
+    /// <summary>
+    /// The address of the item's own script: bytes 35 to 37 of its row hold it (lo, hi, bank). The script is the
+    /// retail's own text for the item — the item's name, where it may be worn and what it does — and the item
+    /// table is the only place that points at it.
+    /// </summary>
+    private static int ReadScriptAddress(ReadOnlySpan<byte> row)
+    {
+        int address = row[35] | (row[36] << 8) | (row[37] << 16);
+        int bank = (address >> 16) & 0xFF;
+        if (bank < 0x40) bank |= 0xC0;
+        return (bank << 16) | (address & 0xFFFF);
+    }
+
+    /// <summary>The retail's own label for an item list with nothing in it: "(Nothing)", read from $C4:5C78.</summary>
+    public string EmptyListName()
+    {
+        var bytes = _rom.From(EmptyListText);
+        var characters = new char[EmptyListLength];
+        for (int i = 0; i < EmptyListLength; i++) characters[i] = (char)(bytes[i] - 0x30);
+        return new string(characters);
+    }
+
     public ItemConfig Read(int itemId)
     {
-        if (itemId <= 0 || itemId >= Count) return new ItemConfig(0, "(None)", 0xFF, 0, 0);
+        if (itemId <= 0 || itemId >= Count) return new ItemConfig(0, "(None)", 0xFF, 0, 0, 0, 0, 0, 0);
         var e = _rom.From(TableBase + itemId * Stride);
         var sb = new StringBuilder(25);
         for (int i = 0; i < 25; i++)
@@ -41,6 +217,10 @@ public sealed class ItemTable
         byte type = e[25];
         ushort price = (ushort)(e[26] | (e[27] << 8));
         sbyte strength = (sbyte)e[31];
-        return new ItemConfig(itemId, sb.ToString().TrimEnd(), type, price, strength);
+        byte restoreHpUnits = e[32];
+        byte restorePp = e[33];
+        int script = ReadScriptAddress(e);
+        byte useMask = e[28];
+        return new ItemConfig(itemId, sb.ToString().TrimEnd(), type, price, strength, restoreHpUnits, restorePp, script, useMask);
     }
 }

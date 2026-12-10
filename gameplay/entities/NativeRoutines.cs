@@ -11,11 +11,17 @@ namespace Wol.Games.EarthBound.Entities;
 /// </summary>
 public sealed class NativeRoutines
 {
-    private readonly Dictionary<int, Func<ushort, ushort>> _routines = new();
+    /// <summary>One ported routine, at the address the scripts name it by.</summary>
+    private readonly record struct Routine(int Address, Func<ushort, ushort> Body);
+
+    private readonly List<Routine> _routines = new();
 
     public void Add(int address, Func<ushort, ushort> routine)
     {
-        if (!_routines.TryAdd(address & 0x3FFFFF | 0xC00000, routine)) throw new InvalidOperationException($"Routine ${address:X6} is ported twice.");
+        int canonical = address & 0x3FFFFF | 0xC00000;
+        for (int i = 0; i < _routines.Count; i++)
+            if (_routines[i].Address == canonical) throw new InvalidOperationException($"Routine ${address:X6} is ported twice.");
+        _routines.Add(new Routine(canonical, routine));
     }
 
     public void Add(int address, Action routine) => Add(address, a => { routine(); return a; });
@@ -25,8 +31,8 @@ public sealed class NativeRoutines
     {
         int bank = (address >> 16) & 0xFF;
         int canonical = bank is 0x00 or 0x80 ? 0xC00000 | (address & 0xFFFF) : (address & 0x3FFFFF) | 0xC00000;
-        if (!_routines.TryGetValue(canonical, out var routine))
-            throw new NotSupportedException($"Retail routine ${canonical:X6} is not ported yet.");
-        return routine(accumulator);
+        for (int i = 0; i < _routines.Count; i++)
+            if (_routines[i].Address == canonical) return _routines[i].Body(accumulator);
+        throw new NotSupportedException($"Retail routine ${canonical:X6} is not ported yet.");
     }
 }

@@ -8,6 +8,7 @@ using Wol.Games.EarthBound;
 using Wol.Games.EarthBound.Fileselect;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.State;
+using Wol.Games.EarthBound.Text;
 
 // Save storage round-trip and event flags work without a cartridge.
 {
@@ -24,13 +25,18 @@ using Wol.Games.EarthBound.State;
     var loaded = saves.Load(0) ?? throw new InvalidOperationException("Saved slot failed to load.");
     if (loaded.Leader.Name != "Ness" || loaded.Leader.Level != 5 || loaded.Money != 1234 || loaded.WindowFlavor != 2 || loaded.Difficulty != DifficultyMode.Hard)
         throw new InvalidOperationException("Loaded save state differs from saved state.");
+    state.DifficultyStage = 2;
+    saves.Save(0, state);
+    loaded = saves.Load(0) ?? throw new InvalidOperationException("Saved slot failed to load again.");
+    if (loaded.DifficultyStage != 2) throw new InvalidOperationException($"The difficulty stage did not survive the save round-trip ({loaded.DifficultyStage}).");
+    state.DifficultyStage = 0;
+    saves.Save(0, state);
 
     // Verify all 4 difficulty modes and town-progression scaling (Onett -> Twoson -> Threed).
     static void CheckMul(DifficultyMode mode, bool twoson, bool threed, double expDmg, double expHp)
     {
         var s = GameState.CreateNew(0, 0, 0, 0, mode);
-        if (twoson) s.SetFlag(GameState.TwosonVisitedFlag, true);
-        if (threed) s.SetFlag(GameState.ThreedVisitedFlag, true);
+        s.DifficultyStage = threed ? 2 : twoson ? 1 : 0;
         var (d, h) = s.DifficultyMultipliers();
         if (Math.Abs(d - expDmg) > 0.001 || Math.Abs(h - expHp) > 0.001)
             throw new InvalidOperationException($"Difficulty {mode} (twoson={twoson}, threed={threed}) returned ({d}, {h}), expected ({expDmg}, {expHp}).");
@@ -79,6 +85,14 @@ if (args.Length > 0)
     // The screen fades in over fifteen frames.
     Frames(30);
     if (game.Display.Brightness != 15) throw new InvalidOperationException($"The screen's brightness is {game.Display.Brightness}, expected 15.");
+
+    // The screen's own wording is the retail text, read from the cartridge.
+    var lines = fileSelect.Content().Lines;
+    if (!lines[0].EndsWith(": Start New Game", StringComparison.Ordinal))
+        throw new InvalidOperationException($"The file slot label was '{lines[0]}', expected the retail ': Start New Game'.");
+    if (lines[FileSelect.SettingsItem] != "Settings")
+        throw new InvalidOperationException($"The Settings entry was '{lines[FileSelect.SettingsItem]}'.");
+
     var picture = game.Display.Video.Render();
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "file-select.rgba"), picture.Pixels);
 
@@ -134,10 +148,109 @@ if (args.Length > 0)
     }
     Frames2(30);
     Frames2(20, EarthBoundGame.ButtonA); // opens Menu for populated slot 0
+    Frames2(20, EarthBoundGame.ButtonDown); // Copy
+    Frames2(20, EarthBoundGame.ButtonA); // the copy target screen
+    var copyLines = fs2.Content().Lines;
+    if (copyLines[0] != "Copy to where?")
+        throw new InvalidOperationException($"The copy prompt was '{copyLines[0]}', expected the retail 'Copy to where?'.");
+    Frames2(20, EarthBoundGame.ButtonB); // back to the slot menu
+    Frames2(20, EarthBoundGame.ButtonDown); // Copy
+    Frames2(20, EarthBoundGame.ButtonDown); // Delete
+    Frames2(20, EarthBoundGame.ButtonA); // the delete confirmation
+    var deleteLines = fs2.Content().Lines;
+    if (deleteLines[0] != "Are you sure you want to delete?" || deleteLines[1] != "No" || deleteLines[2] != "Yes")
+        throw new InvalidOperationException($"The delete confirmation was [{string.Join(", ", deleteLines)}], expected the retail wording.");
+    Frames2(20, EarthBoundGame.ButtonB); // back to the slot menu
     Frames2(20, EarthBoundGame.ButtonA); // Continue
     if (fs2.Result != FileSelect.Choice.Continue || fs2.SelectedState == null)
         throw new InvalidOperationException($"Expected Continue, got {fs2.Result}.");
 
     Console.WriteLine($"file select: 256×224 picture, 3 slots + Settings, TextSpeed->Sound->WindowStyle palette preview, NewGame & Continue OK");
+
+    // The naming screen: the "Don't Care" button takes the first preset and counts up, an empty name is not
+    // accepted, the B button only erases, and the confirmation screen starts the names over again.
+    var namingGame = new EarthBoundGame(rom);
+    var namingState = GameState.CreateNew(0, textSpeed: 1, soundMode: 1, windowFlavor: 2, difficulty: DifficultyMode.Normal);
+    var naming = new NamingScreen(namingGame, namingState, new TextWindow(namingGame));
+    var namingRun = naming.Run().GetEnumerator();
+    void NamingFrames(int count, ushort pressed = 0)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            namingGame.NewlyPressed = i == 0 ? pressed : (ushort)0;
+            namingRun.MoveNext();
+            namingGame.Display.VerticalBlank();
+        }
+    }
+    int NamingCell(string label)
+    {
+        for (int i = 0; i < naming.Cells.Count; i++)
+            if (!naming.Cells[i].Character && naming.Cells[i].Text == label) return i;
+        throw new InvalidOperationException($"The naming grid has no '{label}' cell.");
+    }
+    void NamingMoveTo(string label)
+    {
+        int target = NamingCell(label);
+        // The grid's rows are 16 pixels tall and its columns 8, so the cursor walks to the cell by its position.
+        for (int guard = 0; guard < 64 && naming.CursorIndex != target; guard++)
+        {
+            var from = naming.Cells[naming.CursorIndex];
+            var to = naming.Cells[target];
+            ushort button = to.Y > from.Y ? EarthBoundGame.ButtonDown
+                : to.Y < from.Y ? EarthBoundGame.ButtonUp
+                : to.X > from.X ? EarthBoundGame.ButtonRight : EarthBoundGame.ButtonLeft;
+            NamingFrames(1, button);
+        }
+        if (naming.CursorIndex != target) throw new InvalidOperationException($"The cursor did not reach '{label}'.");
+    }
+
+    NamingFrames(120); // the screen fades in
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "naming.rgba"), namingGame.Display.Video.Render().Pixels);
+    if (naming.Step != 0) throw new InvalidOperationException("The naming screen did not start on the first name.");
+    if (naming.CursorIndex != 0) throw new InvalidOperationException("The naming cursor did not start on the first letter.");
+
+    // "Don't Care" takes the first preset ("Ness") and then counts up to the next one ("Alec").
+    NamingMoveTo("Don't Care");
+    NamingFrames(1, EarthBoundGame.ButtonA);
+    if (naming.ChosenNames[0] != "Ness")
+        throw new InvalidOperationException($"The first Don't Care gave '{naming.ChosenNames[0]}', expected the retail 'Ness'.");
+    NamingFrames(1, EarthBoundGame.ButtonA);
+    if (naming.ChosenNames[0] != "Alec")
+        throw new InvalidOperationException($"The second Don't Care gave '{naming.ChosenNames[0]}', expected the retail 'Alec'.");
+
+    // Retail refuses to accept an empty name, so the OK button does nothing until there is one.
+    var emptyGame = new EarthBoundGame(rom);
+    var empty = new NamingScreen(emptyGame, GameState.CreateNew(0, 0, 0, 0, DifficultyMode.Normal), new TextWindow(emptyGame));
+    var emptyRun = empty.Run().GetEnumerator();
+    void EmptyFrames(int count, ushort pressed = 0)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            emptyGame.NewlyPressed = i == 0 ? pressed : (ushort)0;
+            emptyRun.MoveNext();
+            emptyGame.Display.VerticalBlank();
+        }
+    }
+    EmptyFrames(120);
+    for (int i = 0; i < 5; i++) EmptyFrames(1, EarthBoundGame.ButtonDown); // down to the button row
+    for (int i = 0; i < 2; i++) EmptyFrames(1, EarthBoundGame.ButtonRight); // right to "OK"
+    EmptyFrames(1, EarthBoundGame.ButtonA);
+    if (empty.Step != 0) throw new InvalidOperationException("An empty name was accepted by the OK button.");
+    // The B button only erases: it does not step back to the previous name.
+    EmptyFrames(1, EarthBoundGame.ButtonB);
+    if (empty.Step != 0) throw new InvalidOperationException("The B button stepped back to the previous name.");
+
+    // Every name is taken with "Don't Care" and the OK button, and the confirmation screen starts over on B.
+    for (int step = 0; step < 7; step++)
+    {
+        if (step > 0) NamingMoveTo("Don't Care");
+        NamingFrames(1, EarthBoundGame.ButtonA);
+        NamingMoveTo("OK");
+        NamingFrames(1, EarthBoundGame.ButtonA);
+    }
+    if (naming.Step != 7) throw new InvalidOperationException($"The naming screen ended on step {naming.Step}, expected the confirmation.");
+    NamingFrames(1, EarthBoundGame.ButtonB);
+    if (naming.Step != 0) throw new InvalidOperationException("The B button did not start the name entry screens over again.");
+    Console.WriteLine("naming screen: Don't Care presets, empty name refused, B erases, confirmation starts over");
 }
 Console.WriteLine("FILE_SELECT_CONTRACTS_OK: save storage, event flags, file select slots, settings, setup chain, and continue");

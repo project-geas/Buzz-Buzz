@@ -17,6 +17,9 @@ public sealed class GameFont
     /// <summary>The main font, the one the text is written with.</summary>
     public const int Main = 0;
 
+    /// <summary>The tiny font of four-pixel wide digits the retail cash window writes its cents with ($E1:11F9A).</summary>
+    public const int Tiny = 3;
+
     /// <summary>The large serif intro font used for "The year is 199X" and opening cards ($E1:22FA).</summary>
     public const int Intro = 4;
 

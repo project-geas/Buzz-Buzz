@@ -21,6 +21,9 @@ public sealed class OverworldSession : ITextScriptHost
 {
     public const int WalkSpeed = 1; // 1 pixel per 60 Hz frame (retail overworld walk speed)
 
+    /// <summary>How close to a town's PSI Teleport point the party must be for the difficulty's stage to advance.</summary>
+    public const int TownStageRadius = 1024;
+
     private readonly EarthBoundGame _game;
     private readonly GameState _state;
     private readonly SaveStorage _saves;
@@ -47,6 +50,7 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly OverworldMenu _menu;
     private readonly ShopMenu _shopMenu;
     private readonly AtmMenu _atmMenu;
+    private readonly AmountPrompt _amountPrompt;
     private readonly PhoneMenu _phoneMenu;
     private readonly StorageMenu _storageMenu;
     private readonly TownMap _townMap;
@@ -55,6 +59,7 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly List<PlacedNpc> _visibleNpcs = new();
     private readonly List<OverworldEnemy> _overworldEnemies = new();
     private readonly (int X, int Y, byte Dir)[] _trail = new (int, int, byte)[64];
+    private readonly (int X, int Y)[] _townPoints = new (int, int)[PsiTeleportTable.Count];
     private int _trailHead;
     private bool _battleWasActive;
     private int _battleInvulnFrames;
@@ -134,14 +139,20 @@ public sealed class OverworldSession : ITextScriptHost
         _battleBackgrounds = new BattleBackgrounds(game.Rom);
         _window = new TextWindow(game);
         _textScripts = new TextScriptInterpreter(game.Rom, state, this);
-        _menu = new OverworldMenu(state, _items, _expTable, _psiTeleports, _window, PsiTeleportTo);
+        _menu = new OverworldMenu(state, game.Rom, _items, _expTable, _psiTeleports, _psi, _window, _textScripts, PsiTeleportTo);
         _shopMenu = new ShopMenu(state, _shops, _items, _window);
         _atmMenu = new AtmMenu(state, _window);
+        _amountPrompt = new AmountPrompt(_window);
         _phoneMenu = new PhoneMenu(state, _phones, _expTable, _saves, _window, RunTextScript);
         _storageMenu = new StorageMenu(state, _items, _window);
         _townMap = new TownMap(game.Rom);
         _ending = new EndingScene(state, _sprites, _window);
         _battle = new BattleEngine(state, _enemies, _enemyGroups, _items, _psi, _expTable, _battleSprites, _battleBackgrounds, _window);
+        for (int i = 0; i < _townPoints.Length; i++)
+        {
+            var destination = _psiTeleports.Read(i);
+            _townPoints[i] = (destination.X, destination.Y);
+        }
         ResetTrail();
     }
 
@@ -164,6 +175,12 @@ public sealed class OverworldSession : ITextScriptHost
         {
             var opening = new OpeningScene(_game, _state, _map, _window);
             foreach (int frame in opening.Run()) yield return frame;
+
+            // The party has arrived in Onett, the town the game opens in and the first destination in the retail
+            // table, so Onett's retail event flag is set: that flag is how the cartridge records that the party has
+            // been to a town, and PSI Teleport offers only the towns the party has reached.
+            var onett = _psiTeleports.Read(0);
+            if (onett.EventFlag != 0) _state.SetFlag(onett.EventFlag, true);
         }
 
         var display = _game.Display;
@@ -233,6 +250,9 @@ public sealed class OverworldSession : ITextScriptHost
     /// <summary>Starts a retail text/event script by 24-bit SNES address on the active overworld session.</summary>
     public void RunTextScript(int address)
     {
+        // A field script has no actor: the cartridge's $1C $0D prints nothing here.
+        _textScripts.ActorName = null;
+        _textScripts.SubjectName = null;
         _textScripts.Start(address);
         _dialogueWasOpen = true;
         _lastRenderedDialogue = "";
@@ -457,9 +477,15 @@ public sealed class OverworldSession : ITextScriptHost
         {
             _atmMenu.Step(pressed);
         }
+        else if (_amountPrompt.IsOpen)
+        {
+            _amountPrompt.Step(pressed);
+            if (!_amountPrompt.IsOpen) _textScripts.SetWindowResult((uint)_amountPrompt.Result);
+        }
         else if (_shopMenu.IsOpen)
         {
             _shopMenu.Step(pressed);
+            if (!_shopMenu.IsOpen) _textScripts.SetShopResult((uint)_shopMenu.Result);
         }
         else if (_textScripts.IsRunning)
         {
@@ -501,11 +527,8 @@ public sealed class OverworldSession : ITextScriptHost
             }
             else if ((pressed & (EarthBoundGame.ButtonA | EarthBoundGame.ButtonL)) != 0)
             {
-                if (!TryInteractWithFacingNpc())
-                {
-                    _window.DrawDialogue(new[] { "No problem here." });
-                    _statusBannerFrames = 45;
-                }
+                // Nothing to talk to: the retail shows nothing at all.
+                TryInteractWithFacingNpc();
             }
             else if ((pressed & EarthBoundGame.ButtonB) != 0 && _state.RidingBicycle)
             {
@@ -521,6 +544,7 @@ public sealed class OverworldSession : ITextScriptHost
         }
 
         UpdateCamera();
+        UpdateReachedTown();
         RefreshNpcs(force: false);
         _game.Scripts.CameraX = (ushort)CameraX;
         _game.Scripts.CameraY = (ushort)CameraY;
@@ -577,7 +601,7 @@ public sealed class OverworldSession : ITextScriptHost
                     if (pid is >= 1 and <= 4)
                     {
                         var ch = _state.Characters[pid - 1];
-                        if (ch.Hp > 1 && ch.Status is StatusAilment.Poison or StatusAilment.Cold)
+                        if (ch.Hp > 1 && ch.Status is StatusAilment.Poisoned or StatusAilment.Mashroomized)
                             ch.Hp--;
                     }
                 }
@@ -662,22 +686,38 @@ public sealed class OverworldSession : ITextScriptHost
         _lastAreaKey = areaKey;
         _npcs.CollectVisible(CameraX, CameraY, _state, _visibleNpcs);
         _enemySpawns.SpawnForViewport(CameraX, CameraY, _overworldEnemies);
-        var (_, dt, _) = _map.SectorAt(_state.LeaderX, _state.LeaderY);
-        if (dt == 2)
-        {
-            _state.SetFlag(GameState.TwosonVisitedFlag, true);
-        }
-        else if (dt is >= 3 and <= 9)
-        {
-            _state.SetFlag(GameState.TwosonVisitedFlag, true);
-            _state.SetFlag(GameState.ThreedVisitedFlag, true);
-        }
         int sectorSong = _map.ResolveSectorMusic(_state.LeaderX, _state.LeaderY, _state);
         int resolvedTrack = sectorSong > 0 && sectorSong <= SpcPackTable.SongCount ? sectorSong : _areaMusicTrack;
         if (resolvedTrack != _areaMusicTrack)
         {
             _areaMusicTrack = resolvedTrack;
             if (!_battle.IsActive) PlayMusic(_areaMusicTrack);
+        }
+    }
+
+    /// <summary>
+    /// Notes the town the party has reached and raises the difficulty's stage for it. The retail PSI Teleport
+    /// destinations are the points you arrive at in each town, and the retail table lists them in the game's order
+    /// (Onett, Twoson, Threed, then the rest), so the stage is the destination's place in that order, capped at
+    /// Threed and beyond.
+    ///
+    /// Two things happen when the party is standing in a town. The retail one: the town's event flag is set, which
+    /// is how the cartridge records that the party has been there, so that PSI Teleport offers only the towns the
+    /// party has reached. The port's own one: the difficulty's stage, which writes nothing but the difficulty's own
+    /// state. The difficulty is not what sets the retail flag, and the retail flag is not what moves the difficulty.
+    /// </summary>
+    private void UpdateReachedTown()
+    {
+        for (int i = 0; i < _townPoints.Length; i++)
+        {
+            var (x, y) = _townPoints[i];
+            if (x == 0 && y == 0) continue;
+            int dx = x - _state.LeaderX, dy = y - _state.LeaderY;
+            if (dx * dx + dy * dy > TownStageRadius * TownStageRadius) continue;
+            var destination = _psiTeleports.Read(i);
+            if (destination.EventFlag != 0) _state.SetFlag(destination.EventFlag, true);
+            int stage = Math.Min(i, 2);
+            if (stage > _state.DifficultyStage) _state.DifficultyStage = stage;
         }
     }
 
@@ -867,9 +907,20 @@ public sealed class OverworldSession : ITextScriptHost
 
     public void TriggerBattle(int enemyGroup) => StartBattleGroup(enemyGroup);
 
-    public void OpenShop(int shopId) => _shopMenu.Open(shopId);
+    public void OpenShop(int shopId)
+    {
+        // The shop list takes over the screen; the shop script's own lines start again after it closes.
+        _textScripts.ClearText();
+        _shopMenu.Open(shopId);
+    }
+
+    /// <summary>True while a host-owned window is open, so the running script waits for the player.</summary>
+    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen;
 
     public void OpenAtm() => _atmMenu.Open();
+
+    /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
+    public void OpenAmountPrompt() => _amountPrompt.Open();
 
     public void OpenPhone() => _phoneMenu.Open();
 

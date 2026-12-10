@@ -49,6 +49,10 @@ public sealed class FileSelect
     private const int MintText = 0xC4C15A, MintTextLength = 11;
     private const int StrawberryText = 0xC4C166, StrawberryTextLength = 15;
     private const int BananaText = 0xC4C178, BananaTextLength = 12;
+    private const int CopyTargetText = 0xC4C0B0, CopyTargetTextLength = 14;         // "Copy to where?"
+    private const int DeleteConfirmText = 0xC4C0BE, DeleteConfirmTextLength = 32;   // "Are you sure you want to delete?"
+    private const int NoText = 0xC4C0DE, NoTextLength = 2;
+    private const int YesText = 0xC4C0E1, YesTextLength = 3;
 
     // The picture's geometry: the window's frame, the text's place in it and the cursor's.
     private const int WindowLeft = 8, WindowRight = 247, WindowMargin = 8;
@@ -204,8 +208,8 @@ public sealed class FileSelect
         }
     }
 
-    /// <summary>The lines of text a screen shows and the line the cursor is on.</summary>
-    private (string[] Lines, int Cursor) Content()
+    /// <summary>The lines of text the screen shows and the line the cursor is on.</summary>
+    public (string[] Lines, int Cursor) Content()
     {
         switch (_screen)
         {
@@ -219,11 +223,12 @@ public sealed class FileSelect
                     Text(DeleteText, DeleteTextLength), Text(SetUpText, SetUpTextLength) }, _cursor);
             case Screen.CopyTarget:
                 var targets = new string[Slots + 1];
-                targets[0] = "Copy to which file?";
+                targets[0] = Text(CopyTargetText, CopyTargetTextLength);
                 for (int slot = 0; slot < Slots; slot++) targets[slot + 1] = SlotLabel(slot);
                 return (targets, _cursor + 1);
             case Screen.DeleteConfirm:
-                return (new[] { $"Delete file {_slot + 1}?", "No", "Yes" }, _cursor + 1);
+                return (new[] { Text(DeleteConfirmText, DeleteConfirmTextLength), Text(NoText, NoTextLength),
+                    Text(YesText, YesTextLength) }, _cursor + 1);
             case Screen.TextSpeed:
                 return (new[] { Text(TextSpeedText, TextSpeedTextLength), Text(FastText, FastTextLength),
                     Text(MediumText, MediumTextLength), Text(SlowText, SlowTextLength) }, _cursor + 1);

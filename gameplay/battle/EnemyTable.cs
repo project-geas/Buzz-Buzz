@@ -12,6 +12,7 @@ public readonly record struct EnemyConfig(
     int Id,
     string Name,
     byte Type,
+    byte Gender,
     ushort BattleSprite,
     byte BattlePalette,
     ushort OverworldSprite,
@@ -63,6 +64,7 @@ public sealed class EnemyTable
             if (b >= 0x50) sb.Append((char)(b - 0x30));
         }
         byte type = e[27];
+        byte gender = e[26];
         ushort battleSprite = (ushort)(e[28] | (e[29] << 8));
         ushort overworldSprite = (ushort)(e[30] | (e[31] << 8));
         ushort hp = (ushort)(e[33] | (e[34] << 8));
@@ -86,7 +88,7 @@ public sealed class EnemyTable
         ushort act3 = (ushort)(e[76] | (e[77] << 8));
         byte dropRate = e[87];
         byte dropItemId = e[88];
-        return new EnemyConfig(enemyId, sb.ToString().TrimEnd(), type, battleSprite, battlePalette, overworldSprite,
+        return new EnemyConfig(enemyId, sb.ToString().TrimEnd(), type, gender, battleSprite, battlePalette, overworldSprite,
             hp, pp, exp, money, level, battleMusic, offense, defense, speed, guts, luck,
             actionOrder, act0, act1, act2, act3, dropRate, dropItemId, encounterTxt, deathTxt);
     }

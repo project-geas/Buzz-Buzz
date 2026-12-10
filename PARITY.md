@@ -1,0 +1,641 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# Retail parity checklist
+
+EarthBound is ported from the player's own cartridge: every rule, table and string is read from
+the installed ROM banks. This is the running list of where the port still differs from retail.
+
+Two differences are deliberate and are **not** defects:
+
+1. **Difficulty modes** — Easy / Normal / Hard / Insane, chosen at New Game setup. The difficulty's
+   progression stage (0 Onett, 1 Twoson, 2 Threed and beyond) is the port's own state
+   (`GameState.DifficultyStage`); it is raised when the party reaches a town, found from the retail
+   PSI Teleport destinations. The retail event flags are never written by the difficulty.
+2. **A simplified confirm/action button** — the overworld uses A or L to talk/check and X or Y for
+   the menu, Start to quick-save and Select for the town map. Retail's own text refers to the
+   `-A-` button ($C4:5B4E, "Press the -A- Button for PSI info."); the rest of the port's scheme is
+   its own.
+
+## Checking
+
+```sh
+dotnet run --project tests/title/TitleContracts.csproj -c Release -- <installation> [capture]
+dotnet run --project tests/fileselect/FileSelectContracts.csproj -c Release -- <installation> [capture]
+dotnet run --project tests/world/WorldContracts.csproj -c Release -- <installation> [capture]
+dotnet run --project tests/install/InstallContracts.csproj -c Release -- <cartridge image> <scratch dir>
+
+# The whole attract sequence as the game plays it (isolated display, never the desktop).
+gamescope --backend headless -w 1024 -h 768 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy \
+    --quit-after 3400 --path . -- --install-root=<installation> --capture=/tmp/eb --capture-frames=300,1320,2609,3000
+```
+
+The install contracts need the player's cartridge **image**; they cannot run from an installation
+alone.
+
+## What the guide's pictures are worth
+
+Nintendo's Player's Guide reproduces its screens as **redrawn art**, not as photographs of the
+cartridge: the map tiles are painted, the text is set in the guide's own typeface and the colours
+are the guide's own (the hot pink the cartridge holds at colour 10 of a window flavour's text
+palette prints as a pale lavender). The guide is therefore good for *wording* and for the *shape*
+of a screen — which commands a character has, how many rows a window has, what is written in it —
+and no good for pixels. Every measurement that matters below is therefore taken from the
+cartridge, or taken from the guide as a *relative* measurement inside one picture (the distance
+between two things on the same screen); no absolute colour and no glyph shape is taken from it.
+
+## Verified against the cartridge
+
+- The attract sequence's timing: the three logos, the opening picture (brightness fade, palette
+  fade, 15 flashes, fade to white), the title built and played out, the frames of each, and the
+  press that leaves it — `tests/title`.
+- The fades: the blocking fade in/out, the NMI's brightness fade and the palette fade's fixed point.
+- The file select screen: the three slots, the Settings item, the Text Speed → Sound → Window Style
+  chain with its live palette preview, New Game, Continue, Copy and Delete, and the retail wording
+  read from $C4:C060 onwards.
+- The naming screen's prompts, read from $C4:C194…$C4:C284, and the "Don't Care" presets at
+  $D5:F4CF.
+- The naming screen's grid, read from the cartridge's own records at $EF:A460 (page table $EF:A6D3):
+  the four rows of letters, the symbol column beside them, the CAPITAL and small buttons and the
+  Don't Care, Backspace and OK buttons, each with the column and row the cartridge gives it. The
+  screen is laid out the way retail lays it out — the character sprite at the top left, the name
+  box and the prompt window beside it, and the alphabet grid below with its letters 16 pixels
+  apart, its symbols in column 22 and its buttons in columns 0, 7, 17 and 25 — and the name is
+  typed, erased and accepted with the A and B buttons and the OK button, as retail does. The
+  positions were measured from a retail screen and cross-checked against the cartridge's columns.
+- The naming screen's rules, read from the cartridge and from Nintendo's guide: the "Don't Care"
+  button is on every one of the seven steps (the guide's own Don't Care chart lists all seven
+  categories, and the guide's pictures of the character, pet and food screens all show the
+  button), its first press takes the first preset — "Ness", "Paula", "Jeff", "Poo", "King",
+  "Steak", "Rockin" — and each further press counts up and wraps round after the seventh
+  ($C1:E597 holds the preset index at $FFFF until the button is pressed, $C1:E518 counts it up);
+  an empty name is not accepted by the OK button ($C1:EA65 measures the name and leaves the
+  screen alone when there is nothing there); the B button only erases, and never steps back to
+  the previous name; and the B button on the confirmation screen starts the name entry screens
+  over again, the same as choosing "Nope". `tests/fileselect` asserts all of it.
+- The retail tables: items, enemies, enemy groups, spawns, shops, PSI, PSI Teleport, phones,
+  sprites, the TPT NPC table, doors, EXP, and the SPC700 driver pack with its BRR.
+- The overworld map decoder and renderer (32×80 sectors, 256×320 10-bit metatiles, HAL-compressed
+  tilesets and arrangements, animated tiles, 8×8 collision) and the sector music.
+- The text/event control-code interpreter, the three compressed text dictionaries ($C8:CDED,
+  $C8:D1ED, $C8:D5ED) and the event flags.
+- The battle engine: rolling HP cards, the retail backgrounds, the enemy sprites, the commands,
+  rewards and defeat recovery.
+- The retail's own battle messages. The cartridge keeps a battle action table at $D5:7FE0, twelve
+  bytes an entry: the address of the script that shows the action's message, the address of the script that
+  plays its animation, two bytes of flags and the number of the message in the script that the action shows.
+  The enemy's four actions — the four words at offsets 70 to 77 of its row in the enemy configuration table —
+  index it. Those message scripts are the cartridge's own text scripts: they print the name of the enemy
+  that is acting ($1C $0D) and, where the sentence needs it, the pronoun the cartridge keeps for it, which
+  the routine at $C7:E66E picks with the enemy's own gender code, the byte at offset 26 of its row (1 is
+  "he", 2 is "she", 3 is "it"). So the Mook shows "@Lesser Mook wielded a shopping bag!", the Armored Frog
+  shows "@Armored Frog fired a missile, making itself dizzy.", the Master Criminal Worm shows
+  "@Master Criminal Worm clawed with his sharp nails!" and the Ghost of Starman shows "@Ghost of Starman has
+  a big grin on his face." The standing guard message is the cartridge's too ($EF:84C6): "@Ness is on guard."
+  The encounter and death texts are the cartridge's scripts as well: the name of the enemy comes from
+  $1C $0D, the name of the character a line is about from $1C $0E, and the script says how many are with
+  the enemy by switching on the number of them — "and its cohort" for two and "and its cohorts" for three
+  or more.
+  The cartridge keeps the battle's other, standard messages next to those, and the port uses them too: the
+  party's own attack line ($EF:84B6) is "@Ness attacks!", the line for getting away ($EF:84F3) is "@Ness
+  tried to get away, / @and did!" and the line for failing to ($EF:8511) is "@Ness tried to get away, /
+  @but couldn't!"; the line for praying ($EF:89E0) is "@Paula prayed / with her whole heart!", the line
+  for using an item ($EF:8E27) is "@Ness used the / <item>!" and the line for looking an enemy over
+  ($EF:8530) is "@Ness spies on / Coil Snake!". The retail's damage is not in these lines: a hit is shown in the hit
+  points window and not in the text. The line for using a power is the cartridge's too ($EF:8543):
+  "@Ness tried /   Fire!", and the line for using a power with too few points of PP is the cartridge's as
+  well ($C8:FAAA): "@Not enough PP!". The cartridge's $1C $0F prints a number, the way its own stat lines do
+  ("@Ness's offense /   went up by 3!"), and the port prints the number in the working register there; which of
+  the registers the retail keeps that number in has not been read yet.
+- Using an item in a battle: the item's own row in the cartridge's item table ($D5:5000) says what the item
+  is (byte 25, the type) and what it does (bytes 31 to 33), and the retail's own item-use dispatcher
+  ($C9:7B6B) picks the line to show by that type. Food is eaten ($C9:7BAB, "@Ness ate / the <item>."), a
+  drink is drunk ($C9:7C5F, "@Ness drank the / <item>.") and a medicine is used on the character
+  ($C9:7C06, "@Ness took the / <item> and used it on / the <target>."). A condiment does nothing in a battle
+  ($C7:7DCE, "@Ness used the / <item>. / @But nothing happened."), a battle item is thrown at an enemy
+  ($EF:8E27) and anything else cannot be used at all ($C7:7EB6, "@Ness tried / to use the <item>. / @but
+  Ness could not use / the <item> very well."). The item's id travels in the argument register: the scripts
+  swap it into the working register before they name the item, so the port hands it over that way.
+  The row's byte 31 names what an item does besides healing — 1 restores PP, 2 restores HP and PP, 3 raises
+  a random stat, 4 to 8 raise IQ, Guts, Speed, Vitality or Luck, 9 cures a cold and 10 cures poison — and
+  bytes 32 and 33 say how much it restores, byte 32 in six-point units of HP and byte 33 in points of PP.
+  The cartridge's own item descriptions confirm that reading: the Cookie's row says one unit and its
+  description says "you recover about 6 HP", the Royal iced tea's row says ten units and its description says
+  "you recover about 60 HP", and the PSI caramel's row says twenty points of PP and its description says
+  "Replenishes 20 PP". The types themselves are the cartridge's, which corrects two of the port's own
+  guesses: 0x28 is a condiment (the port read it as the PP item) and 0x34 is the battle item (the port read
+  0x24 as the offensive one).
+- The overworld's use of an item, which the cartridge speaks for itself. The line for every case is a script
+  in the cartridge: food is eaten ($C9:7BAB, "@Ness ate / the <item>."), a drink is drunk ($C9:7C5F, "@Ness
+  drank / the <item>."), a medicine is used on the character ($C9:7C06, "@Ness took / the <item> and used it
+  on / the <target>."), something with nothing to do is used and nothing happens ($C7:7DD2, "@Ness used the /
+  <item>. / @But nothing happened."), a worn item is worn ($C7:7E12, "@Ness equipped / the <item> instead.")
+  and an item that cannot be used says so ($C7:7EB7, "@Ness tried / to use the <item>. / @but <name> could
+  not use / the <item> very well."). The port runs those scripts for the item the player uses, with the
+  item's id in the argument register the way the cartridge's own scripts read it and the name of the
+  character using it in the register $1C $0D prints. The item's row says what the item does: byte 25 is its
+  type, byte 31 what else it does, byte 32 how many six-point units of hit points it restores and byte 33 how
+  many points of psychic power. The cartridge's own lines confirm the reading: the Hamburger's row says eight
+  units and its line says "you recover about 50 HP", and the Large pizza's row says forty units and its line
+  says "you recover about 240 HP". The four worn kinds name the slot the item goes in, and the cartridge's own
+  item scripts confirm the slots: the charms say they must be equipped on the body ($C5:6BDF), the bracelets
+  on the arm ($C5:6BF4) and the hats and ribbons as other ($C5:6C40), so the teddy bears (type $04) are body
+  items and the guns (type $11) are weapons.
+- Each item's own script. The item table points at it (bytes 35 to 37 of the row), and it is the cartridge's
+  only wording for the item: the item's name, where it may be worn and what it does. The Franklin badge's
+  script ($C5:3711) says "By keeping it as one of your items, it deflects a lightning attack back at the
+  attacker.", the Pizza's ($C5:4321) says "When eaten, you recover about 120 HP.", the teddy bear's ($C5:3750)
+  calls the shared line "A cute teddy bear!" ($C5:6B5D) and the bicycle's ($C5:5627) says "Riding this makes
+  you feel like whistling! You can even ring the bell by pressing the R button." The shared lines the scripts
+  call are at $C5:6B5D onwards ("Must be equipped on your body.", "It increases your Defense.", "Must be
+  equipped on your arm.", "When eaten, you recover about N HP."). These are the words the retail shows when
+  the player asks about an item.
+- The battle command menu: the command names come from the cartridge's own table at $C4:9FE1
+  (Bash, Goods, Auto Fight, PSI, Defend, Pray, Shoot, Spy, Run Away, Mirror, Do Nothing), and the
+  menu is laid out the way retail lays it out — a grid of four columns by two rows at the top left
+  with the acting character's name written into the window's top border, the columns forty-eight
+  pixels apart (the retail code writes each command six cells to the right of the last), the rows
+  eighteen pixels apart, and the cursor six pixels left of the chosen command. The first column
+  holds the character's own attack above their PSI or Spy, the second Goods above Defend, and the
+  third the character's own command; the character who leads the party also has Auto Fight and Run
+  Away, in the third column when it is free and in a fourth column when the character already has
+  one of their own commands there. Each character's set is retail's: Ness has Bash, Goods and Auto
+  Fight above PSI, Defend and Run Away; Paula trades Auto Fight for Pray; Jeff has Shoot and Spy
+  where the others have Bash and PSI; Poo has Mirror; and a Paula who leads, because Ness is
+  unconscious, gains Auto Fight and Run Away as well. The sets are Nintendo's (guide, page 11) and
+  the cells are the cartridge's ($C2:35F5 writes Bash, $C2:3660 Goods, $C2:3708 Auto Fight,
+  $C2:3784 Spy, $C2:37B8 PSI, $C2:37D9 Pray, $C2:3801 Mirror). `tests/world` asserts the sets
+  and the cursor's movement over the grid.
+- The retail PSI tables: the ability table at $D5:8A50 (52 entries of 15 bytes — the name
+  index into $D5:8D7A, the tier byte, the action code, the ability's own id, the three
+  per-character level gates at offsets 6, 7 and 8, the power level and the pointer to the
+  ability's own battle script), the name table at $D5:8D7A (18 slots of 25 bytes: "PSI(????)"
+  is the placeholder the "Special" power carries, then "PSI Fire" … "Teleport", and the slot
+  after it is the blank name the character's own "Special" power takes), and the table of PP
+  costs at $D5:7B68 (one twelve-byte row a power, its fourth byte the cost). The retail code
+  reads a power's cost at $D57B68 + 12 × (the ability's own id) + 3 ($C1:C9E7), so the rows
+  are addressed by that id and not by the ability table's own order; the fifty-two costs the
+  cartridge holds are the fifty-two Nintendo's chart of the powers prints (guide page 128).
+  The table's fifty-two entries run from $D5:8A5F to $D5:8D5C and the last of them is
+  Teleport's second tier — the name "Teleport", the tier byte 2, its own id 61 and the eight
+  points it costs — while the entry before the table and the one after it are zero.
+- The level at which a character learns a power: the ability table's three bytes at offsets 6,
+  7 and 8 are the levels at which Ness, Paula and Poo learn it, and zero means the character
+  never does. The routine at $C4:5ECE reads offset 6 for character id 1, offset 7 for id 2 and
+  offset 8 for id 4 and compares the byte with that character's level at $99D3 + 95 × (id − 1);
+  the player's own filter ($C1:C1E6) reads the same three bytes for the character's index
+  (0 Ness, 1 Paula, 3 Poo) and makes the same comparison. For 44 of the 52 tiers the powers
+  those bytes give a character are the ones Nintendo's chart marks "USED BY". The two Starstorm
+  tiers are the ones the cartridge leaves empty — Nintendo's chart gives them to Poo, so Poo
+  has them from the start — and six tiers disagree (Thunder Ω, Heal Ω, Shield Σ, Shield β and
+  the two Teleport tiers), where the cartridge's own bytes stand. The Teleport rows are the
+  expected ones to differ: Nintendo's chart marks Ness for Teleport because the monkey in Deep
+  Darkness teaches it to him, while the cartridge's level gates give Teleport to Poo alone
+  (level 17 for the first tier and level 18 for the second).
+- The levels of a power: the cartridge's tier byte is 1 alpha, 2 beta, 3 gamma, 4 sigma and
+  5 omega, and Nintendo marks the levels with the Greek letters α, β, γ, Σ and Ω.
+  Sigma is the third level of Shield and Psychic Shield; every other power's third level is
+  gamma. The chart also marks which of Ness, Paula and Poo can use each power, and the port
+  follows the cartridge's own gate bytes: Ness has his own "Special" power, Life-Up, Heal,
+  Shield, Flash, Hypnosis and Paralysis, Paula has Fire, Freeze, Thunder, Psychic Shield,
+  Offense Up, Defense Down and Magnet, and Poo has Starstorm, Life-Up, Heal, Shield, Magnet,
+  Freeze, Brain Shock and Teleport — Teleport excepted, since it is not a battle power.
+- The overworld's PSI page: the Command Window's PSI command is left out altogether when nobody in
+  the party has a power — "if you have not yet realized any of your PSI powers, or no one is
+  present that uses PSI, this option does not appear in the Command Window" (Nintendo's guide) —
+  and the cartridge does the same: the drawing loop at $C1:33CB asks its own routine
+  ($C1:C373, which walks the party and takes the first member that has a power through
+  $C1:C32A) and leaves the PSI label out when nobody has one. The page itself lists the powers
+  the member can use outside a battle, one entry for each power: the ability table's action code
+  (bytes 2 and 3) is $0201 for the damaging powers, $0202 for PSI Magnet and $0204 for the status
+  powers, so the three powers outside that family are the ones the field can use — Life-Up and
+  Heal ($0302) and Teleport ($0108) — and the member's own gate bytes say which of them they have
+  learned. The names, the tiers and the PP costs come from the cartridge, and Teleport opens the
+  list of the towns the party has been to.
+- The status sheet: its ailment line, its seven statistics, its experience and
+  experience-to-the-next-level lines and its last line, "Press the -A- Button for PSI info.",
+  read from $C4:5B4D; A opens the PSI info screen, which lists the character's powers out of the
+  cartridge's ability table, and B goes back. The cartridge's font holds a bullet glyph at '@'
+  (a small diamond at rows five to eight of the cell) and the port draws it when a string has one.
+  The sheet's labels are retail's own, read from the cartridge's status template at $EF:A3BA
+  ("Level:", "Hit Points:", "Psychic Points:", "Experience Points:", "Exp. for next level.",
+  "Offense:", "Defense:", "Speed:", "Guts:", "Vitality:", "IQ:", "Luck:"), and Nintendo's picture
+  of the screen puts the statistics on the name's row and down from there — Offense on the name's
+  row, Defense on the level's, Speed on the ailment's, Guts on the blank row below them, and
+  Vitality, IQ and Luck on the hit points, psychic points and experience points rows. The template
+  is a script, and each label is the run of text that ends where the control codes that place its
+  value begin, so the twelve labels are read at $EF:A3BA, $EF:A3C4, $EF:A3D3, $EF:A3E6, $EF:A3FC,
+  $EF:A414, $EF:A420, $EF:A42C, $EF:A436, $EF:A43F, $EF:A44C and $EF:A453, each for as many bytes
+  as the label is long. Nintendo's picture also shows a number beside the ailment on the third row;
+  nothing in the cartridge says what it counts yet, so the port does not draw it. The party cards
+  stay on the screen under the sheet — Nintendo's picture of the retail Status screen shows them
+  there, over the map — so the port draws them on that page too.
+- The retail shop and ATM are cartridge scripts, not port screens. TPT 714's script ($C5:D389) sets the
+  shop's flag and calls the shared shop routine at $C5:DECB, which greets the player (the greeting comes from
+  the flag dispatchers at $C5:0000, $C5:04C8 and $C5:1700) and then offers "Buy" and "Sell" — the labels are
+  inline script text at $C5:DED3, and the Buy path opens the shop's item list with $1A $06 and the shop's id
+  (one list script per shop from $C5:D742 on, the items being the seven bytes at $D5:76B2). The ATM is the
+  same shape: TPT 1375's script ($C6:2D30) prints "Automatic Teller Machine." and "Please select a
+  transaction:" and offers "Withdrawal" and "Deposit" (inline labels at $C6:2D64). A choice option's label is
+  inline script text ended by $02 — 498 of them in the cartridge, not one of them a pointer — so the port
+  reads them where they stand, and the shop list hands the player's pick back to the script in the argument
+  register, which is where retail's shop script reads it from: $C5:E3BC copies it into the working register
+  before it prices the item. The shop's flag picks the list script and the
+  list script's $1A $06 gives the shop's id: TPT 714's flag $00F9 opens shop 50, whose seven items are the
+  bytes at $D5:76B2 + 50 × 7, and the shop ids run to 65.
+- The shop's buying half is the script's own work, and the port runs it now. The price check is $1D $14: it
+  sets the condition when the cash is *short* of the amount, and the amount is the operand, or the
+  price the script has priced when the operand is zero, or the amount in the argument register when there
+  is no price yet (which is the ATM's own check on a deposit, $C6:2DAA). That reading is the cartridge's own: the branch it
+  guards jumps to the shop's "Without any money, I cannot sell to you.." ($C5:70DB) when the register is
+  set, and the same opcode guards the ATM's "You are not allowed to carry more than $99,999." ($C6:2F72).
+  The price of an item is $1D $0A (what it costs) and $1D $0B (what the shop pays for it — half the price,
+  as Nintendo's guide's item index says), the money moves with $1D $08 and $1D $09, and the item changes
+  hands with $1D $0E and $1D $0F, and what an item is worth comes out of the cartridge as well:
+  $19 $19 puts what the shop pays for an item in the argument register and $1D $0F takes an item out of a
+  character's bag, in the loop the cartridge's own item scripts use ($C5:8597, $C5:8659). The lines the
+  player reads are the cartridge's: "The [item]?" ($C5:3134),
+  "Which you carry this burden?" ($C5:3144), "No enough cashoooooola. Zocka!" ($C5:3212), "What a happy
+  happy surprise. ... You have much junk." ($C5:3259, the bag is full), and on the sell side "You want to
+  sell me things?" ($C5:328F) and "[item]? The most us pay that is $[price]. That kay-o on you? Ding!
+  Ding!" ($C5:32B3).
+- The script's three registers, read off the cartridge's own shop and ATM scripts. The condition a script
+  branches on is the *secondary* register: $1B $02 jumps when it is zero and $1B $03 when it is not, and the
+  opcodes that answer a question leave their answer there and keep the working register as it was — the
+  equality test ($0B), the comparison ($18 $07) and the room check ($1D $03) all do. The shop's own script
+  relies on that: it copies the item id out of the argument register into the working register ($C5:E3BC),
+  tests the id against 226 and then prices the item in the working register ($C5:E24B), so the id has to
+  survive the test; the price of an item ($1D $0A) is the current amount, and the money check ($1D $14)
+  compares the cash against that amount. The shop list therefore hands the picked item back in the argument
+  register, the amount prompt ($18 $05) hands the amount back in the working register, and the ATM copies
+  the amount across with $0D $00 before it checks it against the balance. The balance check ($1D $17) leaves
+  the amount by which the request exceeds the balance in the working register, which is the number the ATM's
+  "The requested amount is in excess of your account balance." ($C6:2EEF) and "Your account is $[x] in
+  excess of your account balance." ($C6:2F49) lines print.
+- The ATM's own caps, and one of them is the cartridge's own quirk. The $99,999 limit on what the player may
+  carry is $1D $14 with the amount $99,999 ($C6:2E79) and the $100,000 limit on the cash in hand is the same
+  opcode with $100,000 ($C6:2EAA); the deposit cap of $9,999,999 is $1D $17 with that amount ($C6:2D93), and
+  the cartridge compares it with the *balance* rather than with the amount being deposited, so the machine
+  only refuses a deposit once the account already holds $9,999,999. The port keeps that as it stands.
+- The overworld command names: the cartridge keeps them in ten-byte slots at $EF:A37A —
+  "Talk to", "Goods", "PSI", "Equip", "Check", "Status" — and the port reads them from there, showing
+  them in the grid Nintendo's guide pictures (Talk to, PSI and Check down the left column; Goods,
+  Equip and Status down the right).
+- The status powers of the battle: the cartridge's own name table ($D5:8D7A) holds them at
+  "PSI Flash" (5), "Shield" (9), "PSI Shield" (10), "Offense up" (11), "Defense down" (12),
+  "Hypnosis" (13), "PSI Magnet" (14), "Paralysis" (15) and "Brainshock" (16), and the gate bytes
+  of each ability row say which of Ness, Paula and Poo learns them. The port reads the power's
+  condition off that name index and applies what Nintendo's chart of the powers says it does.
+- The retail status names: ten of them, in sixteen-byte slots at $C4:5B70 — Unconscious,
+  Diamondized, Paralyzed, Nauseous, Poisoned, Sunstroke, Sniffling, Mashroomized, Possessed and
+  Homesick — and the equipment labels that follow them at $C4:5C10 ("Stored Goods", "Offense:",
+  "Defense:", "Weapon", "Body", "Arms", "Other", "Weapons", "Body", "Arms", "Others", "(Nothing)",
+  "None", "To:"). The port names the five ailments it can show from the cartridge; the other five
+  are retail's too, but nothing in the port sets them yet.
+- The cartridge's own description of every power. Each ability row holds the address of the
+  script that describes the power (bytes 11 to 13), and the script is the text the game shows when the power
+  is described: Life-Up alpha's reads "@Restores 100 HP to one person." and Shield beta's "Cuts damage in
+  half and some of the blocked damage is dealt back to the enemy." A script may point at a string the
+  cartridge keeps in bank $C5 (the opcode $08 and a three-byte address) and may call the compressed text
+  tables ($15, $16 and $17). The port reads the script at run time and shows the description of the power
+  the cursor is on in the overworld's PSI info screen.
+- The power shields: the tiers that deal the blocked damage back to the enemy are Shield's beta and omega
+  and Psychic Shield's beta and omega, and the cartridge's own text says so — "Cuts damage in half and some
+  of the blocked damage is dealt back to the enemy" and "reflects an enemy's PSI attack back at the
+  attacker" — while Shield's alpha and sigma only halve the damage. The port deals the blocked damage back.
+- PSI Magnet grabs two to eight points of PP: the cartridge's own text, "Grabs 2-8 points of PP from one
+  enemy and adds it to your own."
+- Heal's four tiers, from the cartridge's own text for the power: alpha "Cures a cold, sunstroke or sleep
+  conditions", beta "also cures poisonings, nausea, feeling strange and uncontrollable crying", gamma "also
+  cures being diamondized and paralysis" and "It also revives a friend who has become unconscious, though HP
+  is not maxed out", omega "it completely maxes out that person's HP when revived".
+- Flash and Brain Shock, from the cartridge's own text for the power: Flash alpha "It generates a strong
+  flash and can make the enemy start crying uncontrollably, and in some circumstances, feel strange", beta
+  "can make the enemy feel strange, become numb, or even be destroyed", gamma "Often, it will destroy an
+  enemy in a single strike" and omega "It generates glorious rays that have a high probability of destroying
+  all the enemies on the scene in a single strike"; Brain Shock "Makes one enemy feel strange".
+- The numbers the retail gives its conditions. The status names table at $C4:5B70 holds ten names in
+  sixteen-byte slots — Unconscious, Diamondized, Paralyzed, Nauseous, Poisoned, Sunstroke, Sniffling,
+  Mashroomized, Possessed and Homesick — and the retail code that shows one picks the slot the condition's
+  number names ($C1:9822: the table's first plus the number less one times sixteen). The port's conditions
+  carry those numbers, and the name it shows comes out of the cartridge.
+- The retail's own field lines. Life-Up in the field says "@[name] recovered" and, on the line below, the
+  hit points restored ($EF:69BA), and the full recovery says "@[name]'s HP are maxed out!" ($EF:69A1). The
+  retail's condition lines are in the same bank: "@[name] caught a cold!", "@[name] was diamondized!",
+  "@[name]'s body became numb!", "@[name] felt somewhat nauseous...", "@[name] got poisoned!", "@[name]
+  began to feel strange!", "@[name] was possessed by a mini-ghost!", "@[name] could not stop crying!",
+  "@[name] suddenly could not move!" and "@[name]'s body solidified!" ($EF:6AC7 onwards).
+- PSI Teleport: retail only offers a destination the party has already reached (Nintendo's guide),
+  and the cartridge records that as an event flag per destination ($D5:789F); the port offers the
+  destinations whose flag is set, and the party's arrival in a town sets that town's flag.
+- The party card's status names: "Unconscious", "Poisoned", "Sunstroke", "Sniffling" and
+  "Mashroomized", read from $C4:5B70 onwards, and the empty goods list's "(Nothing)" ($C4:5C78).
+- The party cards along the bottom of the screen: a pink panel inside an eight-pixel frame — a black
+  outline, two cream bands, two white bands, two more cream bands and a black line against the panel — the
+  panel's lower right corner dark with the numbers in it, the name in white at the top of the panel, the HP
+  and PP labels in white on the same lines as their numbers, and each number in three cream boxes with a dark
+  digit, the value right aligned and the boxes it does not reach left blank. The battle screen's card is
+  fifty-eight pixels wide at x=15, sixty pixels apart, with the active character's card nine pixels higher,
+  and the overworld command menu's is fifty-six pixels wide at x=16, fifty-seven pixels apart; the panels start
+  at row 164 (the active card), 173 (the others) and 162 (the overworld). The cards stay on the screen under
+  the Status sheet, as Nintendo's picture of the retail Status screen shows them. All of it was measured from
+  retail screens, and the colours come from the window flavour's own palette (the pink at 10, the cream at 13, the
+  white at 5 and the digits at 15) — which is why the guide's screenshot, taken with the Mint flavour, shows a
+  cream band that the Plain flavour has no colour for.
+- The overworld command window and the cash window under it: the command box's interior runs x=13..108,
+  y=14..68, its two columns of three start at x=24 and x=73 with the rows sixteen pixels apart and the cursor
+  six pixels left of the chosen command, and the cash window's interior runs x=13..67, y=86..104, the dollars
+  in the main font and the cents in the tiny font the cartridge holds at $E1:11F9A, raised and underlined.
+  Both were measured from a retail screen.
+- The Command Window's cursor: the cartridge keeps each command's column and row in a table at $C3:E964 —
+  two bytes per command, Talk to at (0,0), Goods at (6,0), PSI at (0,1), Equip at (6,1), Check at (0,2) and
+  Status at (6,2) — so the six commands are two columns of three. The retail menu code ($C1:3D42, the code
+  the battle command window uses as well) adds a step for the row and a whole column for the column and
+  leaves the cursor where it is when the step would take it off the grid, so the cursor runs down a column,
+  crosses to the next one and never wraps round. The port's Command Window moves that way now, and the
+  battle command window's cursor no longer wraps either: before, its Down key toggled between the two rows.
+- The retail's four kinds of PSI and its own wording for what a power aims at. The cartridge keeps the four
+  kinds at $C3:F090 — "Offense", "Recover", "Assist" and "Other" — and the ability table's action code says
+  which kind a power is: its low byte is a bit, 1 for offense, 2 for recover, 4 for assist and 8 for other, so
+  the damaging powers and the flash are the offense ones, Life-Up, Heal and PSI Magnet the recover ones, the
+  shields and the conditions the assist ones and Teleport the other one. The retail's own screen lists the
+  powers of the kind it is showing (the code at $C1:BB71 draws the four names as the items of a menu), and
+  Nintendo's chart of the powers prints the same four groups (guide pages 127 and 128).
+- The target wording, read from the cartridge at $C3:F124: ten words of twenty bytes each, the first five for
+  the powers that aim at the enemies — "To enemy", "To one enemy", "to One Enemy", "To row of foes" and "To
+  all enemies" — and the last five for the ones that aim at the party — "himself", "To one of us", "to One
+  Friend" and "To all of us" twice. The retail code reads the PP table's row for the power and adds twenty
+  times its second byte and a hundred times its first byte to the table's first address ($C1:C93F), so the
+  Special power reads "To all enemies", PSI Fire "To row of foes", PSI Freeze "To one enemy", Life-Up "To one
+  of us" and Teleport "To all of us". PSI Thunder is the one power the retail words by hand, with the table's
+  first word, "To enemy" ($C1:C8FD). The label the retail writes the cost with, "PP Cost:", is at $C3:F11C.
+- The retail's mark for the level of a power. The cartridge keeps five bytes at $C3:F112 — $8B, $8C,
+  $8D, $8E and $8F, one for each of the five levels — and the retail's own list code ($C1:CA06) prints the
+  byte after the name of the power. The retail's text printer takes a character code to a glyph the way the
+  printer does ($C4:3E6B: the code less $50, masked), so the marks are the places $3B to $3F of the font, and
+  the game's own font holds the Greek letters there: α, β, γ, Σ and Ω. The port draws them out of that font
+  instead of writing the words, and puts them in a column of their own with the cursor right in front of them,
+  the way the retail's PSI menus draw them: the guide's pictures show "Lifeup" and "Healing" with the marks
+  in a column at the right of the box and the cursor before the first of them.
+  The place of that column is read off Nintendo's two pictures of the retail's own PSI screens (the field's
+  PSI page and the PSI info screen), which agree with each other: the list box runs from x=99 to x=249, the
+  name of a power is written eight pixels inside its left frame at x=107, the cursor's ink stands at x=177
+  and the mark of the level at x=189, seven pixels behind the cursor. The guide's pictures are its own
+  drawings, so their scale was pinned on the cartridge's own font instead of on the page: the advance of the
+  letters of "Lifeup" is twenty-six pixels and the cash window is sixty-two wide, and both agree with the
+  pictures to the pixel.
+- The retail's PSI info screen and its overworld PSI menu, in the shape Nintendo's guide shows them (page 9):
+  the character's name and the kind of power in a tab beside it along the top, what the power the cursor is on
+  aims at and what it costs in a box on the left, the character's own powers of that kind in a box on the
+  right, and the cartridge's own description of the power along the bottom; the overworld's PSI menu shows
+  the same two boxes, with the character's name written into the top border of the list box, and it keeps
+  the Command Window and the cash window on the screen under them, the way the guide's picture of the field's
+  PSI page does. The guide's pictures show the target and the cost of the Special power — "To all enemies"
+  and "PP Cost:  10" — and the field menu's "To one of us" and "PP Cost:  5", which are the words the
+  cartridge holds.
+
+- The retail's rule about who may wear what. Byte 28 of the item's row is the mask of the party members who
+  may use the item: one bit for each character, and bit $80 for the items that may also be used on another
+  member. The cartridge's own check is at $C3:EE14 — it reads byte 28 of the row and ANDs it with the
+  character's own bit, which it takes from the four-byte table at $C4:58AB (01, 02, 04 and 08, one for
+  Ness, Paula, Jeff and Poo). The item's own text agrees: the bat's script calls $C5:6B8E ("@Ness can equip
+  this weapon."), the fry pan's $C5:6B97 ("@Paula ..."), the pop gun's $C5:6BA0 ("@Jeff ...") and the Sword
+  of Kings' $C5:6BA9 ("@Poo ..."); the Cloak, Bracer and Diadem of Kings name the fourth character, and
+  Nintendo's chart of the items says they "can be used only by Poo", the ribbons "only by Paula" and the
+  battle items "only by Jeff". The cartridge's own line for an item that was not meant for the character is
+  $C7:7E86 ("@<name> tried to equip the <item>. But <item> wasn't meant for <name>."), and the port shows it
+  and equips nothing.
+- The retail's medicines. What each one cures is in the item's own script, which the item table points at
+  (bytes 35 to 37 of the row): the Wet towel ($C5:4952) "It's great for those times that you get
+  sunstroke.", the Refreshing herb ($C5:4979) "It helps when you have been poisoned, or you are feeling
+  nauseous. It also has other uses..." and then $C5:6D02 ("colds, sunstroke, falling asleep, uncontrollable
+  crying, and feeling strange."), the Secret herb ($C5:49C3) "May revive a friend who is unconscious." with
+  the same list and $C5:6D38 ("This is effective when you have paralysis, or you have been diamondized."),
+  and the Horn of life ($C5:49FF) "Revives a friend who is unconscious." with the same list; the Cup of
+  Lifenoodles ($C5:6892) jumps to the Horn of life's text. Nintendo's chart of the items agrees with all
+  of it. The port cures what those texts say, in the field and in a battle.
+- The item id travels in both registers. The retail's own item-use dispatcher ($C9:7B6B) swaps the working
+  and the argument registers and then copies the argument register back into the working one, so the item id
+  is in both of them when the message scripts run; that is why the scripts can name the item before the swap
+  and after it.
+
+## Still different from retail
+
+Ordered by how visible the difference is.
+
+1. **The battle PSI menu lists the real powers, and what each power does now comes from the
+   cartridge; the numbers and shapes around it are still the port's.** Retail lists the powers the character
+   has *learned*; the port builds that list from the cartridge's own gate bytes — the level at which each of
+   Ness, Paula and Poo learns each power — and takes the names from the cartridge's name table and the PP
+   costs from its PP table, so the list, its order, its scroll (four lines at a time, the way the goods list
+   scrolls) and its costs are the cartridge's. What a power *does* is now read from the cartridge's own
+   description of it (the ability's script): Shield's beta and omega tiers are the power shields that deal
+   the blocked damage back to the enemy, PSI Magnet grabs two to eight points of PP, Heal's four tiers cure
+   the conditions the cartridge's text names and revive the unconscious from gamma on, Flash lays one of the
+   conditions its tier names on the enemies and Brain Shock makes them "feel strange". What is still the
+   port's own: the damage and recovery figures (Nintendo's chart of the powers prints ranges — "Damage and
+   recovery points are random within the listed range" — and the port keeps them; the cartridge's own text
+   gives the typical figure, "about 80 points of damage each" for PSI Fire alpha, which agrees with the
+   middle of the range), the way Defense Down halves an enemy's defense (the cartridge's text says only
+   "Decreases an enemy's Defense"), and the odds Flash picks one condition from. Psychic Shield has nothing
+   to halve yet, since the port's enemies have no PSI attacks, and Starstorm's "decreased by 1" of an
+   enemy's Psychic Shield strength is still missing. "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
+   Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
+   nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
+   it. The overworld's PSI info screen now shows the cartridge's own description of the power the cursor is
+   on, and it is built the way the retail's own screen is: the kind of power ("Offense", "Recover", "Assist"
+   or "Other") in a tab beside the character's name, what the power aims at and what it costs in a box on the
+   left — the cartridge's own words, "To all enemies" and "PP Cost:  10" — and the character's own powers of
+   that kind in a box on the right, with the left and right buttons changing the kind. What is still the
+   port's own there is the way the kind is chosen: the retail draws the four kinds as the items of a menu and
+   the guide does not say which button moves them, so the port moves the kind with the left and right buttons. The overworld's own PSI page is the list restricted to the
+   powers the field can use, and it leaves the Command Window while nobody in the party has a power; it now
+   shows the retail's own target and cost as well ("To one of us" and "PP Cost:  5"), but what is still
+   missing there is the wording of the field's Heal line (the port's "Ness feels much better!" is its own)
+   and the monkey in Deep Darkness, the event that gives Ness the Teleport power in retail, which the port
+   has not reached yet.
+2. **The enemy's attacks and the battle's standard lines now say what the cartridge says; a few of
+   the battle's lines are still the port's own.** The enemy attacks, the party's own attack line, the
+   standing guard message, the escape messages, the prayer, the item lines, the encounter texts and the death
+   texts are the cartridge's own scripts (listed above). The retail shows the damage of a hit in the hit
+   points window and not in the text, so none of those lines carries a number. What is still the port's own is
+   the extra line the port adds to a critical hit. The word is the cartridge's own: its tips call these
+   "SMAAAAASHing hits" and Nintendo's guide says "SMAAASH attacks" and that the frequency of them depends on
+   the character's Guts. The cartridge holds no line for a critical hit in a battle, so the port's note is its
+   own; it carries no number now, because the retail's damage is in the hit points window. The port's rate of
+   critical hits does not depend on Guts, and neither the cartridge nor the guide gives the curve. Also still
+   the port's own are "No item selected!", the line for
+   using the Mirror command, the line for an enemy that does nothing on its turn ("X is sizing up the
+   situation!") and the lines for an enemy that is asleep or paralyzed ("X is fast asleep!" and "X can't
+   move!"): the cartridge holds no text for any of those (no bank and neither of the three compressed word
+   tables says "asleep", "paralyzed" or "move"), so the port's own wording is still in place. The cartridge's
+   own wording for a condition is at $EF:8445 ("is acting a little bit strange", "is acting a bit unusual"
+   and "is feeling funky"), but the field's scripts are what reach it (bank $ED's jump table points at
+   $EF:8477), and the battle's own wording for a condition has not been found.
+   The retail's attacks can miss and the port's never do. The cartridge holds the lines it shows for a
+   hit that misses ("Just missed!" at $EF:76C8, "...narrowly missed hitting the target!" at $EF:76DA and
+   "<target> dodged quickly!"), and Nintendo's guide says that a character's Luck "affects whether or not an
+   attack on you misses". The rate itself is in neither the cartridge nor the guide, so the port does not
+   guess at one.
+   The Mirror's line is the cartridge's now ($EF:6A99: "•Yikes!" and "<actor> turned into  <enemy>!").
+   What the Mirror does is not: Nintendo's guide says the Mirror lets Poo take the form of an enemy for that
+   battle and that the player does not control his attacks, so Poo fights as the enemy does. The port shows
+   the line and leaves Poo himself.
+   The power shield used to add a line of the port's own ("N HP of it was dealt back to <enemy>!") when it
+   dealt the blocked damage back to the enemy. The retail's battle says nothing about it: neither of the
+   three compressed word tables nor any bank of the cartridge has "blocked", "dealt", "reflect" or "half" in
+   a battle, and the retail's battle screen shows no enemy hit points window either (the guide's battle
+   screen has only the party's panels at the bottom), so the damage shows only as the enemy falls. The
+   cartridge's own line for damage in words ("•<number> HP of damage / to <target>!", $EF:75AB) is the
+   field's, not the battle's: it sits with the field's status lines ("<name> felt pain from the poison and
+   took <number> HP damage.", "<name> felt dizzy and weak and received <number> HP damage!", "<name> sneezed
+   and received <number> HP damage!", $EF:7780) and with the field's "joined the battle" and "started to
+   grow" lines. The port shows no line for those field statuses either. The messages that name an item
+   — the Mook stealing one and drinking it — are not shown either, because the port's enemies do not take an
+   item. The prayer is a simplification as well: the cartridge's own outcomes ($EF:9A4A onwards: "called for
+   help", "sowed some seeds around itself", "exploded into bits", "burst into flames", "froze you in time",
+   "stole a <item> in the confusion of the battle" and a dozen more) and Nintendo's guide, which sets down
+   what each of Paula's lights does (the warm light heals friends and foes alike, the dazzling light zaps
+   everyone, the mysterious light restores PP, the golden light restores one character completely, the rainbow
+   light brings the dead back, the mysterious aroma puts everyone to sleep, the thunder strikes with Brain
+   Shock and the heavy air lowers everyone's defense), say that the prayer picks one of many outcomes at
+   random. The port keeps only the warm light, which heals the party, and shows no line for the outcome. The
+   port's prayer used to hurt Giygas by a made-up amount; nothing in the cartridge or the guide says that it
+   does, so that is gone.
+3. **The battle's PSI list is still the port's own shape.** The names are the cartridge's own and the
+   level of each power is now the retail's own Greek letter out of the cartridge's font, but the retail's
+   battle PSI menu is a screen the guide does not picture and the cartridge's code for it has not been read,
+   so the port keeps its own arrangement of the list and its own "(6PP)" for the cost, where the retail
+   writes "PP Cost:" and what the power aims at.
+4. **The confirmation summary's layout is the port's own.** Retail draws each name in its
+   own little box with the character's sprite beside it, the pet in a box at the top right, and
+   the food and the thing in wide boxes on the right with their values under the labels; the port
+   puts the four sprites in a row at the top with the names under them and the food and the thing
+   in one window. Retail's picture of the screen is redrawn art in the guide rather than a
+   photograph of the screen, so the exact positions could not be measured and the drawing code
+   that lays it out could not be found.
+5. **The windows are drawn, not taken from the cartridge.** Retail draws its windows with the
+   frame tiles in the ROM; the port draws its own frame, which is four pixels wide (black, grey,
+   white, grey) where the guide's redrawn windows show three — a single dark line with a two-pixel
+   white band. The guide is a redraw, so its frame is only a hint; the frame tiles themselves are
+   still to be found in the ROM. The overworld command window, the cash window and the naming
+   screen's three windows now sit where retail puts them, but their frames are still the port's.
+6. **The money is whole dollars.** Retail's cash window shows the dollars in the main font and the
+   cents as smaller, raised digits beside them ("$1002" and a raised "00"), which the port now draws too — but
+   the port's money is whole dollars, so the cents it draws are always "00" instead of retail's "25".
+7. **PSI Teleport is gated a moment later than retail.** Retail offers a destination only once the
+   party has been there — "Teleport to a place where you've previously been" (Nintendo's guide) — and the
+   cartridge records that as an event flag per destination ($D5:789F: 209 Onett, 210 Twoson, 211 Threed,
+   212 Winters, 213 Saturn Valley, 214 Fourside, 215 Summers, 216 Dalaam, 217 Scaraba, 218 Deep
+   Darkness, 219 Tenda Village, 220 Underworld, 596 Dusty Dunes), which the town's own script sets when
+   the party first arrives there. The port now offers only the destinations whose flag is set, and sets a
+   town's flag when the party is standing at that town's PSI Teleport point, and Onett's at the end of the
+   opening, since the party arrives there. What is still missing is the town's own entry script, which the
+   port does not run, so the flag goes up a little later than retail's does.
+8. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
+   onwards); the port restarts the attract instead.
+9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
+   cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
+   rest of the family above — and the field's Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
+   are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
+   ($C8:FAAA) when a power has too few points. What is left of the port's own wording is: "Your bag is
+   full!", "Nothing equipped there.", "Unequipped <item>.", "Can't ride the bike with friends!", "Sound
+   Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
+   is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
+   "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the Town Map here." and
+   "THE END?"; retail's screens carry different text. The empty goods list is the cartridge's own: the label at
+   $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list. The shop's own
+   wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
+   the buying and says every line the player reads ("I'm sorry, but you don't have enough money.",
+   "Here you go!  Your [item]!", "Do you still want to buy it?"). The ATM and storage menus the port
+   still has are the last of that kind, and the player never sees them: the ATM in the world is the
+   cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
+   say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
+   cartridge ($D5:7AEC).
+10. **The battle command window is drawn in the player's window flavour.** The window's
+   interior is the border sub-palette's colour 15 and the port draws it that way; in the Plain
+   flavour that is (16,16,16) black. The guide's battle window shows a dark maroon interior and
+   its Poo window an orange frame, which are two *other* flavours — the third flavour's colour 15
+   is exactly the (65,32,74) maroon — so a battle screen appears to take its window palette from
+   the battle rather than from the player's window style. That battle palette entry has not been
+   located yet, so the battle window keeps the player's flavour.
+11. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
+   are still not ported.
+12. **The Goods command opens the retail's menu of the item's own commands, but the lines the Give and
+   the Drop commands show are the port's own.** The cartridge builds a menu of four commands — Use, Give,
+   Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of the Goods window
+   ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get Help! about
+   them"). The port reads those four names from the cartridge and opens the same menu. Use is the item's own
+   path, and Help runs the item's own script, the one the item's row points at, exactly as the cartridge
+   does ($C1:3777). Give and Drop are the two the port cannot run the cartridge's way: the retail's Give
+   asks the engine for a window of the party's members, the retail's Drop runs a script that leaves the item
+   on the ground, and the scripts for both read the character and the item out of the registers the retail's
+   engine fills in ($1B, $1C and $1D) in a way the port has not resolved. So the port moves the item and
+   says the line the cartridge's own scripts spell out, splicing the words out of the cartridge's own
+   compressed tables: the drop script ($C7:C639) says "@<name> got rid of the <item>." and the shared
+   script ($C7:DD03) says "@(<giver> added the <item> to <receiver>'s stuff.)". The item a drop removes
+   does not stay on the ground for the player to pick up again, the window the Give command shows is the
+   port's own, and so is the window that lists the member's items: Nintendo's picture of the retail Goods
+   screen draws that list as a window of its own with the member's name at the top left and the items in
+   two columns, while the port shows a line of names in a plain dialogue box. That picture is cut off at
+   the bottom of the page, so whether the party cards stay on the screen while the list is open is not
+   known.
+13. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
+   the port can hold.** The cartridge's words for the conditions are "colds, sunstroke, falling asleep,
+   uncontrollable crying, and feeling strange", "being diamondized and paralysis" and the unconsciousness a
+   herb wakes. The retail's status screen names ten conditions ($C4:5B70: Unconscious, Diamondized,
+   Paralyzed, Nauseous, Poisoned, Sunstroke, Sniffling, Mashroomized, Possessed and Homesick), and the
+   port's ten are those. The words of the cartridge's texts that are not among the ten names are "falling
+   asleep", "uncontrollable crying" and "feeling strange", which are conditions of a battle only, so no
+   medicine reaches them: the Refreshing herb cures the cold, the sunstroke, the poisoning and the nausea,
+   and the Secret herb and the Horn of life cure those and the paralysis and the diamondizing as well, and
+   wake the unconscious, as Nintendo's chart says. The Horn of life also maxes the hit points of the one it
+   brings back; that is a reading of the chart's "completely cures unconsciousness and all other adverse
+   conditions", and the cartridge's own text does not say it. The PSI powers' own text names the same
+   conditions, and the port's Heal follows it: alpha cures the cold and the sunstroke, beta also the
+   poisonings and the nausea, gamma also the diamondizing and the paralysis. Bytes 29 and 30 of the item
+   row, which the cartridge's code never reads, are still unread: the port cannot tell them from the rows.
+14. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
+   of the member the player is looking at, and the left and right buttons cycle the party, as Nintendo's
+   guide says ("you are able to cycle through the characters in your party"), so any member may wear what
+   the item's own mask (byte 28 of its row) allows that member to wear. The retail has two lines for a
+   refusal: "$C7:7E34" ("@<name> could not equip the <item>. Since there was no alternative, <pronoun> fought
+   with <possessive> previous weapon." — the two pronouns are the cartridge's own: the little scripts at
+   $C7:E602 and $C7:E66E pick "he", "she" or "it" and "his", "her" or "its") and "$C7:7E86" ("@<name> tried to
+   equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
+   the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
+   $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
+15. **The battle's item-use dispatcher is not run.** The cartridge dispatches on the item's own kind ($19
+   $21) and its effect ($19 $25) at $C9:7B6B; the port picks the line by the row's type byte instead. The
+   two agree for the food, drink, medicine, condiment and battle item cases, and the port now uses the
+   medicines as well and keeps the retail's rule about who may use an item (byte 28 of the row), but it
+   cannot choose a target for them: the retail lets the player pick the member a medicine is used on, and
+   the port uses it on the member who used it.
+16. **The Equip command's page is the port's own shape.** Nintendo's guide draws the retail's Equip screen
+   with the character's four slots — Weapon, Body, Arms and Other — beside the bag, with a "None" entry to take
+   something off; the port shows the four slots alone and takes the worn item off when the A button is pressed
+   on its slot. The result is the same; the way to get there is not. The words are the cartridge's own: the
+   slot names are at $C4:5C58 to $C4:5C77 ("Weapons", "Body", "Arms" and "Others", which is what the port
+   writes) and the "None" of the list is at $C4:5C82, right after the empty list's "(Nothing)" at $C4:5C78.
+   The guide's own wording for an empty slot, "(Not equipped)", is nowhere in the cartridge — not as plain text
+   and not in the three compressed word tables — so the retail says something else there.
+17. **The shop's chatter and the department store's stock list are still missing.** The shop script holds a
+   chain of random lines for the Lucky Sandwich: it runs only when the item in the argument register is 226
+   ($C5:E3BC compares it with $E2), and the chain at $C5:E3C9 is a weighted random walk — a random number
+   ($1D $21) compared with a fixed value ($18 $07), and each branch either falls through to the next step or
+   jumps to one of five small scripts ($C5:E408 to $C5:E427) that each set a different value ($E3 to $E7) and
+   end. What those five values mean, and what the shopkeeper says for each, has not been found, so the port
+   says nothing when the Lucky Sandwich is bought. The department store's stock list is the script at
+   $C5:8000: it opens a window and then adds the stock as a choice menu, one entry per thing, but the names
+   are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI", "TKSyZyUTI" where the
+   retail's words would be — and the encoding has not been found, so the port cannot show the stock names.
+18. **The shop's sell list and the ATM's amount window are the port's own.** The buying half is the retail
+   script's own work and the port runs it: picking an item in the shop takes the money and puts the item in
+   the bag, and a player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps
+   their money. The script's registers are the retail's own as well — the item id comes back in the argument
+   register, the price of an item is the current amount, and the condition a branch reads is the secondary
+   register — so what the script trades is carried in the registers now, not in the interpreter. What the
+   port does not do is ask the player to confirm the purchase: the retail's own prompt ($1D $19) is answered
+   with "yes", which is part of the simplified confirm/action button the port was asked to keep. Selling is
+   the other half: retail's sell list is a script-drawn window ($C5:E456 onwards asks the engine for a list
+   window and its rows), and the port has no list window to draw it into. The ATM's amount window is the
+   port's own drawing of retail's number-entry window ($18 $05), and the storage's dialogue is not in the
+   cartridge at all — "Escargo Express" is only a place name there ($D5:7AEC).
