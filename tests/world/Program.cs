@@ -1615,6 +1615,19 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException("Curing Poisoned must preserve independent Homesick status.");
 }
 
+// Phase 3: Retail Enemy Placement Group Table ($D0:B880) event-flag switching (Onett early vs meteorite invasion).
+{
+    var spawns = new EnemySpawnTable(rom, new EnemyGroupTable(rom), new EnemyTable(rom));
+    var earlyState = GameState.CreateNew(0, 0, 0, 0);
+    var earlyGroups = spawns.ReadPlacementGroup(1, earlyState).Select(e => e.GroupId).ToArray();
+    if (!earlyGroups.SequenceEqual(new[] { 1, 2, 3 }))
+        throw new InvalidOperationException($"Spawn 1 early Onett groups were [{string.Join(",", earlyGroups)}], expected [1,2,3].");
+    earlyState.SetFlag(132, true);
+    var lateGroups = spawns.ReadPlacementGroup(1, earlyState).Select(e => e.GroupId).ToArray();
+    if (!lateGroups.SequenceEqual(new[] { 4, 5, 6, 7 }))
+        throw new InvalidOperationException($"Spawn 1 late Onett groups (flag 132) were [{string.Join(",", lateGroups)}], expected [4,5,6,7].");
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {

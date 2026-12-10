@@ -211,7 +211,7 @@ public sealed class OverworldMap
             ushort word0 = (ushort)(pal[0] | (pal[1] << 8));
             if (word0 == 0) break;
             int flag = word0 & 0x7FFF;
-            bool wantSet = word0 > 0x8000;
+            bool wantSet = (word0 & 0x8000) != 0;
             if (state.GetFlag(flag) != wantSet) break;
             ushort altOffset = (ushort)(pal[0x20] | (pal[0x21] << 8));
             if (altOffset == 0) break;
@@ -332,14 +332,18 @@ public sealed class OverworldMap
     public byte CollisionAt(int pixelX, int pixelY)
     {
         if (pixelX < 0 || pixelX >= WorldWidth || pixelY < 0 || pixelY >= WorldHeight) return CollisionSolid;
-        if (_loadedDrawingTileset < 0 || _collisionTableAddress == 0) return 0;
+        var sector = SectorAt(pixelX, pixelY);
+        int tableAddr = sector.DrawingTileset == _loadedDrawingTileset && _collisionTableAddress != 0
+            ? _collisionTableAddress
+            : ReadPointer24(TilesetCollisionPointers + sector.DrawingTileset * 4);
+        if (tableAddr < 0xC00000) return 0;
 
         int tx = pixelX >> 5;
         int ty = pixelY >> 5;
         int localX = (pixelX >> 3) & 3;
         int localY = (pixelY >> 3) & 3;
         int metatile = MetatileAt(tx, ty);
-        var offBytes = _rom.From(_collisionTableAddress + metatile * 2);
+        var offBytes = _rom.From(tableAddr + metatile * 2);
         int offset = offBytes[0] | (offBytes[1] << 8);
         return _rom.From(CollisionBase + offset + localY * 4 + localX)[0];
     }

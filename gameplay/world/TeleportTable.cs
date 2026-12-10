@@ -21,8 +21,8 @@ public sealed class TeleportTable
     {
         if (id < 0 || id >= EntryCount) return (0, 0);
         var e = _rom.From(TableBase + id * 4);
-        int tx = e[0] | (e[1] << 8);
-        int ty = e[2] | (e[3] << 8);
+        int tx = (e[0] | (e[1] << 8)) & 0x3FFF;
+        int ty = (e[2] | (e[3] << 8)) & 0x3FFF;
         return (Math.Clamp(tx * 8, 0, OverworldMap.WorldWidth - 1), Math.Clamp(ty * 8, 0, OverworldMap.WorldHeight - 1));
     }
 }

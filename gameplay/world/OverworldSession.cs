@@ -618,6 +618,11 @@ public sealed class OverworldSession : ITextScriptHost
         {
             RunTextScript(door.Value.TextAddress);
         }
+        if (door.Value.Type == DoorTable.TypeSwitch)
+        {
+            _doorCooldown = 30;
+            return;
+        }
         _state.LeaderX = (ushort)Math.Clamp(door.Value.DestX, 0, OverworldMap.WorldWidth - 1);
         _state.LeaderY = (ushort)Math.Clamp(door.Value.DestY, 0, OverworldMap.WorldHeight - 1);
         _state.LeaderDirection = door.Value.DestDirection;
@@ -671,8 +676,9 @@ public sealed class OverworldSession : ITextScriptHost
             return false;
         }
 
-        // Turn NPC to face Ness; if talking to Mom (TPT 14/15) in pajamas, she changes Ness into his regular clothes.
-        closest.Direction = (byte)((_state.LeaderDirection + 4) & 7);
+        // Turn person NPCs (Type == 1) to face Ness; signs/objects/presents do not rotate.
+        if (closest.Config.Type == 1)
+            closest.Direction = (byte)((_state.LeaderDirection + 4) & 7);
         if (_state.WearingPajamas && closest.TptId is 14 or 15)
             _state.WearingPajamas = false;
         RunTextScript(closest.Config.PrimaryTextAddress);
@@ -685,7 +691,7 @@ public sealed class OverworldSession : ITextScriptHost
         if (!force && areaKey == _lastAreaKey) return;
         _lastAreaKey = areaKey;
         _npcs.CollectVisible(CameraX, CameraY, _state, _visibleNpcs);
-        _enemySpawns.SpawnForViewport(CameraX, CameraY, _overworldEnemies);
+        _enemySpawns.SpawnForViewport(CameraX, CameraY, _overworldEnemies, _state, _map);
         int sectorSong = _map.ResolveSectorMusic(_state.LeaderX, _state.LeaderY, _state);
         int resolvedTrack = sectorSong > 0 && sectorSong <= SpcPackTable.SongCount ? sectorSong : _areaMusicTrack;
         if (resolvedTrack != _areaMusicTrack)
@@ -761,20 +767,31 @@ public sealed class OverworldSession : ITextScriptHost
             if (_battleInvulnFrames == 0 && distSq < 12 * 12)
             {
                 _overworldEnemies.RemoveAt(i);
-                StartBattleSwirl(e.EnemyGroupId);
+                // Green swirl (1): player behind enemy; Red swirl (2): enemy behind player; otherwise Normal (0).
+                bool playerBehindEnemy = IsFacingSameGeneralDirection(_state.LeaderDirection, e.Direction);
+                byte swirlStyle = playerBehindEnemy ? (byte)1 : (byte)0;
+                StartBattleSwirl(e.EnemyGroupId, swirlStyle);
                 return;
             }
 
-            // Chase Ness slowly when within 80 px (every 2nd frame).
+            // Chase (or flee if party leader vastly outlevels the enemy) when within 80 px (every 2nd frame).
             if (distSq < 80 * 80 && (e.PatrolTicks & 1) == 0)
             {
-                int sx = Math.Sign(dx);
-                int sy = Math.Sign(dy);
+                var grp = _enemyGroups.Read(e.EnemyGroupId);
+                bool flee = grp.EnemyIds.Length > 0 && _state.Leader.Level >= _enemies.Read(grp.EnemyIds[0]).Level + 12;
+                int sx = flee ? -Math.Sign(dx) : Math.Sign(dx);
+                int sy = flee ? -Math.Sign(dy) : Math.Sign(dy);
                 if (sx != 0 && !_map.IsSolid(e.X + sx, e.Y)) e.X += sx;
                 if (sy != 0 && !_map.IsSolid(e.X, e.Y + sy)) e.Y += sy;
                 e.Direction = Math.Abs(dx) >= Math.Abs(dy) ? (byte)(sx > 0 ? 2 : 6) : (byte)(sy > 0 ? 4 : 0);
             }
         }
+    }
+
+    private static bool IsFacingSameGeneralDirection(byte a, byte b)
+    {
+        int diff = Math.Abs(a - b);
+        return diff <= 1 || diff >= 7;
     }
 
     private void RenderSprites(Display display)
@@ -915,7 +932,7 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>True while a host-owned window is open, so the running script waits for the player.</summary>
-    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen;
+    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _townMapOpen;
 
     public void OpenAtm() => _atmMenu.Open();
 

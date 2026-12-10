@@ -539,7 +539,7 @@ public sealed class EntityScripts
         return frame;
     }
 
-    /// <summary>($C0:9FC8) The default move routine: X and Y gain their velocities.</summary>
+    /// <summary>($C0:9FC8) The default move routine: X, Y and Z gain their velocities.</summary>
     private void MoveByVelocity()
     {
         int s = _entity;
@@ -549,6 +549,9 @@ public sealed class EntityScripts
         int y = _e.YFraction[s] + _e.YVelocityFraction[s];
         _e.YFraction[s] = (ushort)y;
         _e.Y[s] = (ushort)(_e.Y[s] + _e.YVelocity[s] + (y >> 16));
+        int z = _e.ZFraction[s] + _e.ZVelocityFraction[s];
+        _e.ZFraction[s] = (ushort)z;
+        _e.Z[s] = (ushort)(_e.Z[s] + _e.ZVelocity[s] + (z >> 16));
     }
 
     /// <summary>($C0:A023) The default position routine: the screen position is the position less the camera.</summary>

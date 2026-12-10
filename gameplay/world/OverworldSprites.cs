@@ -128,6 +128,8 @@ public sealed class OverworldSprites
         {
             if (_nextTile + tileCount > MaxObjTiles)
             {
+                // Avoid overwriting VRAM tiles already referenced by earlier OAM sprites this frame.
+                if (_oamIndex > 0) return;
                 ClearTileCache();
             }
             baseTile = _nextTile;

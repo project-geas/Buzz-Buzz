@@ -62,7 +62,7 @@ public sealed class DoorTable
             int worldX = ax * 256 + localX * 8;
             int worldY = ay * 256 + localY * 8;
 
-            if (type is TypeDoor or TypeStairs or TypeEscalator or TypeRope)
+            if (type == TypeDoor)
             {
                 var d = _rom.From(DoorDestinationBank | destOffset);
                 int textAddr = TextScriptInterpreter.NormalizeAddress(d[0] | (d[1] << 8) | (d[2] << 16));
@@ -76,6 +76,14 @@ public sealed class DoorTable
                 byte style = d[10];
                 result.Add(new DoorEntry(worldX, worldY, type, destX, destY, dir, flag, textAddr, style));
             }
+            else if (type == TypeSwitch)
+            {
+                var d = _rom.From(DoorDestinationBank | destOffset);
+                ushort flag = (ushort)(d[0] | (d[1] << 8));
+                int textAddr = TextScriptInterpreter.NormalizeAddress(d[2] | (d[3] << 8) | (d[4] << 16));
+                if (textAddr != 0)
+                    result.Add(new DoorEntry(worldX, worldY, type, 0, 0, 0, flag, textAddr, 0));
+            }
             else if (type == TypeObject)
             {
                 var d = _rom.From(DoorDestinationBank | destOffset);
@@ -87,36 +95,53 @@ public sealed class DoorTable
         return result;
     }
 
+    private static bool IsFlagSatisfied(ushort rawFlag, GameState state)
+    {
+        int flagId = rawFlag & 0x7FFF;
+        if (flagId == 0) return true;
+        bool invert = (rawFlag & 0x8000) != 0;
+        return state.GetFlag(flagId) != invert;
+    }
+
     /// <summary>
-    /// Returns the warp door/stairs triggered at world pixel (<paramref name="pixelX"/>, <paramref name="pixelY"/>)
-    /// if any door's 16 × 16 trigger box contains the player and its event flag requirement is satisfied.
+    /// Returns the warp door or walk-over switch triggered at world pixel (<paramref name="pixelX"/>,
+    /// <paramref name="pixelY"/>) if any entry's trigger box contains the player and its event flag (including bit 15
+    /// inversion) is satisfied. Checks adjacent 256×256 areas near area boundaries.
     /// </summary>
     public DoorEntry? FindTriggeredDoor(int pixelX, int pixelY, GameState state)
     {
-        int ax = Math.Clamp(pixelX >> 8, 0, AreasX - 1);
-        int ay = Math.Clamp(pixelY >> 8, 0, AreasY - 1);
-        foreach (var door in DoorsInArea(ax, ay))
-        {
-            if (door.Type == TypeObject) continue;
-            if (Math.Abs(pixelX - door.X) <= 8 && Math.Abs(pixelY - door.Y) <= 8)
-            {
-                if (door.EventFlag != 0 && !state.GetFlag(door.EventFlag)) continue;
-                return door;
-            }
-        }
+        int minAx = Math.Clamp((pixelX - 16) >> 8, 0, AreasX - 1);
+        int maxAx = Math.Clamp((pixelX + 16) >> 8, 0, AreasX - 1);
+        int minAy = Math.Clamp((pixelY - 16) >> 8, 0, AreasY - 1);
+        int maxAy = Math.Clamp((pixelY + 16) >> 8, 0, AreasY - 1);
+        for (int ay = minAy; ay <= maxAy; ay++)
+            for (int ax = minAx; ax <= maxAx; ax++)
+                foreach (var door in DoorsInArea(ax, ay))
+                {
+                    if (door.Type is not (TypeDoor or TypeSwitch)) continue;
+                    if (Math.Abs(pixelX - door.X) <= 8 && Math.Abs(pixelY - door.Y) <= 8)
+                    {
+                        if (!IsFlagSatisfied(door.EventFlag, state)) continue;
+                        return door;
+                    }
+                }
         return null;
     }
 
     /// <summary>Finds an inspectable object/sign/present box trigger within 20 px of (<paramref name="pixelX"/>, <paramref name="pixelY"/>).</summary>
     public DoorEntry? FindNearbyObject(int pixelX, int pixelY)
     {
-        int ax = Math.Clamp(pixelX >> 8, 0, AreasX - 1);
-        int ay = Math.Clamp(pixelY >> 8, 0, AreasY - 1);
-        foreach (var door in DoorsInArea(ax, ay))
-        {
-            if (door.Type == TypeObject && Math.Abs(pixelX - door.X) <= 20 && Math.Abs(pixelY - door.Y) <= 20)
-                return door;
-        }
+        int minAx = Math.Clamp((pixelX - 24) >> 8, 0, AreasX - 1);
+        int maxAx = Math.Clamp((pixelX + 24) >> 8, 0, AreasX - 1);
+        int minAy = Math.Clamp((pixelY - 24) >> 8, 0, AreasY - 1);
+        int maxAy = Math.Clamp((pixelY + 24) >> 8, 0, AreasY - 1);
+        for (int ay = minAy; ay <= maxAy; ay++)
+            for (int ax = minAx; ax <= maxAx; ax++)
+                foreach (var door in DoorsInArea(ax, ay))
+                {
+                    if (door.Type == TypeObject && Math.Abs(pixelX - door.X) <= 20 && Math.Abs(pixelY - door.Y) <= 20)
+                        return door;
+                }
         return null;
     }
 }
