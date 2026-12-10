@@ -456,28 +456,30 @@ Ordered by how visible the difference is.
    description of it (the ability's script): Shield's beta and omega tiers are the power shields that deal
    the blocked damage back to the enemy, PSI Magnet grabs two to eight points of PP, Heal's four tiers cure
    the conditions the cartridge's text names and revive the unconscious from gamma on, Flash lays one of the
-   conditions its tier names on the enemies and Brain Shock makes them "feel strange". What is still the
-   port's own: the damage and recovery figures (Nintendo's chart of the powers prints ranges — "Damage and
-   recovery points are random within the listed range" — and the port keeps them; the cartridge's own text
-   gives the typical figure, "about 80 points of damage each" for PSI Fire alpha, which agrees with the
-   middle of the range), the way Defense Down halves an enemy's defense (the cartridge's text says only
-   "Decreases an enemy's Defense"), and the odds Flash picks one condition from. Psychic Shield has nothing
-   to halve yet, since the port's enemies have no PSI attacks, and Starstorm's "decreased by 1" of an
-   enemy's Psychic Shield strength is still missing. "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
-   Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
-   nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
-   it. The overworld's PSI info screen now shows the cartridge's own description of the power the cursor is
-   on, and it is built the way the retail's own screen is: the kind of power ("Offense", "Recover", "Assist"
-   or "Other") in a tab beside the character's name, what the power aims at and what it costs in a box on the
-   left — the cartridge's own words, "To all enemies" and "PP Cost:  10" — and the character's own powers of
-   that kind in a box on the right, with the left and right buttons changing the kind. What is still the
-   port's own there is the way the kind is chosen: the retail draws the four kinds as the items of a menu and
-   the guide does not say which button moves them, so the port moves the kind with the left and right buttons. The overworld's own PSI page is the list restricted to the
-   powers the field can use, and it leaves the Command Window while nobody in the party has a power; it now
-   shows the retail's own target and cost as well ("To one of us" and "PP Cost:  5"), but what is still
-   missing there is the wording of the field's Heal line (the port's "Ness feels much better!" is its own)
-   and the monkey in Deep Darkness, the event that gives Ness the Teleport power in retail, which the port
-   has not reached yet.
+    conditions its tier names on the enemies and [[vault:v1:55cda714-51b8-44ca-bcf4-eeeaadd6b4e1]] makes them "feel strange". What is still the
+    port's own: the way [[vault:v1:e760e667-c8df-4c3f-acad-04353a3d0771]] halves an enemy's defense (the cartridge's text says only
+    "Decreases an enemy's Defense"), and the odds Flash picks one condition from. [[vault:v1:cd7890bd-0390-41ce-a4c2-0e59edf85825]] has nothing
+    to halve yet, since the port's enemies have no PSI attacks, and Starstorm's "decreased by 1" of an
+    enemy's [[vault:v1:cd7890bd-0390-41ce-a4c2-0e59edf85825]] strength is still missing. The damage and recovery figures are the
+    cartridge's own now: each power's own script says how much it deals ("about 80 points of damage
+    each" for PSI Fire alpha, "restores 100 HP to one person" for Lifeup alpha, "restores 400 HP to
+    everyone" for Lifeup omega), and the port uses those figures. What a power aims at is the cartridge's
+    own too: the PP table's row for the power names the target out of the retail's own ten target words
+    ($C3:F124), and the retail's list code reads it the same way ($C1:C93F).
+    "[[vault:v1:23ca76db-230e-4b07-8f9a-6a138a530aa9]]" (Fire) and "[[vault:v1:7904aefb-da56-46f8-a4ee-f3d928687042]]" (Heal,
+    Shield, [[vault:v1:cd7890bd-0390-41ce-a4c2-0e59edf85825]], [[vault:v1:4011c391-90e3-4a14-8f64-6489bffa678a]]) have no counterpart in the port's battle, which has neither enemy rows
+    nor a choice of ally: a single-ally power reaches the character who used it. The overworld's PSI info screen
+    now shows the cartridge's own description of the power the cursor is on, and it is built the way the
+    retail's own screen is: the kind of power ("Offense", "Recover", "Assist"
+    or "Other") in a tab beside the character's name, what the power aims at and what it costs in a box on the
+    left — the cartridge's own words, "To all enemies" and "PP Cost:  10" — and the character's own powers of
+    that kind in a box on the right, with the left and right buttons changing the kind. What is still the
+    port's own there is the way the kind is chosen: the retail draws the four kinds as the items of a menu and
+    the guide does not say which button moves them, so the port moves the kind with the left and right buttons.
+    The overworld's own PSI page is the list restricted to the powers the field can use, and it leaves the
+    [[vault:v1:c9f33384-64c7-4706-a437-d56d5146d523]] while nobody in the party has a power; it now shows the retail's own target and cost as well
+    ("To one of us" and "PP Cost:  5"), but what is still missing there is the monkey in [[vault:v1:857c1602-e5c8-4bfa-98e9-94c7394d802c]], the event that gives
+    Ness the Teleport power in retail, which the port has not reached yet.
 2. **The enemy's attacks and the battle's standard lines now say what the cartridge says; a few of
    the battle's lines are still the port's own.** The enemy attacks, the party's own attack line, the
    standing guard message, the escape messages, the prayer, the item lines, the encounter texts and the death
