@@ -22,6 +22,13 @@ public interface ITextScriptHost
     void OpenShop(int shopId) { }
     void OpenAtm() { }
 
+    /// <summary>
+    /// Opens the retail's own list window ($19 $19): the list the player picks from. The list is the
+    /// party's members (0) or the items to sell (1). What the player picks is left in the working
+    /// register, the way the retail's own scripts read it.
+    /// </summary>
+    void OpenItemList(byte which) { }
+
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
     void OpenAmountPrompt() { }
 
@@ -620,11 +627,16 @@ public sealed class TextScriptInterpreter
                 _secondary = _working;
                 break;
             }
-            case 0x19: // What the shop pays for the item
+            case 0x19: // The retail's own list window: the list the player picks from.
             {
+                // The opcode takes two operand bytes. The first is the kind of list and the second
+                // says which list it is: the shared script for a gift ($C7:DD03) opens the list of the
+                // party (00) and the shop's sell list ($C5:E456) opens the list of the items to sell
+                // (01). What the player picks is left in the working register, the way the retail's
+                // own scripts read it.
                 ReadByte();
-                int item = ReadByte();
-                _argument = (uint)SellPrice(item);
+                byte which = ReadByte();
+                _host.OpenItemList(which);
                 break;
             }
             case 0x1A: ReadByte(); break;
@@ -713,6 +725,8 @@ public sealed class TextScriptInterpreter
             }
             case 0x02: // Print party member name
             {
+                // The operand names the member: the cartridge's own scripts write a zero and read the
+                // character out of the register the engine left the number in.
                 byte id = ReadByte();
                 int charId = id == 0 ? (int)_working : id;
                 string name = charId is >= 1 and <= 4 ? _state.Characters[charId - 1].Name : _state.Leader.Name;
@@ -729,6 +743,8 @@ public sealed class TextScriptInterpreter
             case 0x04: break; // open HP/PP window
             case 0x05: // Print retail item name
             {
+                // The opcode takes one operand byte: the number of the item the name is taken from, or
+                // zero for the one in the working register.
                 byte id = ReadByte();
                 int itemId = id == 0 ? (int)_working : id;
                 string name = _items.Read(itemId).Name;
@@ -798,8 +814,8 @@ public sealed class TextScriptInterpreter
             {
                 // The retail's own scripts print a number with this opcode, never a name: the shield's
                 // own line says "<name>'s psychic shield deflected <n> times!" ($EF:70E0) and the
-                // enemy's line says the same ($EF:7116). Every use in the cartridge passes a zero, so
-                // the number is the one in the working register.
+                // enemy's line says the same ($EF:7116). The cartridge's own scripts always write a
+                // zero, so the number is the one in the working register.
                 byte id = ReadByte();
                 uint value = id == 0 ? _working : id;
                 string number = value.ToString();

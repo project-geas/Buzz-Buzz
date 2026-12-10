@@ -50,6 +50,7 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly OverworldMenu _menu;
     private readonly ShopMenu _shopMenu;
     private readonly AtmMenu _atmMenu;
+    private readonly ItemListMenu _itemList;
     private readonly AmountPrompt _amountPrompt;
     private readonly PhoneMenu _phoneMenu;
     private readonly StorageMenu _storageMenu;
@@ -142,6 +143,7 @@ public sealed class OverworldSession : ITextScriptHost
         _menu = new OverworldMenu(state, game.Rom, _items, _expTable, _psiTeleports, _psi, _window, _textScripts, PsiTeleportTo);
         _shopMenu = new ShopMenu(state, _shops, _items, _window);
         _atmMenu = new AtmMenu(state, _window);
+        _itemList = new ItemListMenu(state, _items, _window);
         _amountPrompt = new AmountPrompt(_window);
         _phoneMenu = new PhoneMenu(state, _phones, _expTable, _saves, _window, RunTextScript);
         _storageMenu = new StorageMenu(state, _items, _window);
@@ -486,6 +488,12 @@ public sealed class OverworldSession : ITextScriptHost
         {
             _shopMenu.Step(pressed);
             if (!_shopMenu.IsOpen) _textScripts.SetShopResult((uint)_shopMenu.Result);
+        }
+        else if (_itemList.IsOpen)
+        {
+            _itemList.Step(pressed);
+            // The retail's list window leaves what the player picked in the working register.
+            if (!_itemList.IsOpen) _textScripts.SetWindowResult((uint)_itemList.Result);
         }
         else if (_textScripts.IsRunning)
         {
@@ -915,9 +923,20 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>True while a host-owned window is open, so the running script waits for the player.</summary>
-    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen;
+    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen
+        || _amountPrompt.IsOpen || _itemList.IsOpen;
 
     public void OpenAtm() => _atmMenu.Open();
+
+    /// <summary>
+    /// Opens the retail's own list window ($19 $19): the list of the party's members (0) or the items
+    /// the member the running script is about is carrying (1).
+    /// </summary>
+    public void OpenItemList(byte which)
+    {
+        byte member = (byte)(_textScripts.WorkingRegister is >= 1 and <= 4 ? _textScripts.WorkingRegister : _state.Leader.Id);
+        _itemList.Open(which, member);
+    }
 
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
     public void OpenAmountPrompt() => _amountPrompt.Open();

@@ -29,6 +29,12 @@ public sealed class OverworldMenu
     private const int CheckName = 0xEFA3A2, CheckNameLength = 5;
     private const int StatusName = 0xEFA3AC, StatusNameLength = 6;
 
+    // The cartridge's own lines for an item that is dropped and for one that is given away: the drop
+    // script ($C7:C639) and the shared script ($C7:DD03). Both name the member and the item and splice
+    // the words between them out of the cartridge's own compressed tables.
+    private const int DropLineAddress = 0xC7C63B;
+    private const int GiveLineAddress = 0xC7DD03;
+
     // The retail's own words for the four slots of a character's equipment: "Weapons", "Body", "Arms"
     // and "Others", in that order, at $C4:5C58. The "None" the retail shows for an empty slot is at
     // $C4:5C82, right after the empty list's "(Nothing)" at $C4:5C78.
@@ -237,6 +243,24 @@ public sealed class OverworldMenu
                 break;
             }
 
+            case Page.GoodsGive:
+            {
+                var members = PartyMembers();
+                if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.GoodsAction; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _giveCursor = (_giveCursor + members.Count - 1) % members.Count; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _giveCursor = (_giveCursor + 1) % members.Count; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonA) != 0)
+                {
+                    var holder = ViewedMember();
+                    GiveGoods(holder, _goodsSlot, members[_giveCursor]);
+                    if (!_open) return ActionResult.None;
+                    _page = Page.Goods;
+                    _subCursor = Math.Clamp(_subCursor, 0, Math.Max(0, HeldSlots(holder).Count - 1));
+                    _dirty = true;
+                }
+                break;
+            }
+
             case Page.GoodsAction:
             {
                 if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.Goods; _dirty = true; }
@@ -273,24 +297,6 @@ public sealed class OverworldMenu
                             if (!_open) return ActionResult.None;
                             break;
                     }
-                    _dirty = true;
-                }
-                break;
-            }
-
-            case Page.GoodsGive:
-            {
-                var members = PartyMembers();
-                if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.GoodsAction; _dirty = true; }
-                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _giveCursor = (_giveCursor + members.Count - 1) % members.Count; _dirty = true; }
-                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _giveCursor = (_giveCursor + 1) % members.Count; _dirty = true; }
-                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonA) != 0)
-                {
-                    var holder = ViewedMember();
-                    GiveGoods(holder, _goodsSlot, members[_giveCursor]);
-                    if (!_open) return ActionResult.None;
-                    _page = Page.Goods;
-                    _subCursor = Math.Clamp(_subCursor, 0, Math.Max(0, HeldSlots(holder).Count - 1));
                     _dirty = true;
                 }
                 break;
@@ -844,19 +850,20 @@ public sealed class OverworldMenu
 
     /// <summary>
     /// Drops the item out of the member's bag. The cartridge's own line for it is the drop script's
-    /// ($C7:C639): "@<name> got rid of the <item>." The words of that line are the cartridge's own compressed
-    /// table words, and the port splices them together the way the script does.
+    /// ($C7:C639): "@<name> got rid of the <item>." The script names the member and the item and splices
+    /// the words between them out of the cartridge's own compressed tables, so the port runs it.
     /// </summary>
     private void DropGoods(CharacterState holder, int invSlot)
     {
         byte id = holder.Inventory[invSlot];
         holder.Inventory[invSlot] = 0;
-        _feedback = DroppedItemLine(holder, _items.Read(id).Name);
+        _feedback = GoodsLine(DropLineAddress, holder, id);
     }
 
     /// <summary>
-    /// Gives the item to another member of the party. The cartridge's own line for it is the shared script's
-    /// ($C7:DD03): "@(<giver> added the <item> to <receiver>'s stuff.)".
+    /// Gives the item to another member of the party. The cartridge's own script for it is the shared
+    /// script's ($C7:DD03): "@(<giver> added the <item> to <receiver>'s stuff.)". The script opens the
+    /// list of the party's members itself and the member the player picks is the one the item goes to.
     /// </summary>
     private void GiveGoods(CharacterState giver, int invSlot, CharacterState receiver)
     {
@@ -869,25 +876,57 @@ public sealed class OverworldMenu
     }
 
     /// <summary>
-    /// The cartridge's own words for the line it shows when an item is dropped: the drop script ($C7:C639)
-    /// splices the words " got ", "rid", " of" and "  the " out of the cartridge's own compressed tables.
-    /// </summary>
-    private string DroppedItemLine(CharacterState holder, string itemName)
-    {
-        var words = _scripts.Compressed;
-        return "@" + holder.Name + words.Decode(1, 0x4D) + "rid" + words.Decode(0, 0x86) + "\n"
-            + words.Decode(0, 0x95) + itemName + ".";
-    }
-
-    /// <summary>
-    /// The cartridge's own words for the line it shows when an item is given to another member: the shared
-    /// script ($C7:DD03) splices the words "ed the ", " to " and " stuff" out of the cartridge's own compressed
-    /// tables.
+    /// The cartridge's own words for the line it shows when an item is given to another member: the
+    /// shared script ($C7:DD03) splices the words "ed the ", " to " and " stuff" out of the cartridge's
+    /// own compressed tables.
     /// </summary>
     private string GivenItemLine(CharacterState giver, CharacterState receiver, string itemName)
     {
         var words = _scripts.Compressed;
         return "@(" + giver.Name + " add" + words.Decode(0, 0x4A) + itemName + "\n "
             + words.Decode(0, 0x0C) + receiver.Name + "'s" + words.Decode(0, 0xC8) + ".)";
+    }
+
+    /// <summary>
+    /// The cartridge's own line for an item that is dropped or given away, run out of the cartridge: the
+    /// drop script ($C7:C639) and the shared script ($C7:DD03) both name the member and the item and
+    /// splice the words between them out of the cartridge's own compressed tables.
+    ///
+    /// The scripts read the member out of the working register and the item out of the argument register,
+    /// the way the retail's own scripts read them.
+    /// </summary>
+    private string GoodsLine(int address, CharacterState holder, byte itemId, CharacterState? receiver = null)
+    {
+        var interp = new TextScriptInterpreter(_items.Rom, _state)
+        {
+            ActorName = holder.Name,
+            SubjectName = receiver?.Name ?? holder.Name,
+        };
+        interp.Start(address);
+        // The registers are the script's own: starting a script clears them, so they are set afterwards.
+        // The drop script copies the working register into the argument one and then swaps them, so the
+        // item it names is the one in the working register and the member it names is the one in the
+        // argument register.
+        interp.WorkingRegister = itemId;
+        interp.ArgumentRegister = receiver?.Id ?? holder.Id;
+        var shown = new List<string>();
+        for (int frame = 0; frame < 240 && interp.IsRunning; frame++)
+        {
+            if (interp.WaitingForButton) interp.StepFrame(EarthBoundGame.ButtonA);
+            else interp.StepFrame(0);
+            var lines = interp.VisibleLines();
+            if (lines.Length == 0) continue;
+            shown = new List<string>();
+            for (int i = 0; i < lines.Length - 1; i++)
+            {
+                // The lines are kept as they stand: the cartridge's own words carry the spaces that
+                // place them on the line.
+                string finished = lines[i];
+                if (finished.Trim().Length > 0) shown.Add(finished);
+            }
+            string writing = lines[^1];
+            if (writing.Trim().Length > 0) shown.Add(writing);
+        }
+        return string.Join("\n", shown);
     }
 }
