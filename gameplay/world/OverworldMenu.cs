@@ -657,7 +657,8 @@ public sealed class OverworldMenu
             case Page.Psi:
             {
                 var powers = FieldPowers();
-                if (powers.Count == 0) { _window.DrawDialogue(new[] { "(No PSI)" }, showPrompt: true); break; }
+                // The cartridge's own label for a list with nothing in it ($C4:5C78): "(Nothing)".
+                if (powers.Count == 0) { _window.DrawDialogue(new[] { _items.EmptyListName() }, showPrompt: true); break; }
                 var member = PsiMember();
                 var names = new List<string>();
                 foreach (int row in powers) names.Add(_psi.ListName(row));
