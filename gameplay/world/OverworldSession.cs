@@ -951,6 +951,12 @@ public sealed class OverworldSession : ITextScriptHost
         _itemList.Open(which, member);
     }
 
+    /// <summary>
+    /// Opens the retail's own window that picks the party member an item is used on ($1A $09): the list
+    /// of the party's members.
+    /// </summary>
+    public void OpenPartyList() => _itemList.Open(0, _state.Leader.Id);
+
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
     public void OpenAmountPrompt() => _amountPrompt.Open();
 

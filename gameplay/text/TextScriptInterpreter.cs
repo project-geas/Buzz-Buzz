@@ -29,6 +29,12 @@ public interface ITextScriptHost
     /// </summary>
     void OpenItemList(byte which) { }
 
+    /// <summary>
+    /// Opens the retail's own window that picks the party member an item is used on ($1A $09). What the
+    /// player picks is left in the working register, the way the retail's own scripts read it.
+    /// </summary>
+    void OpenPartyList() { }
+
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
     void OpenAmountPrompt() { }
 
@@ -672,7 +678,11 @@ public sealed class TextScriptInterpreter
             case 0x06: _pricedItem = 0; _host.OpenShop(ReadByte()); break;
             case 0x07: break;
             case 0x08: break;
-            case 0x09: break;
+                case 0x09: // The retail's own window that picks the party member an item is used on: the
+                            // battle's medicine is used on the member the player picks ($C7:B319).
+                            ReadByte();
+                            _host.OpenPartyList();
+                            break;
             case 0x0A: // The ATM's own check before it asks for an amount ($C6:3029): the machine is ready, and
                         // the script goes on to the amount prompt of its own.
                 _working = 1;
