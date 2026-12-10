@@ -68,6 +68,18 @@ switch (cmd)
         }
         break;
     }
+    case "psi":
+    {
+        var state = GameState.CreateNew(0, 1, 0, 0);
+        var psi = new PsiTable(rom);
+        foreach (var a in args[2..])
+        {
+            int row = Convert.ToInt32(a, 10);
+            var cfg = psi.Read(row);
+            Console.WriteLine($"row {row}: name='{cfg.Name}' tier={cfg.Tier} rid={cfg.RetailId} target='{psi.TargetText(row)}' effect={cfg.Effect.Target}");
+        }
+        break;
+    }
     case "field":
     {
         var state = GameState.CreateNew(0, 1, 0, 0);

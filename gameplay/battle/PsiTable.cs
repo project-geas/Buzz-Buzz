@@ -353,6 +353,32 @@ public sealed class PsiTable
         return TargetTextAt(pp[PpTargetGroupOffset] * TargetTextPerGroup + pp[PpTargetSlotOffset]);
     }
 
+    /// <summary>
+    /// What the power the given retail id names aims at, read out of the cartridge: the PP table's row
+    /// for the power gives the target word, and the retail's own list code reads it the same way
+    /// ($C1:C93F: twenty times the second byte and a hundred times the first, added to the table's
+    /// first address).
+    /// </summary>
+    private PsiTarget TargetOf(byte retailId, byte nameIndex)
+    {
+        // PSI Thunder is the one power the retail words by hand: its target is the table's first word,
+        // "To enemy" ($C1:C8FD).
+        if (nameIndex == ThunderNameIndex) return PsiTarget.SingleEnemy;
+        var pp = _rom.From(PpTable + retailId * PpStride);
+        string word = TargetTextAt(pp[PpTargetGroupOffset] * TargetTextPerGroup + pp[PpTargetSlotOffset]);
+        return word switch
+        {
+            "To enemy" => PsiTarget.SingleEnemy,
+            "To one enemy" => PsiTarget.SingleEnemy,
+            "To row of foes" => PsiTarget.SingleRow,
+            "To all enemies" => PsiTarget.AllEnemies,
+            "himself" => PsiTarget.SingleAlly,
+            "To one of us" => PsiTarget.SingleAlly,
+            "To all of us" => PsiTarget.AllAllies,
+            _ => PsiTarget.SingleEnemy,
+        };
+    }
+
     /// <summary>One of the retail's ten target words.</summary>
     public string TargetTextAt(int index) =>
         index < 0 || index >= TargetTextCount
@@ -657,6 +683,11 @@ public sealed class PsiTable
         string baseName = ReadName(nameIdx);
         var (effect, _) = Chart[psiId - 1];
         int ppCost = _rom.From(PpTable + retailId * PpStride + PpCostOffset)[0];
+        // What the power aims at is the cartridge's own: the PP table's row for the power names the
+        // target out of the retail's own ten target words ($C3:F124), and the retail's list code reads
+        // it the same way. The chart of the powers says the same thing for most of the powers, but the
+        // cartridge's own words are what the port uses.
+        effect = effect with { Target = TargetOf(retailId, nameIdx) };
         return new PsiConfig(psiId, baseName, nameIdx, tier, action, powerLevel, retailId,
             characterOne, characterTwo, characterFour, ppCost, effect);
     }
