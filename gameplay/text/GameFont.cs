@@ -17,6 +17,12 @@ public sealed class GameFont
     /// <summary>The main font, the one the text is written with.</summary>
     public const int Main = 0;
 
+    /// <summary>The Mr. Saturn font ($C3:F054 entry 1).</summary>
+    public const int MrSaturn = 1;
+
+    /// <summary>The battle/small font ($C3:F054 entry 2).</summary>
+    public const int Battle = 2;
+
     /// <summary>The tiny font of four-pixel wide digits the retail cash window writes its cents with ($E1:11F9A).</summary>
     public const int Tiny = 3;
 
@@ -47,7 +53,11 @@ public sealed class GameFont
     }
 
     /// <summary>The width a character takes in the text.</summary>
-    public int Width(char character) => _widths[character - ' '];
+    public int Width(char character)
+    {
+        int idx = character - ' ';
+        return (uint)idx < (uint)_widths.Length ? _widths[idx] : 0;
+    }
 
     /// <summary>How far the text moves on after a character.</summary>
     public int Advance(char character) => Width(character) + 1;
@@ -55,7 +65,9 @@ public sealed class GameFont
     /// <summary>Whether the pixel at (column, row) of a character's cell is ink (supports 8px and 16px wide fonts).</summary>
     public bool Ink(char character, int column, int row)
     {
-        int offset = (character - ' ') * _stride + row + (column >= 8 ? Height : 0);
+        int idx = character - ' ';
+        if ((uint)idx >= Characters || column < 0 || column >= 16 || row < 0 || row >= Height) return false;
+        int offset = idx * _stride + row + (column >= 8 ? Height : 0);
         return offset < _graphics.Length && (_graphics[offset] & (0x80 >> (column & 7))) == 0;
     }
 }

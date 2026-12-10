@@ -1597,6 +1597,24 @@ static bool HasVisiblePixels(byte[] rgba)
     }
 }
 
+// Phase 2: All 5 retail fonts ($C3:F054) and 7 independent retail status groups.
+{
+    foreach (int idx in new[] { GameFont.Main, GameFont.MrSaturn, GameFont.Battle, GameFont.Tiny, GameFont.Intro })
+    {
+        var font = new GameFont(rom, idx);
+        if (font.Height <= 0 || font.Width('A') <= 0)
+            throw new InvalidOperationException($"Retail font {idx} failed to load valid metrics.");
+    }
+    var st = GameState.CreateNew(0, 0, 0, 4);
+    st.Leader.Status = StatusAilment.Poisoned;
+    st.Leader.Status = StatusAilment.Homesick;
+    if (!st.Leader.HasAilment(StatusAilment.Poisoned) || !st.Leader.HasAilment(StatusAilment.Homesick))
+        throw new InvalidOperationException("Independent retail status groups failed to hold Poisoned + Homesick simultaneously.");
+    st.Leader.CureAilment(StatusAilment.Poisoned);
+    if (st.Leader.HasAilment(StatusAilment.Poisoned) || !st.Leader.HasAilment(StatusAilment.Homesick))
+        throw new InvalidOperationException("Curing Poisoned must preserve independent Homesick status.");
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {

@@ -144,10 +144,10 @@ public sealed class TextWindow
         return new string(characters);
     }
 
-    /// <summary>Loads the window flavour's text (sub-palette 0) and border (sub-palette 1) palettes into CGRAM.</summary>
+    /// <summary>Loads the window flavour's text (sub-palette 0) and border (sub-palette 1) palettes into CGRAM (flavors 0–4).</summary>
     public void ApplyFlavorPalette(int flavor)
     {
-        int clamped = Math.Clamp(flavor, 0, 3);
+        int clamped = Math.Clamp(flavor, 0, 4);
         var bytes = _game.Read(FileSelect.WindowPalettes + clamped * 64);
         var palette = _game.Display.Palette;
         palette.Write(0x00, bytes[..32]);

@@ -74,6 +74,9 @@ public sealed class TextScriptInterpreter
     private bool _waitingForChoice;
     private int _choiceCursor;
     private bool _clearAfterWait;
+    private bool _slowFrameToggle;
+    public bool ShowPromptArrow { get; private set; }
+    public bool ShowCashWindow { get; private set; }
     private bool _windowOpen;
     private bool _running;
     private int _messageCount;
@@ -286,8 +289,13 @@ public sealed class TextScriptInterpreter
             _clearAfterWait = false;
         }
 
-        // Text speed: 0=Fast (3 chars/frame), 1=Medium (1 char/frame), 2=Slow (1 char every 2 frames).
-        int charsBudget = _state.TextSpeed switch { 0 => 4, 1 => 2, _ => 1 };
+        // Text speed: 0=Fast (4 chars/frame), 1=Medium (1 char/frame), 2=Slow (1 char every 2 frames).
+        if (_state.TextSpeed >= 2)
+        {
+            _slowFrameToggle = !_slowFrameToggle;
+            if (_slowFrameToggle) return true;
+        }
+        int charsBudget = _state.TextSpeed switch { 0 => 4, 1 => 1, _ => 1 };
         int charsPrinted = 0;
         int opsBudget = 256;
 
@@ -455,10 +463,16 @@ public sealed class TextScriptInterpreter
                 _currentLine.Clear();
                 break;
 
-            case 0x13: // Wait for button (keep window)
-            case 0x14:
+            case 0x13: // Wait for button (keep window, no blinking arrow)
                 _waitingForButton = true;
                 _clearAfterWait = false;
+                ShowPromptArrow = false;
+                break;
+
+            case 0x14: // Wait for button (keep window, blinking arrow)
+                _waitingForButton = true;
+                _clearAfterWait = false;
+                ShowPromptArrow = true;
                 break;
 
             case 0x15: // Compressed text table 0
@@ -510,11 +524,11 @@ public sealed class TextScriptInterpreter
         byte sub = ReadByte();
         switch (sub)
         {
-            case 0x00: _windowOpen = false; break;
+            case 0x00: _windowOpen = false; ShowCashWindow = false; break;
             case 0x01: ReadByte(); _windowOpen = true; break;
             case 0x02: break;
             case 0x03: ReadByte(); _windowOpen = true; break;
-            case 0x04: _windowOpen = false; ClearWindow(); break;
+            case 0x04: _windowOpen = false; ShowCashWindow = false; ClearWindow(); break;
             case 0x05: // The engine's number-entry window: the player enters the amount, which is left in the
                         // working register for the script to read back with $1C $0A.
                 ReadByte();
@@ -531,7 +545,7 @@ public sealed class TextScriptInterpreter
             }
             case 0x08: ReadByte(); break;
             case 0x09: ReadByte(); break;
-            case 0x0A: break; // The retail shows the money here; the amount window is $18 $05.
+            case 0x0A: ShowCashWindow = true; break; // Open cash window alongside dialogue.
             case 0x0D: ReadByte(); ReadByte(); break;
         }
     }
@@ -548,7 +562,15 @@ public sealed class TextScriptInterpreter
                 break;
             }
             case 0x04: _choices.Clear(); break;
-            case 0x05: ReadByte(); ReadByte(); ReadByte(); break;
+            case 0x05: // Inflict status (ch, group, status)
+            {
+                byte ch = ReadByte();
+                byte group = ReadByte();
+                byte statusVal = ReadByte();
+                var target = ResolveCharacter(ch);
+                target.SetRetailStatusGroup(group, statusVal);
+                break;
+            }
             case 0x10: // Get party member ID at index (1-based)
             {
                 byte slot = ReadByte();
@@ -558,7 +580,15 @@ public sealed class TextScriptInterpreter
             }
             case 0x11: ReadByte(); break;
             case 0x14: _working = (uint)_state.Party.Count; break;
-            case 0x16: ReadByte(); ReadByte(); break;
+            case 0x16: // Check status (ch, group)
+            {
+                byte ch = ReadByte();
+                byte group = ReadByte();
+                var target = ResolveCharacter(ch);
+                _working = target.GetRetailStatusGroup(group);
+                _secondary = _working != 0 ? 1u : 0u;
+                break;
+            }
             case 0x18: // Check if character is in party
             {
                 byte id = ReadByte();
@@ -769,26 +799,54 @@ public sealed class TextScriptInterpreter
         byte sub = ReadByte();
         switch (sub)
         {
-            case 0x00: // Give item to character
+            case 0x00: // Give item to character (ch=0xFF: first party member with room; item=0: working/arg)
             {
                 byte ch = ReadByte();
                 byte item = ReadByte();
-                var target = ResolveCharacter(ch);
+                if (item == 0) item = (byte)(_working != 0 ? _working : _argument);
                 _working = 0;
-                for (int i = 0; i < target.Inventory.Length; i++)
-                    if (target.Inventory[i] == 0) { target.Inventory[i] = item; _working = 1; break; }
-                _secondary = _working;
+                if (ch == 0xFF)
+                {
+                    foreach (byte id in _state.Party)
+                    {
+                        if (id is < 1 or > 4) continue;
+                        var m = _state.Characters[id - 1];
+                        int empty = Array.IndexOf(m.Inventory, (byte)0);
+                        if (empty >= 0) { m.Inventory[empty] = item; _working = id; break; }
+                    }
+                }
+                else
+                {
+                    var target = ResolveCharacter(ch);
+                    int empty = Array.IndexOf(target.Inventory, (byte)0);
+                    if (empty >= 0) { target.Inventory[empty] = item; _working = 1; }
+                }
+                _secondary = _working != 0 ? 1u : 0u;
                 break;
             }
-            case 0x01: // Take item from character
+            case 0x01: // Take item from character (ch=0xFF: search whole party; item=0: working/arg)
             {
                 byte ch = ReadByte();
                 byte item = ReadByte();
-                var target = ResolveCharacter(ch);
+                if (item == 0) item = (byte)(_working != 0 ? _working : _argument);
                 _working = 0;
-                for (int i = 0; i < target.Inventory.Length; i++)
-                    if (target.Inventory[i] == item) { target.Inventory[i] = 0; _working = 1; break; }
-                _secondary = _working;
+                if (ch == 0xFF)
+                {
+                    foreach (byte id in _state.Party)
+                    {
+                        if (id is < 1 or > 4) continue;
+                        var m = _state.Characters[id - 1];
+                        int slot = Array.IndexOf(m.Inventory, item);
+                        if (slot >= 0) { m.Inventory[slot] = 0; _working = id; break; }
+                    }
+                }
+                else
+                {
+                    var target = ResolveCharacter(ch);
+                    int slot = Array.IndexOf(target.Inventory, item);
+                    if (slot >= 0) { target.Inventory[slot] = 0; _working = 1; }
+                }
+                _secondary = _working != 0 ? 1u : 0u;
                 break;
             }
             case 0x02: // The shop's purchase: the sale may go ahead
@@ -925,13 +983,70 @@ public sealed class TextScriptInterpreter
                 }
                 break;
             }
-            case 0x08: ReadByte(); ReadByte(); break;
-            case 0x09: ReadByte(); ReadDword(); break;
-            case 0x0A: ReadByte(); ReadWord(); break;
-            case 0x0B: ReadByte(); ReadWord(); break;
-            case 0x0C: ReadByte(); ReadWord(); break;
-            case 0x0D: ReadByte(); ReadWord(); break;
-            case 0x0E: ReadByte(); ReadWord(); break;
+            case 0x08: // Set character level
+            {
+                byte ch = ReadByte();
+                byte lvl = ReadByte();
+                var target = ResolveCharacter(ch);
+                if (lvl > target.Level) target.Level = lvl;
+                break;
+            }
+            case 0x09: // Award EXP to character (ch=0: whole party)
+            {
+                byte ch = ReadByte();
+                uint exp = ReadDword();
+                if (exp == 0) exp = _argument;
+                if (ch == 0)
+                {
+                    foreach (byte id in _state.Party)
+                        if (id is >= 1 and <= 4) _state.Characters[id - 1].Experience += (int)exp;
+                }
+                else
+                {
+                    ResolveCharacter(ch).Experience += (int)exp;
+                }
+                break;
+            }
+            case 0x0A: // Permanent IQ boost
+            {
+                byte ch = ReadByte();
+                ushort delta = ReadWord();
+                var t = ResolveCharacter(ch);
+                t.Iq = (byte)Math.Min(255, t.Iq + delta);
+                break;
+            }
+            case 0x0B: // Permanent Guts boost
+            {
+                byte ch = ReadByte();
+                ushort delta = ReadWord();
+                var t = ResolveCharacter(ch);
+                t.Guts = (byte)Math.Min(255, t.Guts + delta);
+                break;
+            }
+            case 0x0C: // Permanent Speed boost
+            {
+                byte ch = ReadByte();
+                ushort delta = ReadWord();
+                var t = ResolveCharacter(ch);
+                t.Speed = (byte)Math.Min(255, t.Speed + delta);
+                break;
+            }
+            case 0x0D: // Permanent Vitality boost
+            {
+                byte ch = ReadByte();
+                ushort delta = ReadWord();
+                var t = ResolveCharacter(ch);
+                t.Vitality = (byte)Math.Min(255, t.Vitality + delta);
+                break;
+            }
+            case 0x0E: // Permanent Luck boost
+            {
+                byte ch = ReadByte();
+                ushort delta = ReadWord();
+                var t = ResolveCharacter(ch);
+                t.Luck = (byte)Math.Min(255, t.Luck + delta);
+                break;
+            }
         }
     }
 
@@ -990,7 +1105,25 @@ public sealed class TextScriptInterpreter
             case 0x83: ReadByte(); ReadByte(); break;
             case 0xA0: case 0xA1: case 0xA2: break;
             case 0xB0: break;
-            case 0xC0: { int count = ReadByte(); _pc += count * 4; break; }
+            case 0xC0: // Multi-case subroutine call table (1-based index in _working)
+            {
+                int count = ReadByte();
+                int tableStart = _pc;
+                int afterTable = tableStart + count * 4;
+                int idx = (int)_working;
+                if (idx >= 1 && idx <= count)
+                {
+                    _pc = tableStart + (idx - 1) * 4;
+                    int target = ReadAddress();
+                    _callStack.Push(afterTable);
+                    Jump(target);
+                }
+                else
+                {
+                    _pc = afterTable;
+                }
+                break;
+            }
             case 0xD0: ReadByte(); break;
             case 0xD1: break;
             case 0xD2: ReadByte(); break;
