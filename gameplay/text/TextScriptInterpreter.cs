@@ -183,8 +183,10 @@ public sealed class TextScriptInterpreter
         // A field line clears its window when it ends, so what it showed is kept as the script runs.
         // The window is taken a piece at a time: each step of the script adds to the line being
         // written, so the text is kept as it stands when the script ends.
+        // The field lines are the cartridge's own scripts, and they show one message at a time: the
+        // script waits for a button and clears its window before the next one. The last message the
+        // script showed is the one the player reads, so it is kept as the script runs.
         var shown = new List<string>();
-        string[] last = Array.Empty<string>();
         for (int frame = 0; frame < 240 && interp.IsRunning; frame++)
         {
             if (interp.WaitingForButton) interp.StepFrame(EarthBoundGame.ButtonA);
@@ -195,22 +197,16 @@ public sealed class TextScriptInterpreter
             var kept = new List<string>();
             for (int i = 0; i < lines.Length - 1; i++)
             {
-                string finished = lines[i].Trim();
-                if (finished.Length > 0) kept.Add(finished);
+                string text = lines[i].Trim();
+                if (text.Length > 0) kept.Add(text);
             }
             string writing = lines[^1].Trim();
             if (writing.Length > 0) kept.Add(writing);
             shown = kept;
-            last = lines;
         }
-        // The script cleared its window as it ended, so what it showed is what was last written.
-        var result = new List<string>();
-        for (int i = 0; i < shown.Count; i++)
-        {
-            string text = shown[i].Trim();
-            if (text.Length > 0) result.Add(text);
-        }
-        return string.Join("\n", result);
+        // The script cleared its window as it ended, so the message it showed last is the one it kept.
+        if (shown.Count > 0) return string.Join("\n", shown);
+        return interp.LastClearedText;
     }
 
     /// <summary>
@@ -257,6 +253,13 @@ public sealed class TextScriptInterpreter
 
     /// <summary>Drops the text in the dialogue window, as a host-owned window taking over the screen does.</summary>
     public void ClearText() => ClearWindow();
+
+    /// <summary>
+    /// The text the window held the last time it was cleared. A field line shows one message at a
+    /// time and clears its window before the next one, so the player reads the last one; the port
+    /// keeps it so that the caller can show it.
+    /// </summary>
+    public string LastClearedText { get; private set; } = "";
 
     public TextScriptInterpreter(CartridgeRom rom, GameState state, ITextScriptHost? host = null)
     {
@@ -1175,6 +1178,14 @@ public sealed class TextScriptInterpreter
 
     private void ClearWindow()
     {
+        var held = VisibleLines();
+        var kept = new List<string>();
+        foreach (string line in held)
+        {
+            string text = line.Trim();
+            if (text.Length > 0) kept.Add(text);
+        }
+        if (kept.Count > 0) LastClearedText = string.Join("\n", kept);
         _lines.Clear();
         _currentLine.Clear();
     }

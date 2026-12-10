@@ -613,7 +613,15 @@ public sealed class OverworldSession : ITextScriptHost
                     {
                         var ch = _state.Characters[pid - 1];
                         if (ch.Hp > 1 && ch.Status is StatusAilment.Poisoned or StatusAilment.Mashroomized)
+                        {
                             ch.Hp--;
+                            // The cartridge's own line for it ($EF:7787): the character felt pain from
+                            // the poison and took the hit points. The cartridge shows it as two
+                            // messages, one for each press of the button; the port shows the last.
+                            _window.DrawDialogue(
+                                TextScriptInterpreter.FieldLine(_game.Rom, _state, 0xEF7787, ch.Name, 1)
+                                    .Split('\n'), showPrompt: true);
+                        }
                     }
                 }
             }
