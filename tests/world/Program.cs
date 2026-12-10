@@ -1014,6 +1014,17 @@ static bool HasVisiblePixels(byte[] rgba)
     if (state.Money != 1)
         throw new InvalidOperationException($"The shop script took money the player did not have: {state.Money}.");
 
+    // The shop's sell list is the retail's own list window ($19 $19 00 01): the list of the items to
+    // sell. The port opens the same window, so the script can read the item the player picks.
+    state.Leader.Inventory[0] = 88;                // a Cookie to sell
+    state.Money = 5000;
+    session.RunTextScript(0xC5D389);
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(2, pressed: EarthBoundGame.ButtonDown);   // choose "Sell"
+    for (int i = 0; i < 40 && !session.ItemListMenu.IsOpen; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    if (!session.ItemListMenu.IsOpen)
+        throw new InvalidOperationException("The retail shop script did not open the list of the items to sell.");
+
     // With the money, the same script does the buying itself: it takes the money and puts the item in the bag,
     // and then it asks "Can I get you anything else?"; backing out ends it.
     state.Money = 5000;

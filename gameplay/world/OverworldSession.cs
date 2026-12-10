@@ -107,6 +107,9 @@ public sealed class OverworldSession : ITextScriptHost
     public AtmMenu AtmMenu => _atmMenu;
     public PhoneMenu PhoneMenu => _phoneMenu;
     public StorageMenu StorageMenu => _storageMenu;
+
+    /// <summary>The retail's own list window ($19 $19): the list the player picks from.</summary>
+    public ItemListMenu ItemListMenu => _itemList;
     public TownMap TownMap => _townMap;
     public BattleEngine Battle => _battle;
     public IReadOnlyList<PlacedNpc> VisibleNpcs => _visibleNpcs;
@@ -934,6 +937,8 @@ public sealed class OverworldSession : ITextScriptHost
     /// </summary>
     public void OpenItemList(byte which)
     {
+        // The retail's list window: the party (0) or the items to sell (1). The member whose items
+        // they are is the one the running script is about.
         byte member = (byte)(_textScripts.WorkingRegister is >= 1 and <= 4 ? _textScripts.WorkingRegister : _state.Leader.Id);
         _itemList.Open(which, member);
     }
