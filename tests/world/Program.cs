@@ -1682,6 +1682,15 @@ static bool HasVisiblePixels(byte[] rgba)
     }
 }
 
+// Wave 2 Phase B: 16-frame 8-way diagonal sprites (Ness SG 1 has diagonals; 8-frame NPC SG 100 does not).
+{
+    var owSprites = new OverworldSprites(rom);
+    if (!owSprites.ReadGroup(1).HasDiagonals)
+        throw new InvalidOperationException("Ness sprite group 1 must decode as 16-frame (HasDiagonals=true).");
+    if (owSprites.ReadGroup(100).HasDiagonals)
+        throw new InvalidOperationException("8-frame NPC sprite group 100 must decode as HasDiagonals=false.");
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {

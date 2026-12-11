@@ -564,6 +564,19 @@ public sealed class OverworldSession : ITextScriptHost
         if ((held & EarthBoundGame.ButtonUp) != 0) dy -= speed;
         if ((held & EarthBoundGame.ButtonDown) != 0) dy += speed;
 
+        // Retail Mushroomized ailment scrambles D-pad directions periodically while walking.
+        if ((dx != 0 || dy != 0) && _state.Leader.HasAilment(StatusAilment.Mashroomized))
+        {
+            int rot = (_walkTicks >> 6) & 3;
+            (dx, dy) = rot switch
+            {
+                1 => (-dy, dx),
+                2 => (-dx, -dy),
+                3 => (dy, -dx),
+                _ => (dx, dy),
+            };
+        }
+
         if (dx == 0 && dy == 0)
         {
             _walkTicks = 0;
@@ -603,7 +616,10 @@ public sealed class OverworldSession : ITextScriptHost
                     if (pid is >= 1 and <= 4)
                     {
                         var ch = _state.Characters[pid - 1];
-                        if (ch.Hp > 1 && ch.Status is StatusAilment.Poisoned or StatusAilment.Mashroomized)
+                        if (ch.Hp > 1 && (ch.HasAilment(StatusAilment.Poisoned)
+                            || ch.HasAilment(StatusAilment.Sunstroke)
+                            || ch.HasAilment(StatusAilment.Sniffling)
+                            || ch.HasAilment(StatusAilment.Mashroomized)))
                             ch.Hp--;
                     }
                 }
@@ -769,8 +785,15 @@ public sealed class OverworldSession : ITextScriptHost
             if (_battleInvulnFrames == 0 && distSq < 12 * 12)
             {
                 _overworldEnemies.RemoveAt(i);
-                // Green swirl (1): player behind enemy; Red swirl (2): enemy behind player; otherwise Normal (0).
+                // Retail Instant Win: if party leader vastly outlevels a non-boss group and approaches from behind (or >= +15 levels),
+                // award EXP and bank money immediately without entering battle.
+                var grp = _enemyGroups.Read(e.EnemyGroupId);
                 bool playerBehindEnemy = IsFacingSameGeneralDirection(_state.LeaderDirection, e.Direction);
+                if (grp.EnemyIds.Length > 0 && CanInstantWin(grp, playerBehindEnemy))
+                {
+                    ApplyInstantWin(grp);
+                    return;
+                }
                 byte swirlStyle = playerBehindEnemy ? (byte)1 : (byte)0;
                 StartBattleSwirl(e.EnemyGroupId, swirlStyle);
                 return;
@@ -788,6 +811,39 @@ public sealed class OverworldSession : ITextScriptHost
                 e.Direction = Math.Abs(dx) >= Math.Abs(dy) ? (byte)(sx > 0 ? 2 : 6) : (byte)(sy > 0 ? 4 : 0);
             }
         }
+    }
+
+    private bool CanInstantWin(EnemyGroupConfig group, bool greenSwirl)
+    {
+        int leaderOffense = _state.Leader.EffectiveOffense(_items);
+        foreach (int eid in group.EnemyIds)
+        {
+            var cfg = _enemies.Read(eid);
+            if (cfg.BossFlag != 0 || cfg.Unrunnable != 0) return false;
+            int requiredOffense = greenSwirl ? cfg.Hp / 2 : cfg.Hp;
+            if (leaderOffense < Math.Max(20, requiredOffense) || _state.Leader.Level < cfg.Level + 10)
+                return false;
+        }
+        return true;
+    }
+
+    private void ApplyInstantWin(EnemyGroupConfig group)
+    {
+        uint totalExp = 0;
+        int totalMoney = 0;
+        foreach (int eid in group.EnemyIds)
+        {
+            var cfg = _enemies.Read(eid);
+            totalExp += cfg.Experience;
+            totalMoney += cfg.Money;
+        }
+        _state.BankMoney = Math.Min(GameState.MaxBankMoney, _state.BankMoney + totalMoney);
+        foreach (byte pid in _state.Party)
+            if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                _state.Characters[pid - 1].Experience += (int)totalExp;
+        _window.DrawDialogue(new[] { "YOU WON!", $"+{totalExp} EXP  +${totalMoney}" });
+        _statusBannerFrames = 90;
+        _battleInvulnFrames = 60;
     }
 
     private static bool IsFacingSameGeneralDirection(byte a, byte b)
@@ -826,7 +882,8 @@ public sealed class OverworldSession : ITextScriptHost
         {
             if (indoorStrip && (npc.Y < roomMinY || npc.Y >= roomMaxY)) continue;
             if ((indoorStrip || indoorTileset) && _map.SectorAt(npc.X, npc.Y) != centerSector) continue;
-            drawList.Add((npc.Y, npc.X, npc.Config.SpriteGroup, npc.Direction, 0));
+            int npcFrame = (npc.Config.MovementScript != 0 && npc.Config.MovementScript != 12) ? ((npc.WanderTimer >> 4) & 1) : 0;
+            drawList.Add((npc.Y, npc.X, npc.Config.SpriteGroup, npc.Direction, npcFrame));
         }
         foreach (var enemy in _overworldEnemies)
             drawList.Add((enemy.Y, enemy.X, enemy.SpriteGroup, enemy.Direction, (enemy.PatrolTicks >> 4) & 1));

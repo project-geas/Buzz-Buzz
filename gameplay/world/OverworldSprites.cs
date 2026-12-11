@@ -17,7 +17,8 @@ public readonly record struct SpriteGroupInfo(
     int Palette,
     byte Bank,
     int HeaderAddress,
-    byte AnchorY);
+    byte AnchorY,
+    bool HasDiagonals = false);
 
 /// <summary>
 /// Decodes EarthBound's retail overworld sprite groups ($EF:133F) and sprite palettes ($C3:0000), uploads their
@@ -39,7 +40,7 @@ public sealed class OverworldSprites
     private readonly CartridgeRom _rom;
     /// <summary>The sprite groups the cartridge holds and the frames each of them has.</summary>
     private const int SpriteGroupCount = 465;
-    private const int FramesPerGroup = 8;
+    private const int FramesPerGroup = 16;
 
     // The OBJ tile each sprite group's frame was given; -1 when it is not loaded yet.
     private readonly int[] _tileCache = new int[SpriteGroupCount * FramesPerGroup];
@@ -79,7 +80,16 @@ public sealed class OverworldSprites
         int palette = (hdr[3] >> 1) & 7;
         byte bank = hdr[8];
         byte anchorY = hdr[4];
-        return new SpriteGroupInfo(groupId, widthTiles, heightTiles, palette, bank, addr, anchorY);
+        // Retail 16-frame (8-way diagonal) sprite groups occupy 41 bytes (9-byte header + 16 × 2-byte frame words),
+        // whereas 8-frame (4-cardinal) groups occupy 25 bytes.
+        bool hasDiagonals = false;
+        for (int nextId = groupId + 1; nextId <= 464; nextId++)
+        {
+            var nextPtr = _rom.From(SpriteGroupTable + nextId * 4);
+            int nextAddr = nextPtr[0] | (nextPtr[1] << 8) | (nextPtr[2] << 16);
+            if (nextAddr > addr) { hasDiagonals = (nextAddr - addr) >= 41; break; }
+        }
+        return new SpriteGroupInfo(groupId, widthTiles, heightTiles, palette, bank, addr, anchorY, hasDiagonals);
     }
 
     /// <summary>Begins a new frame's OAM sprite list (clears all 128 OAM entries off-screen).</summary>
@@ -107,15 +117,28 @@ public sealed class OverworldSprites
         var info = ReadGroup(groupId);
         if (info.Id == 0 || info.Bank < 0xC0) return;
 
-        // Map 8-direction (0..7) to the 4 cardinal pairs (Up=0..1, Right=2..3, Down=4..5, Left=6..7).
-        int cardinal = direction switch
-        {
-            0 => 0,
-            1 or 2 or 3 => 1,
-            4 => 2,
-            _ => 3,
-        };
-        int frameIndex = cardinal * 2 + (walkFrame & 1);
+        // Map 8-direction (0..7) to retail frame pairs: 0=Up(0..1), 2=Right(2..3), 4=Down(4..5), 6=Left(6..7),
+        // and for 16-frame groups: 1=UpRight(8..9), 3=DownRight(10..11), 5=DownLeft(12..13), 7=UpLeft(14..15).
+        int dirPair = info.HasDiagonals
+            ? direction switch
+            {
+                0 => 0,
+                2 => 1,
+                4 => 2,
+                6 => 3,
+                1 => 4,
+                3 => 5,
+                5 => 6,
+                _ => 7,
+            }
+            : direction switch
+            {
+                0 => 0,
+                1 or 2 or 3 => 1,
+                4 => 2,
+                _ => 3,
+            };
+        int frameIndex = dirPair * 2 + (walkFrame & 1);
         var frameBytes = _rom.From(info.HeaderAddress + 9 + frameIndex * 2);
         ushort frameWord = (ushort)(frameBytes[0] | (frameBytes[1] << 8));
         bool flipX = (frameWord & 1) != 0;
