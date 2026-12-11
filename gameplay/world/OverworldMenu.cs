@@ -17,7 +17,10 @@ public sealed class OverworldMenu
 {
     public enum ActionResult { None, Closed, TalkOrCheck }
 
-    private enum Page { Commands, Goods, GoodsAction, GoodsGive, Status, PsiInfo, Equip, Psi, TeleportDest }
+    private enum Page { Commands, Goods, GoodsAction, GoodsGive, GoodsTarget, Status, PsiInfo, Equip, EquipSlot, Psi, PsiTarget, TeleportDest }
+
+    // Retail "None" label for unequipping ($C4:5C82, right after "(Nothing)" at $C4:5C78).
+    private const int EquipNoneText = 0xC45C82, EquipNoneLength = 4;
 
     // The retail command names, in ten-byte slots at $EF:A37A: Talk to, Goods, PSI, Equip, Check and Status.
     // The command window's two columns show them as Talk to / PSI / Check down the left and Goods / Equip /
@@ -38,6 +41,7 @@ public sealed class OverworldMenu
 
     private readonly string[] _commands;
     private readonly string[] _goodsActions;
+    private readonly string _equipNoneLabel;
 
     private readonly GameState _state;
     private readonly ItemTable _items;
@@ -63,6 +67,9 @@ public sealed class OverworldMenu
     private int _goodsSlot;
     private int _goodsActionCursor;
     private int _giveCursor;
+    private int _targetCursor;
+    private int _equipSlot;
+    private int _equipPickCursor;
     private readonly Random _rng = new();
 
     /// <summary>The Command Window's PSI command, the one retail leaves out when nobody has a power.</summary>
@@ -119,6 +126,7 @@ public sealed class OverworldMenu
         _goodsActions = new string[GoodsActionCount];
         for (int i = 0; i < GoodsActionCount; i++)
             _goodsActions[i] = RetailName(rom, GoodsActionNames + i * GoodsActionNameLength, GoodsActionNameLength);
+        _equipNoneLabel = RetailName(rom, EquipNoneText, EquipNoneLength);
     }
 
     /// <summary>One of the retail strings the cartridge holds at <paramref name="address"/>, read as ASCII + $30.</summary>
@@ -238,13 +246,26 @@ public sealed class OverworldMenu
                     switch (_goodsActionCursor)
                     {
                         case 0: // Use
-                            UseOrEquipGoods(member, _goodsSlot);
+                        {
+                            var item = _items.Read(id);
+                            bool canTargetAlly = PartyMembers().Count > 1
+                                && (item.UseMask & ItemTable.UseOnOthers) != 0
+                                && (item.Type is ItemTable.TypeFood or ItemTable.TypeLargeFood or ItemTable.TypeDrink
+                                    || (item.Type == ItemTable.TypeMedicine && ItemTable.Medicine(id) != null));
+                            if (canTargetAlly)
+                            {
+                                _targetCursor = Math.Clamp(_memberIndex, 0, PartyMembers().Count - 1);
+                                _page = Page.GoodsTarget;
+                                break;
+                            }
+                            UseOrEquipGoods(member, _goodsSlot, member);
                             // The item's own script has taken the window over: the menu is closed and the
                             // cartridge speaks.
                             if (!_open) return ActionResult.None;
                             _page = Page.Goods;
                             _subCursor = Math.Clamp(_subCursor, 0, Math.Max(0, HeldSlots(member).Count - 1));
                             break;
+                        }
                         case 1: // Give
                             _giveCursor = 0;
                             _page = Page.GoodsGive;
@@ -285,6 +306,24 @@ public sealed class OverworldMenu
                 break;
             }
 
+            case Page.GoodsTarget:
+            {
+                var members = PartyMembers();
+                if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.GoodsAction; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _targetCursor = (_targetCursor + members.Count - 1) % members.Count; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _targetCursor = (_targetCursor + 1) % members.Count; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonA) != 0)
+                {
+                    var holder = ViewedMember();
+                    UseOrEquipGoods(holder, _goodsSlot, members[_targetCursor]);
+                    if (!_open) return ActionResult.None;
+                    _page = Page.Goods;
+                    _subCursor = Math.Clamp(_subCursor, 0, Math.Max(0, HeldSlots(holder).Count - 1));
+                    _dirty = true;
+                }
+                break;
+            }
+
             case Page.Psi:
             {
                 var powers = FieldPowers();
@@ -296,7 +335,40 @@ public sealed class OverworldMenu
                 else if ((pressed & EarthBoundGame.ButtonDown) != 0) { _psiCursor = (_psiCursor + 1) % powers.Count; _dirty = true; }
                 else if ((pressed & EarthBoundGame.ButtonA) != 0)
                 {
-                    CastOverworldPsi(powers[_psiCursor]);
+                    int row = powers[_psiCursor];
+                    var psi = _psi.Read(row);
+                    var caster = PsiMember();
+                    if (caster.Pp < psi.PpCost)
+                    {
+                        _feedback = "@Not enough PP!";
+                    }
+                    else if (psi.Effect.Kind is PsiEffectKind.Recovery or PsiEffectKind.Cure
+                        && psi.Effect.Target != PsiTarget.AllAllies
+                        && PartyMembers().Count > 1)
+                    {
+                        _chosenFieldPower = row;
+                        _targetCursor = Math.Clamp(_psiMemberIndex, 0, PartyMembers().Count - 1);
+                        _page = Page.PsiTarget;
+                    }
+                    else
+                    {
+                        CastOverworldPsi(row, caster);
+                    }
+                    _dirty = true;
+                }
+                break;
+            }
+
+            case Page.PsiTarget:
+            {
+                var members = PartyMembers();
+                if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.Psi; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _targetCursor = (_targetCursor + members.Count - 1) % members.Count; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _targetCursor = (_targetCursor + 1) % members.Count; _dirty = true; }
+                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonA) != 0)
+                {
+                    CastOverworldPsi(_chosenFieldPower, members[_targetCursor]);
+                    _page = Page.Psi;
                     _dirty = true;
                 }
                 break;
@@ -329,10 +401,29 @@ public sealed class OverworldMenu
                 else if ((pressed & EarthBoundGame.ButtonDown) != 0) { _subCursor = (_subCursor + 1) % 4; _dirty = true; }
                 else if ((pressed & EarthBoundGame.ButtonA) != 0)
                 {
-                    UnequipSlot(_subCursor);
+                    _equipSlot = _subCursor;
+                    _equipPickCursor = 0;
+                    _page = Page.EquipSlot;
                     _dirty = true;
                 }
                 break;
+
+            case Page.EquipSlot:
+            {
+                var candidates = EquippableSlotsFor(ViewedMember(), _equipSlot);
+                int total = candidates.Count + 1; // +1 for retail "None" (unequip)
+                if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.Equip; _dirty = true; }
+                else if ((pressed & EarthBoundGame.ButtonUp) != 0) { _equipPickCursor = (_equipPickCursor + total - 1) % total; _dirty = true; }
+                else if ((pressed & EarthBoundGame.ButtonDown) != 0) { _equipPickCursor = (_equipPickCursor + 1) % total; _dirty = true; }
+                else if ((pressed & EarthBoundGame.ButtonA) != 0)
+                {
+                    if (_equipPickCursor >= candidates.Count) UnequipSlot(_equipSlot);
+                    else EquipFromBag(ViewedMember(), candidates[_equipPickCursor]);
+                    _page = Page.Equip;
+                    _dirty = true;
+                }
+                break;
+            }
 
             case Page.Status:
                 if ((pressed & EarthBoundGame.ButtonLeft) != 0) { CycleMember(-1); _dirty = true; }
@@ -363,7 +454,7 @@ public sealed class OverworldMenu
     /// Uses a power outside a battle: Life-Up restores the hit points of the member, Heal clears the
     /// member's ailment, and Teleport opens the list of the towns the party has been to.
     /// </summary>
-    private void CastOverworldPsi(int row)
+    private void CastOverworldPsi(int row, CharacterState selectedTarget)
     {
         var member = PsiMember();
         var psi = _psi.Read(row);
@@ -374,28 +465,29 @@ public sealed class OverworldMenu
             case PsiEffectKind.Recovery:
             {
                 member.Pp -= (ushort)psi.PpCost;
-                int amount = psi.Effect.FullRecovery
-                    ? member.MaxHp
-                    : _rng.Next(psi.Effect.MinAmount, psi.Effect.MaxAmount + 1);
                 int healed = 0;
-                foreach (var target in Targets(psi, member))
+                foreach (var target in Targets(psi, selectedTarget))
                 {
+                    int amount = psi.Effect.FullRecovery
+                        ? target.MaxHp
+                        : _rng.Next(psi.Effect.MinAmount, psi.Effect.MaxAmount + 1);
                     int before = target.Hp;
                     target.Hp = (ushort)Math.Min(target.MaxHp, target.Hp + amount);
                     healed += target.Hp - before;
                 }
+                var labelTarget = psi.Effect.Target == PsiTarget.AllAllies ? member : selectedTarget;
                 // The retail's own field message ($EF:69BA): the character's name, then the hit points
                 // restored on the line below.
                 _feedback = psi.Effect.FullRecovery
-                    ? $"@{member.Name}'s HP are maxed out!"
-                    : $"@{member.Name} recovered {healed} HP!";
+                    ? $"@{labelTarget.Name}'s HP are maxed out!"
+                    : $"@{labelTarget.Name} recovered {healed} HP!";
                 break;
             }
             case PsiEffectKind.Cure:
             {
                 member.Pp -= (ushort)psi.PpCost;
                 var cures = _psi.HealCures(psi.Tier);
-                foreach (var target in Targets(psi, member))
+                foreach (var target in Targets(psi, selectedTarget))
                 {
                     if (cures.Contains(target.Status)) target.Status = StatusAilment.None;
                     // The gamma tier revives the unconscious without maxing the hit points out; the omega tier
@@ -406,7 +498,8 @@ public sealed class OverworldMenu
                         target.Hp = _psi.HealMaxesHp(psi.Tier) ? target.MaxHp : (ushort)Math.Max(1, (int)target.Hp);
                     }
                 }
-                _feedback = $"{member.Name} feels much better!";
+                var labelTarget = psi.Effect.Target == PsiTarget.AllAllies ? member : selectedTarget;
+                _feedback = $"{labelTarget.Name} feels much better!";
                 break;
             }
             case PsiEffectKind.Overworld:
@@ -542,6 +635,36 @@ public sealed class OverworldMenu
         return id is >= 1 and <= 4 ? _state.Characters[id - 1] : _state.Leader;
     }
 
+    private List<int> EquippableSlotsFor(CharacterState member, int slotIndex)
+    {
+        var list = new List<int>();
+        for (int i = 0; i < member.Inventory.Length; i++)
+        {
+            byte id = member.Inventory[i];
+            if (id == 0) continue;
+            var item = _items.Read(id);
+            if (!ItemTable.CanBeUsedBy(item, member.Id)) continue;
+            bool matches = slotIndex switch
+            {
+                0 => item.Type is ItemTable.TypeWeapon or ItemTable.TypeBeamWeapon,
+                1 => item.Type == ItemTable.TypeCharm,
+                2 => item.Type == ItemTable.TypeArms,
+                _ => item.Type == ItemTable.TypeOther,
+            };
+            if (matches) list.Add(i);
+        }
+        return list;
+    }
+
+    private void EquipFromBag(CharacterState member, int invSlot)
+    {
+        byte id = member.Inventory[invSlot];
+        var item = _items.Read(id);
+        byte prev = member.Equip(item);
+        member.Inventory[invSlot] = prev;
+        ShowItemMessage(member, id, ItemTable.EquippedMessageAddress);
+    }
+
     private void UnequipSlot(int slotIndex)
     {
         var leader = ViewedMember();
@@ -606,6 +729,16 @@ public sealed class OverworldMenu
                 _window.DrawDialogue(names, cursorLine: members.Count > 0 ? _giveCursor : -1);
                 break;
             }
+            case Page.GoodsTarget:
+            case Page.PsiTarget:
+            {
+                var members = PartyMembers();
+                var names = new string[members.Count];
+                for (int i = 0; i < members.Count; i++)
+                    names[i] = $"{members[i].Name}  HP {members[i].Hp}/{members[i].MaxHp}";
+                _window.DrawDialogue(names, cursorLine: members.Count > 0 ? Math.Clamp(_targetCursor, 0, members.Count - 1) : -1);
+                break;
+            }
             case Page.Psi:
             {
                 var powers = FieldPowers();
@@ -642,6 +775,33 @@ public sealed class OverworldMenu
                     "Arms: " + _items.Read(viewed.EquippedArms).Name,
                     "Others: " + _items.Read(viewed.EquippedOther).Name,
                 }, cursorLine: _subCursor);
+                break;
+            }
+            case Page.EquipSlot:
+            {
+                var viewed = ViewedMember();
+                var candidates = EquippableSlotsFor(viewed, _equipSlot);
+                int total = candidates.Count + 1;
+                int cur = Math.Clamp(_equipPickCursor, 0, total - 1);
+                int oldOff = viewed.EffectiveOffense(_items);
+                int oldDef = viewed.EffectiveDefense(_items);
+                int curEquipId = _equipSlot switch { 0 => viewed.EquippedWeapon, 1 => viewed.EquippedBody, 2 => viewed.EquippedArms, _ => viewed.EquippedOther };
+                int curStr = curEquipId != 0 ? Math.Max(0, (int)_items.Read(curEquipId).Strength) : 0;
+                int newStr = cur < candidates.Count ? Math.Max(0, (int)_items.Read(viewed.Inventory[candidates[cur]]).Strength) : 0;
+                int newOff = _equipSlot == 0 ? oldOff - curStr + newStr : oldOff;
+                int newDef = _equipSlot != 0 ? oldDef - curStr + newStr : oldDef;
+                string preview = _equipSlot == 0 ? $"Offense {oldOff}->{newOff}" : $"Defense {oldDef}->{newDef}";
+
+                int start = Math.Clamp(cur - 1, 0, Math.Max(0, total - 3));
+                int count = Math.Min(3, total - start);
+                var lines = new string[count + 1];
+                lines[0] = $"{viewed.Name} ({preview})";
+                for (int i = 0; i < count; i++)
+                {
+                    int idx = start + i;
+                    lines[i + 1] = idx < candidates.Count ? _items.Read(viewed.Inventory[candidates[idx]]).Name : _equipNoneLabel;
+                }
+                _window.DrawDialogue(lines, cursorLine: (cur - start) + 1);
                 break;
             }
             case Page.Status:
@@ -685,9 +845,10 @@ public sealed class OverworldMenu
     /// it does, and the item's own script is the retail's wording for it: the cartridge names the item, says
     /// where it may be worn and what it does, and the port lets the cartridge speak.
     /// </summary>
-    private void UseOrEquipGoods(CharacterState holder, int invSlot)
+    private void UseOrEquipGoods(CharacterState holder, int invSlot, CharacterState? target = null)
     {
         var leader = holder;
+        var recipient = target ?? holder;
         byte id = leader.Inventory[invSlot];
         var item = _items.Read(id);
 
@@ -731,7 +892,7 @@ public sealed class OverworldMenu
             case ItemTable.TypeFood:
             case ItemTable.TypeLargeFood:
             {
-                leader.ApplyItem(item, _rng);
+                recipient.ApplyItem(item, _rng);
                 leader.Inventory[invSlot] = 0;
                 // Retail condiment pairing: if the character holds a condiment, consume it for a bonus HP boost.
                 for (int i = 0; i < leader.Inventory.Length; i++)
@@ -743,7 +904,7 @@ public sealed class OverworldMenu
                     {
                         leader.Inventory[i] = 0;
                         int bonus = Math.Max(6, item.RestoredHp / 2);
-                        leader.Hp = (ushort)Math.Min(leader.MaxHp, leader.Hp + bonus);
+                        recipient.Hp = (ushort)Math.Min(recipient.MaxHp, recipient.Hp + bonus);
                         break;
                     }
                 }
@@ -753,7 +914,7 @@ public sealed class OverworldMenu
             case ItemTable.TypeDrink:
             {
                 // A drink is drunk; a medicine is used on the character.
-                leader.ApplyItem(item, _rng);
+                recipient.ApplyItem(item, _rng);
                 leader.Inventory[invSlot] = 0;
                 message = item.Strength == ItemTable.EffectNone
                     ? ItemTable.DrinkMessageAddress
@@ -770,7 +931,7 @@ public sealed class OverworldMenu
                     message = ItemTable.CannotUseMessageAddress;
                     break;
                 }
-                leader.ApplyItem(item, _rng);
+                recipient.ApplyItem(item, _rng);
                 leader.Inventory[invSlot] = 0;
                 message = ItemTable.UseOnMessageAddress;
                 break;
@@ -783,7 +944,7 @@ public sealed class OverworldMenu
                 break;
         }
 
-        ShowItemMessage(leader, id, message);
+        ShowItemMessage(leader, id, message, recipient);
     }
 
     /// <summary>
@@ -793,16 +954,17 @@ public sealed class OverworldMenu
     /// item that cannot be used ($C7:7EB7). The item's id travels in the argument register, the way the
     /// cartridge's own scripts read it, and $1C $0D prints the name of the character using the item.
     /// </summary>
-    private void ShowItemMessage(CharacterState holder, int itemId, int messageAddress)
+    private void ShowItemMessage(CharacterState holder, int itemId, int messageAddress, CharacterState? target = null)
     {
         var leader = holder;
+        var recipient = target ?? holder;
         Close();
         _scripts.Start(messageAddress);
         // Starting a script clears the registers, so the item's id is handed over afterwards. The retail's own
         // dispatcher leaves the id in both the argument and the working register (it swaps them and then copies
         // the argument register back into the working one), so the scripts can name the item either way.
         _scripts.ActorName = leader.Name;
-        _scripts.SubjectName = leader.Name;
+        _scripts.SubjectName = recipient.Name;
         _scripts.ArgumentRegister = (uint)itemId;
         _scripts.WorkingRegister = (uint)itemId;
     }

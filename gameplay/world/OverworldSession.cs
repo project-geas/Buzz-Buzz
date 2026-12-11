@@ -905,7 +905,7 @@ public sealed class OverworldSession : ITextScriptHost
 
         drawList.Sort((a, b) => a.Y.CompareTo(b.Y));
         foreach (var s in drawList)
-            _sprites.Draw(display.Video, s.Group, s.Dir, s.Frame, s.X - CameraX, s.Y - CameraY, submerged: _map.IsWater(s.X, s.Y));
+            _sprites.Draw(display.Video, s.Group, s.Dir, s.Frame, s.X - CameraX, s.Y - CameraY, priority: 2, submerged: _map.IsWater(s.X, s.Y));
     }
 
     private static int PartyMemberSpriteGroup(byte memberId, bool pajamas, bool mini, bool ridingBike, bool ghost)
