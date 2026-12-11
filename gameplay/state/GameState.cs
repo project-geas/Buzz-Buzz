@@ -246,12 +246,40 @@ public sealed class CharacterState
         }
     }
 
-    public int EffectiveOffense(ItemTable items) => Offense + Math.Max(0, (int)items.Read(EquippedWeapon).Strength);
+    /// <summary>
+    /// Retail equipment primary stat bonus: byte 31 (<see cref="ItemConfig.Strength"/>) for Ness/Paula/Jeff,
+    /// and byte 32 (<see cref="ItemConfig.RestoreHpUnits"/> as signed byte) for Poo (Id == 4).
+    /// </summary>
+    public int EquipPrimaryStat(ItemConfig item) =>
+        Math.Max(0, Id == 4 ? (int)(sbyte)item.RestoreHpUnits : (int)item.Strength);
+
+    public int EffectiveOffense(ItemTable items) =>
+        Offense + (EquippedWeapon != 0 ? EquipPrimaryStat(items.Read(EquippedWeapon)) : 0);
 
     public int EffectiveDefense(ItemTable items) => Defense
-        + Math.Max(0, (int)items.Read(EquippedBody).Strength)
-        + Math.Max(0, (int)items.Read(EquippedArms).Strength)
-        + Math.Max(0, (int)items.Read(EquippedOther).Strength);
+        + (EquippedBody != 0 ? EquipPrimaryStat(items.Read(EquippedBody)) : 0)
+        + (EquippedArms != 0 ? EquipPrimaryStat(items.Read(EquippedArms)) : 0)
+        + (EquippedOther != 0 ? EquipPrimaryStat(items.Read(EquippedOther)) : 0);
+
+    /// <summary>Retail Guts including weapon secondary bonus (byte 33, e.g. Gutsy bat +127).</summary>
+    public int EffectiveGuts(ItemTable items) =>
+        Math.Max(1, Guts + (EquippedWeapon != 0 ? (sbyte)items.Read(EquippedWeapon).RestorePp : 0));
+
+    /// <summary>Retail Speed including body/charm secondary bonus (byte 33, e.g. Rabbit's foot +40).</summary>
+    public int EffectiveSpeed(ItemTable items) =>
+        Math.Max(1, Speed + (EquippedBody != 0 ? (sbyte)items.Read(EquippedBody).RestorePp : 0));
+
+    /// <summary>Retail Luck including arms/other secondary bonus (byte 33, e.g. Bracer of kings +35).</summary>
+    public int EffectiveLuck(ItemTable items) => Math.Max(1, Luck
+        + (EquippedArms != 0 ? (sbyte)items.Read(EquippedArms).RestorePp : 0)
+        + (EquippedOther != 0 ? (sbyte)items.Read(EquippedOther).RestorePp : 0));
+
+    /// <summary>
+    /// Retail elemental/status protection bitmask from equipped Body/Charm byte 34 (ExtraParam):
+    /// bits 0-1 Fire (0x03), bits 2-3 Freeze (0x0C), bits 4-5 Flash (0x30), bits 6-7 Paralysis (0xC0).
+    /// </summary>
+    public byte ProtectionMask(ItemTable items) =>
+        EquippedBody != 0 ? (byte)items.Read(EquippedBody).ExtraParam : (byte)0;
 }
 
 /// <summary>

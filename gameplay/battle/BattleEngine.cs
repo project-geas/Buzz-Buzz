@@ -192,6 +192,7 @@ public sealed class BattleEngine
     private readonly bool[] _offenseBoost = new bool[4];
     private EnemyConfig? _mirroredEnemy;
     private bool _skipFirstEnemyTurn;
+    private bool _enemyAmbush;
     private const int MissMessageAddress = 0xEF76C8;
     private const int NarrowMissMessageAddress = 0xEF76D8;
     private const int MortalDamageMessageAddress = 0xEF7607;
@@ -351,6 +352,7 @@ public sealed class BattleEngine
         _screenShakeFrames = 0;
         _mirroredEnemy = null;
         _skipFirstEnemyTurn = swirlStyle == 1; // Green Swirl: party gets a free opening turn
+        _enemyAmbush = swirlStyle == 2;        // Red Swirl: enemies get a free opening ambush turn
         Result = Outcome.Ongoing;
 
         var leadEnemy = _activeEnemies[0].Config;
@@ -470,7 +472,13 @@ public sealed class BattleEngine
                 if ((pressed & (EarthBoundGame.ButtonA | EarthBoundGame.ButtonB)) != 0)
                 {
                     _phase = _nextPhase;
-                    if (_phase == Phase.ChooseCommand) DrawCommands();
+                    if (_phase == Phase.ChooseCommand && _enemyAmbush)
+                    {
+                        _enemyAmbush = false;
+                        var ambushLines = ExecuteEnemyTurns();
+                        ShowMessage(ambushLines.Length > 0 ? ambushLines : new[] { "@The enemy struck first!" }, Phase.ChooseCommand);
+                    }
+                    else if (_phase == Phase.ChooseCommand) DrawCommands();
                     else if (_phase == Phase.Ended) _window.Clear();
                 }
                 break;
@@ -763,8 +771,8 @@ public sealed class BattleEngine
                     break;
                 }
 
-                // Retail SMAAAASH chance scales with Guts (min 1/20, or Guts/500) and deals 4*Offense - Defense.
-                bool smash = _rng.Next(500) < Math.Max(25, (int)actor.Guts);
+                // Retail SMAAAASH chance scales with EffectiveGuts (min 1/20, or Guts/500) and deals 4*Offense - Defense.
+                bool smash = _rng.Next(500) < Math.Max(25, actor.EffectiveGuts(_items));
                 int dmg;
                 if (smash)
                 {
@@ -972,7 +980,7 @@ public sealed class BattleEngine
             {
                 bool unrunnable = _activeEnemies.Exists(e => e.Alive && (e.Config.Unrunnable != 0 || e.Config.BossFlag != 0));
                 int enemySpeed = FirstAliveEnemy()?.Config.Speed ?? 1;
-                if (!unrunnable && actor.Speed + _rng.Next(20) >= enemySpeed)
+                if (!unrunnable && actor.EffectiveSpeed(_items) + _rng.Next(20) >= enemySpeed)
                 {
                     Result = Outcome.Escaped;
                     ShowMessage(TextScriptInterpreter.RunBattleMessage(_enemies.Rom, _state,
@@ -1139,7 +1147,7 @@ public sealed class BattleEngine
                 lines.AddRange(RetailMessage(NarrowMissMessageAddress, enemy.Config.Name, subjectName: target.Name));
                 continue;
             }
-            if (!isPsiAttack && target.Luck > 0 && _rng.Next(500) < target.Luck)
+            if (!isPsiAttack && target.EffectiveLuck(_items) > 0 && _rng.Next(500) < target.EffectiveLuck(_items))
             {
                 if (retail.Length > 0) lines.AddRange(retail);
                 else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
@@ -1169,6 +1177,12 @@ public sealed class BattleEngine
                 reflected = _shield[targetIdx] == PowerShield;
                 if (--_shieldHits[targetIdx] <= 0) _shield[targetIdx] = ShieldNone;
             }
+            byte prot = target.ProtectionMask(_items);
+            if (isPsiAttack && joinedRetail.Contains("Fire", StringComparison.OrdinalIgnoreCase) && (prot & 0x03) != 0)
+                raw = (prot & 0x03) >= 3 ? Math.Max(1, raw / 20) : Math.Max(1, raw / 2);
+            else if (isPsiAttack && joinedRetail.Contains("Freeze", StringComparison.OrdinalIgnoreCase) && (prot & 0x0C) != 0)
+                raw = (prot & 0x0C) >= 0x0C ? Math.Max(1, raw / 20) : Math.Max(1, raw / 2);
+
             int mortalDamage = 0;
             bool endured = false;
             if (raw > 0)
@@ -1178,8 +1192,8 @@ public sealed class BattleEngine
                 int dmg = Math.Max(1, (int)Math.Round(baseDmg * enemyDmgMul));
                 int prevTargetHp = _rollingTargetHp[targetIdx];
                 int nextTargetHp = Math.Max(0, prevTargetHp - dmg);
-                // Retail Guts 1-HP endurance on mortal damage (min 1/20, scaling with Guts/500).
-                if (prevTargetHp > 1 && nextTargetHp == 0 && _rng.Next(500) < Math.Max(25, (int)target.Guts))
+                // Retail Guts 1-HP endurance on mortal damage (min 1/20, scaling with EffectiveGuts/500).
+                if (prevTargetHp > 1 && nextTargetHp == 0 && _rng.Next(500) < Math.Max(25, target.EffectiveGuts(_items)))
                 {
                     nextTargetHp = 1;
                     endured = true;
@@ -1203,7 +1217,7 @@ public sealed class BattleEngine
             else if (joinedRetail.Contains("nausea", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Nauseous;
             else if (joinedRetail.Contains("cold", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Sniffling;
             else if (joinedRetail.Contains("mushroom", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Mashroomized;
-            else if (joinedRetail.Contains("paralyz", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Paralyzed;
+            else if (joinedRetail.Contains("paralyz", StringComparison.OrdinalIgnoreCase) && (prot & 0xC0) == 0) target.Status = StatusAilment.Paralyzed;
             else if (joinedRetail.Contains("hypno", StringComparison.OrdinalIgnoreCase) || joinedRetail.Contains("asleep", StringComparison.OrdinalIgnoreCase)) target.StatusGroups[2] = 1;
             else if (joinedRetail.Contains("crying", StringComparison.OrdinalIgnoreCase)) target.StatusGroups[2] = 2;
             else if (joinedRetail.Contains("strange", StringComparison.OrdinalIgnoreCase)) target.StatusGroups[3] = 1;

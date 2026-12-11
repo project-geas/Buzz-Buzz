@@ -1859,6 +1859,25 @@ static bool HasVisiblePixels(byte[] rgba)
     jeff.Experience = exp6.RequiredExp(3, 10) + 1;
     if (!exp6.ApplyLevelUps(jeff, new PsiTable(rom), new Random(1)) || jeff.Level < 10 || jeff.MaxPp != 0)
         throw new InvalidOperationException($"Wave 8 ApplyLevelUps failed for Jeff: Lv={jeff.Level}, MaxPp={jeff.MaxPp}.");
+
+    // Wave 9: ROM equipment stats (Poo byte 32, secondary stat byte 33, pendant protection byte 34) & Red Swirl ambush.
+    var it9 = new ItemTable(rom);
+    var poo9 = st6.Characters[3];
+    int pooBaseOff = poo9.Offense, pooBaseDef = poo9.Defense, pooBaseLuck = poo9.Luck;
+    poo9.Equip(it9.Read(35)); // Sword of kings (+30 Offense for Poo via byte 32)
+    poo9.Equip(it9.Read(73)); // Bracer of kings (+30 Defense via byte 32, +35 Luck via byte 33)
+    if (poo9.EffectiveOffense(it9) != pooBaseOff + 30 || poo9.EffectiveDefense(it9) != pooBaseDef + 30 || poo9.EffectiveLuck(it9) != pooBaseLuck + 35)
+        throw new InvalidOperationException($"Wave 9 Poo equipment stats mismatch: Off={poo9.EffectiveOffense(it9)} (base {pooBaseOff}), Def={poo9.EffectiveDefense(it9)} (base {pooBaseDef}), Luck={poo9.EffectiveLuck(it9)} (base {pooBaseLuck}).");
+
+    var ness9 = st6.Characters[0];
+    int nessBaseGuts = ness9.Guts, nessBaseSpd = ness9.Speed;
+    ness9.Equip(it9.Read(26)); // Gutsy bat (+127 Guts via byte 33)
+    ness9.Equip(it9.Read(57)); // Rabbit's foot (+40 Speed via byte 33, 0xC0 Paralysis protection via byte 34)
+    if (ness9.EffectiveGuts(it9) != nessBaseGuts + 127 || ness9.EffectiveSpeed(it9) != nessBaseSpd + 40 || ness9.ProtectionMask(it9) != 0xC0)
+        throw new InvalidOperationException($"Wave 9 Ness Gutsy bat / Rabbit's foot mismatch: Guts={ness9.EffectiveGuts(it9)}, Spd={ness9.EffectiveSpeed(it9)}, Prot=0x{ness9.ProtectionMask(it9):X2}.");
+    ness9.Equip(it9.Read(62)); // Star pendant (0xFF full elemental/status protection)
+    if (ness9.ProtectionMask(it9) != 0xFF)
+        throw new InvalidOperationException($"Wave 9 Star pendant protection was 0x{ness9.ProtectionMask(it9):X2}, expected 0xFF.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

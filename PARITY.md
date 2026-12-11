@@ -515,6 +515,10 @@ Ordered by how visible the difference is.
    Also verified in Wave 8: ROM mortal damage (`$EF:7607`) and Luck dodge (`$EF:763C`) battle scripts,
    Guts 1-HP mortal endurance, player battle status enforcement (`Asleep`, `Paralyzed`, `Crying`,
    `FeelingStrange`), and unified `ExpTable.ApplyLevelUps` + EXP split + present drops on Instant-Win.
+   Also verified in Wave 9: ROM `$D5:5000` equipment byte 32 (Poo's Sword/Bracer/Cloak/Diadem of kings),
+   byte 33 secondary bonuses (`EffectiveGuts` Gutsy bat +127, `EffectiveSpeed` Rabbit's foot +40,
+   `EffectiveLuck` Bracer of kings +35), byte 34 pendant/charm elemental & Paralysis protection bitmasks,
+   `TypeBody` in `OverworldMenu.EquippableSlotsFor`, and Red Swirl (`swirlStyle == 2`) enemy ambush opening turns.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

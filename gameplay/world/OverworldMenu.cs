@@ -647,7 +647,7 @@ public sealed class OverworldMenu
             bool matches = slotIndex switch
             {
                 0 => item.Type is ItemTable.TypeWeapon or ItemTable.TypeBeamWeapon,
-                1 => item.Type == ItemTable.TypeCharm,
+                1 => item.Type is ItemTable.TypeBody or ItemTable.TypeCharm,
                 2 => item.Type == ItemTable.TypeArms,
                 _ => item.Type == ItemTable.TypeOther,
             };
@@ -784,8 +784,8 @@ public sealed class OverworldMenu
                 int oldOff = viewed.EffectiveOffense(_items);
                 int oldDef = viewed.EffectiveDefense(_items);
                 int curEquipId = _equipSlot switch { 0 => viewed.EquippedWeapon, 1 => viewed.EquippedBody, 2 => viewed.EquippedArms, _ => viewed.EquippedOther };
-                int curStr = curEquipId != 0 ? Math.Max(0, (int)_items.Read(curEquipId).Strength) : 0;
-                int newStr = cur < candidates.Count ? Math.Max(0, (int)_items.Read(viewed.Inventory[candidates[cur]]).Strength) : 0;
+                int curStr = curEquipId != 0 ? viewed.EquipPrimaryStat(_items.Read(curEquipId)) : 0;
+                int newStr = cur < candidates.Count ? viewed.EquipPrimaryStat(_items.Read(viewed.Inventory[candidates[cur]])) : 0;
                 int newOff = _equipSlot == 0 ? oldOff - curStr + newStr : oldOff;
                 int newDef = _equipSlot != 0 ? oldDef - curStr + newStr : oldDef;
                 string preview = _equipSlot == 0 ? $"Offense {oldOff}->{newOff}" : $"Defense {oldDef}->{newDef}";
