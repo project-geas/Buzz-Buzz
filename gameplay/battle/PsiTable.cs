@@ -209,32 +209,32 @@ public sealed class PsiTable
     /// </summary>
     private static readonly (PsiEffect Effect, byte Users)[] Chart =
     {
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 40, 120, false), 1),                        //  1 PSI "Special" alpha
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 90, 270, false), 1),                        //  2 PSI "Special" beta
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 160, 480, false), 1),                       //  3 PSI "Special" gamma
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 320, 960, false), 1),                       //  4 PSI "Special" omega
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 60, 100, false), 2),                         //  5 PSI Fire alpha
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 120, 200, false), 2),                        //  6 PSI Fire beta
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 180, 300, false), 2),                        //  7 PSI Fire gamma
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 240, 400, false), 2),                        //  8 PSI Fire omega
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 135, 225, false), 10),                     //  9 PSI Freeze alpha
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 270, 450, false), 10),                     // 10 PSI Freeze beta
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 405, 675, false), 10),                     // 11 PSI Freeze gamma
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 540, 900, false), 2),                      // 12 PSI Freeze omega
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 60, 180, false), 10),                      // 13 PSI Thunder alpha
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.TwoEnemies, 60, 180, false), 10),                       // 14 PSI Thunder beta
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.ThreeEnemies, 100, 300, false), 10),                    // 15 PSI Thunder gamma
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.FourEnemies, 100, 300, false), 10),                     // 16 PSI Thunder omega
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 50, 50, false), 1),                        //  1 PSI "Special" alpha (about 50 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 180, 180, false), 1),                        //  2 PSI "Special" beta (about 180 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 320, 320, false), 1),                        //  3 PSI "Special" gamma (about 320 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 640, 640, false), 1),                        //  4 PSI "Special" omega (about 640 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 80, 80, false), 2),                        //  5 PSI Fire alpha (about 80 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 160, 160, false), 2),                        //  6 PSI Fire beta (about 160 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 240, 240, false), 2),                        //  7 PSI Fire gamma (about 240 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 320, 320, false), 2),                        //  8 PSI Fire omega (about 320 points of damage each)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 180, 180, false), 10),                        //  9 PSI Freeze alpha (about 180 points of damage)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 360, 360, false), 10),                        // 10 PSI Freeze beta (about 360 points of damage)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 540, 540, false), 10),                        // 11 PSI Freeze gamma (about 540 points of damage)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 720, 720, false), 2),                        // 12 PSI Freeze omega (about 720 points of damage)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 120, 120, false), 10),                        // 13 PSI Thunder alpha (about 120 points of damage)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 120, 120, false), 10),                        // 14 PSI Thunder beta (about 120 points of damage, twice)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 200, 200, false), 10),                        // 15 PSI Thunder gamma (about 200 points of damage, three times)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 200, 200, false), 10),                        // 16 PSI Thunder omega (about 200 points of damage, four times)
         (new PsiEffect(PsiEffectKind.Status, PsiTarget.AllEnemies, 0, 0, false), 1),                          // 17 PSI Flash alpha
         (new PsiEffect(PsiEffectKind.Status, PsiTarget.AllEnemies, 0, 0, false), 1),                          // 18 PSI Flash beta
         (new PsiEffect(PsiEffectKind.Status, PsiTarget.AllEnemies, 0, 0, false), 1),                          // 19 PSI Flash gamma
         (new PsiEffect(PsiEffectKind.Status, PsiTarget.AllEnemies, 0, 0, false), 1),                          // 20 PSI Flash omega
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 270, 450, false), 8),                       // 21 PSI Starstorm alpha
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 540, 900, false), 8),                       // 22 PSI Starstorm omega
-        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.SingleAlly, 75, 125, false), 9),                      // 23 Life-Up alpha
-        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.SingleAlly, 225, 375, false), 9),                     // 24 Life-Up beta
-        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.SingleAlly, 0, 0, true), 9),                         // 25 Life-Up gamma
-        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.AllAllies, 300, 500, false), 1),                      // 26 Life-Up omega
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 360, 360, false), 8),                        // 21 PSI Starstorm alpha (about 360 points of damage to each enemy)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 720, 720, false), 8),                        // 22 PSI Starstorm omega (about 720 points of damage to each enemy)
+        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.SingleAlly, 100, 100, false), 9),                     // 23 Lifeup alpha (restores 100 HP to one person)
+        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.SingleAlly, 300, 300, false), 9),                     // 24 Lifeup beta (restores 300 HP to one person)
+        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.SingleAlly, 0, 0, true), 9),                         // 25 Lifeup gamma (completely restores the HP of one person)
+        (new PsiEffect(PsiEffectKind.Recovery, PsiTarget.AllAllies, 400, 400, false), 1),                      // 26 Lifeup omega (restores 400 HP to everyone)
         (new PsiEffect(PsiEffectKind.Cure, PsiTarget.SingleAlly, 0, 0, false), 9),                            // 27 Heal alpha
         (new PsiEffect(PsiEffectKind.Cure, PsiTarget.SingleAlly, 0, 0, false), 9),                            // 28 Heal beta
         (new PsiEffect(PsiEffectKind.Cure, PsiTarget.SingleAlly, 0, 0, false), 9),                            // 29 Heal gamma
@@ -351,6 +351,32 @@ public sealed class PsiTable
         if (cfg.NameIndex == ThunderNameIndex) return TargetTextAt(0);
         var pp = _rom.From(PpTable + cfg.RetailId * PpStride);
         return TargetTextAt(pp[PpTargetGroupOffset] * TargetTextPerGroup + pp[PpTargetSlotOffset]);
+    }
+
+    /// <summary>
+    /// What the power the given retail id names aims at, read out of the cartridge: the PP table's row
+    /// for the power gives the target word, and the retail's own list code reads it the same way
+    /// ($C1:C93F: twenty times the second byte and a hundred times the first, added to the table's
+    /// first address).
+    /// </summary>
+    private PsiTarget TargetOf(byte retailId, byte nameIndex)
+    {
+        // PSI Thunder is the one power the retail words by hand: its target is the table's first word,
+        // "To enemy" ($C1:C8FD).
+        if (nameIndex == ThunderNameIndex) return PsiTarget.SingleEnemy;
+        var pp = _rom.From(PpTable + retailId * PpStride);
+        string word = TargetTextAt(pp[PpTargetGroupOffset] * TargetTextPerGroup + pp[PpTargetSlotOffset]);
+        return word switch
+        {
+            "To enemy" => PsiTarget.SingleEnemy,
+            "To one enemy" => PsiTarget.SingleEnemy,
+            "To row of foes" => PsiTarget.SingleRow,
+            "To all enemies" => PsiTarget.AllEnemies,
+            "himself" => PsiTarget.SingleAlly,
+            "To one of us" => PsiTarget.SingleAlly,
+            "To all of us" => PsiTarget.AllAllies,
+            _ => PsiTarget.SingleEnemy,
+        };
     }
 
     /// <summary>One of the retail's ten target words.</summary>
@@ -657,6 +683,11 @@ public sealed class PsiTable
         string baseName = ReadName(nameIdx);
         var (effect, _) = Chart[psiId - 1];
         int ppCost = _rom.From(PpTable + retailId * PpStride + PpCostOffset)[0];
+        // What the power aims at is the cartridge's own: the PP table's row for the power names the
+        // target out of the retail's own ten target words ($C3:F124), and the retail's list code reads
+        // it the same way. The chart of the powers says the same thing for most of the powers, but the
+        // cartridge's own words are what the port uses.
+        effect = effect with { Target = TargetOf(retailId, nameIdx) };
         return new PsiConfig(psiId, baseName, nameIdx, tier, action, powerLevel, retailId,
             characterOne, characterTwo, characterFour, ppCost, effect);
     }
