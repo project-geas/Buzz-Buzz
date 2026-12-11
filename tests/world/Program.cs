@@ -1199,7 +1199,9 @@ static bool HasVisiblePixels(byte[] rgba)
         if (session.Battle.CommandCursor != 4) Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
         Step(1, pressed: EarthBoundGame.ButtonA);     // the list of learned powers
         for (int i = 0; i < index; i++) Step(1, pressed: EarthBoundGame.ButtonDown);
-        Step(1, pressed: EarthBoundGame.ButtonA);     // use the power
+        Step(1, pressed: EarthBoundGame.ButtonA);     // use the power (or open ally target picker)
+        if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)
+            Step(1, pressed: EarthBoundGame.ButtonA); // confirm ally target (defaults to caster)
         Step(1, pressed: EarthBoundGame.ButtonA);     // dismiss the battle message
     }
     UsePower(0, 47); // Ness: Paralysis alpha
