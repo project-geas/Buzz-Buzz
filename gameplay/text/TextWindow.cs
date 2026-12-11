@@ -539,7 +539,10 @@ public sealed class TextWindow
         int effectiveOffense,
         int effectiveDefense,
         int nextLevelExp,
-        IReadOnlyList<State.CharacterState> party)
+        IReadOnlyList<State.CharacterState> party,
+        int? effectiveSpeed = null,
+        int? effectiveGuts = null,
+        int? effectiveLuck = null)
     {
         BeginBuild();
         int tile = SolidBlackTile + 1;
@@ -570,15 +573,15 @@ public sealed class TextWindow
         DrawRightString(RetailText(DefenseLabelText, DefenseLabelLength), 212, 16, palette: 0, ref tile);
         DrawRightString($"{effectiveDefense}", 237, 16, palette: 0, ref tile);
         DrawRightString(RetailText(SpeedLabelText, SpeedLabelLength), 212, 28, palette: 0, ref tile);
-        DrawRightString($"{ch.Speed}", 237, 28, palette: 0, ref tile);
+        DrawRightString($"{effectiveSpeed ?? ch.Speed}", 237, 28, palette: 0, ref tile);
         DrawRightString(RetailText(GutsLabelText, GutsLabelLength), 212, 40, palette: 0, ref tile);
-        DrawRightString($"{ch.Guts}", 237, 40, palette: 0, ref tile);
+        DrawRightString($"{effectiveGuts ?? ch.Guts}", 237, 40, palette: 0, ref tile);
         DrawRightString(RetailText(VitalityLabelText, VitalityLabelLength), 212, 52, palette: 0, ref tile);
         DrawRightString($"{ch.Vitality}", 237, 52, palette: 0, ref tile);
         DrawRightString(RetailText(IqLabelText, IqLabelLength), 212, 64, palette: 0, ref tile);
         DrawRightString($"{ch.Iq}", 237, 64, palette: 0, ref tile);
         DrawRightString(RetailText(LuckLabelText, LuckLabelLength), 212, 76, palette: 0, ref tile);
-        DrawRightString($"{ch.Luck}", 237, 76, palette: 0, ref tile);
+        DrawRightString($"{effectiveLuck ?? ch.Luck}", 237, 76, palette: 0, ref tile);
 
         DrawString(RetailText(PsiInfoPromptText, PsiInfoPromptLength), 50, 100, palette: 0, ref tile);
 

@@ -806,7 +806,8 @@ public sealed class OverworldMenu
             {
                 var viewed = ViewedMember();
                 int nextExp = Math.Max(0, _expTable.RequiredExp(viewed.Id, viewed.Level + 1) - viewed.Experience);
-                _window.DrawStatusSheet(viewed, viewed.EffectiveOffense(_items), viewed.EffectiveDefense(_items), nextExp, PartyMembers());
+                _window.DrawStatusSheet(viewed, viewed.EffectiveOffense(_items), viewed.EffectiveDefense(_items), nextExp, PartyMembers(),
+                    viewed.EffectiveSpeed(_items), viewed.EffectiveGuts(_items), viewed.EffectiveLuck(_items));
                 break;
             }
             case Page.PsiInfo:

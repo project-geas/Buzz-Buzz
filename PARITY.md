@@ -519,6 +519,9 @@ Ordered by how visible the difference is.
    byte 33 secondary bonuses (`EffectiveGuts` Gutsy bat +127, `EffectiveSpeed` Rabbit's foot +40,
    `EffectiveLuck` Bracer of kings +35), byte 34 pendant/charm elemental & Paralysis protection bitmasks,
    `TypeBody` in `OverworldMenu.EquippableSlotsFor`, and Red Swirl (`swirlStyle == 2`) enemy ambush opening turns.
+   Also verified in Wave 10: ROM `ActionId` dispatch for `TypeBattleItem` (`0x34`) items (Bottle rockets,
+   Bombs/Bazookas, Shield killer, Neutralizer, HP-suckers, immobilizers), `Kraken soup` (Item 109) full-HP
+   restore, effective Speed/Guts/Luck on `DrawStatusSheet`, and retail post-battle Homesickness trigger on Ness.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest
