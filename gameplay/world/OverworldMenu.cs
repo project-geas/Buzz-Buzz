@@ -35,6 +35,14 @@ public sealed class OverworldMenu
     // The retail's four commands for an item, in six-byte slots at $C4:3550: Use, Give, Drop and Help. The
     // cartridge builds that menu when the player picks an item out of the Goods window ($C1:3699), and
     // Nintendo's guide says the same: the player can "select items and Use, Give, Drop, or get Help!"
+    // The cartridge's own line for the party member who cannot ride on the bicycle ($C8:015A):
+    // "You know that two people can't ride on one bicycle, so of course three or four people on a
+    // bike would be impossible!"
+    private const int BicycleFriendsAddress = 0xC8015A;
+
+    // The cartridge's own line for the bicycle itself ($C8:0131): "Do you want to rent one?"
+    private const int BicycleRentAddress = 0xC80131;
+
     private const int GoodsActionNames = 0xC43550;
     private const int GoodsActionNameLength = 6;
     private const int GoodsActionCount = 4;
@@ -864,9 +872,22 @@ public sealed class OverworldMenu
         // Key items with special overworld behaviour.
         if (id == 176) // Bicycle
         {
-            if (_state.Party.Count > 1) { _feedback = "Can't ride the bike with friends!"; return; }
+            if (_state.Party.Count > 1)
+            {
+                // The cartridge's own line for it ($C8:015A): two people cannot ride on one bicycle.
+                // The cartridge's script says it in three pages, one for each press of the button,
+                // and the port shows the first of them.
+                _scripts.Start(BicycleFriendsAddress);
+                _scripts.ActorName = holder.Name;
+                _scripts.SubjectName = holder.Name;
+                return;
+            }
+            // The cartridge's own line for the bicycle ($C8:0131): "Do you want to rent one?" and the
+            // choice that follows it.
+            _scripts.Start(BicycleRentAddress);
+            _scripts.ActorName = holder.Name;
+            _scripts.SubjectName = holder.Name;
             _state.RidingBicycle = !_state.RidingBicycle;
-            ShowItemScript(id);
             return;
         }
         if (id == 196) // Sound Stone

@@ -566,10 +566,10 @@ Ordered by how visible the difference is.
    onwards); the port restarts the attract instead.
 9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
-   rest of the family above — and the field's Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
+   rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
    ($C8:FAAA) when a power has too few points. What is left of the port's own wording is: "Your bag is
-   full!", "Nothing equipped there.", "Unequipped <item>.", "Can't ride the bike with friends!", "Sound
+   full!", "Nothing equipped there.", "Unequipped <item>.", "Sound
    Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
    "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the Town Map here." and
