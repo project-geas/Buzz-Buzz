@@ -467,8 +467,25 @@ public sealed class BattleEngine
             {
                 var actor = _state.Characters[CurrentCharIndex()];
                 int heal = HealPsiOption(actor);
-                if (heal >= 0 && actor.Hp <= actor.MaxHp / 2 && actor.Pp >= 5) ExecutePlayerCommand(CommandPsi, heal);
-                else ExecutePlayerCommand(CommandBash, 0);
+                int injuredIdx = -1;
+                double lowestRatio = 0.51;
+                foreach (byte pid in _state.Party)
+                {
+                    if (pid is < 1 or > 4) continue;
+                    var member = _state.Characters[pid - 1];
+                    if (member.Hp == 0 || member.MaxHp == 0) continue;
+                    double ratio = (double)member.Hp / member.MaxHp;
+                    if (ratio < lowestRatio) { lowestRatio = ratio; injuredIdx = pid - 1; }
+                }
+                if (heal >= 0 && injuredIdx >= 0 && actor.Pp >= 5)
+                {
+                    _chosenAllyIndex = injuredIdx;
+                    ExecutePlayerCommand(CommandPsi, heal);
+                }
+                else
+                {
+                    ExecutePlayerCommand(actor.Id == 3 ? CommandShoot : CommandBash, 0);
+                }
                 return IsActive;
             }
         }
@@ -800,6 +817,7 @@ public sealed class BattleEngine
                     dmg = Math.Max(1, baseDmg + variance);
                 }
                 target.Hp = Math.Max(0, target.Hp - dmg);
+                if (target.Asleep && _rng.Next(2) == 0) target.Asleep = false; // Retail 50% wake-up on physical hit
                 _enemyFlashFrames = 14;
                 // The retail's own line for the attack: it says who attacks. The damage is shown in
                 // the hit points window, not in the text.
@@ -915,40 +933,64 @@ public sealed class BattleEngine
 
             case CommandPray:
             {
-                // Retail Pray random light outcomes (Warm Light heal, Mysterious Light PP, Heavy Air def-down, Dazzling Light dmg).
-                int prayRoll = _rng.Next(6);
-                if (prayRoll <= 2)
+                // Retail Pray random light outcomes (Warm Light, Mysterious Light, Golden Light, Rainbow Light,
+                // Mysterious Aroma, Thunder/Brain Shock, Heavy Air, Dazzling Light).
+                int prayRoll = _rng.Next(8);
+                switch (prayRoll)
                 {
-                    foreach (byte pid in _state.Party)
+                    case 0: // Warm light: heals party HP
+                        foreach (byte pid in _state.Party)
+                            if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                            {
+                                var m = _state.Characters[pid - 1];
+                                _rollingTargetHp[pid - 1] = Math.Min(m.MaxHp, _rollingTargetHp[pid - 1] + 25);
+                            }
+                        break;
+                    case 1: // Mysterious light: restores party PP
+                        foreach (byte pid in _state.Party)
+                            if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                            {
+                                var m = _state.Characters[pid - 1];
+                                m.Pp = (ushort)Math.Min(m.MaxPp, m.Pp + 8);
+                                _rollingTargetPp[pid - 1] = m.Pp;
+                            }
+                        break;
+                    case 2: // Golden light: fully restores one living ally's HP
                     {
-                        if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                        var living = ActivePartyMembers();
+                        if (living.Count > 0)
                         {
-                            var m = _state.Characters[pid - 1];
-                            _rollingTargetHp[pid - 1] = Math.Min(m.MaxHp, _rollingTargetHp[pid - 1] + 25);
+                            var chosen = living[_rng.Next(living.Count)];
+                            _rollingTargetHp[chosen.Id - 1] = chosen.MaxHp;
                         }
+                        break;
                     }
-                }
-                else if (prayRoll == 3)
-                {
-                    foreach (byte pid in _state.Party)
-                        if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                    case 3: // Rainbow light: revives unconscious party members
+                        foreach (byte pid in _state.Party)
+                            if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp == 0)
+                            {
+                                var m = _state.Characters[pid - 1];
+                                m.CureAilment(StatusAilment.Unconscious);
+                                m.Hp = (ushort)Math.Max(1, m.MaxHp / 2);
+                                _rollingTargetHp[pid - 1] = m.Hp;
+                            }
+                        break;
+                    case 4: // Mysterious aroma: puts enemies to sleep
+                        foreach (var enemy in AliveEnemies()) enemy.Asleep = true;
+                        break;
+                    case 5: // Subtle thunder: confuses enemies (Brain Shock)
+                        foreach (var enemy in AliveEnemies()) enemy.Condition = StatusAilment.Possessed;
+                        break;
+                    case 6: // Heavy air: lowers enemy Defense
+                        foreach (var enemy in AliveEnemies()) enemy.DefenseDown = true;
+                        break;
+                    default: // Dazzling light: damages all enemies
+                        foreach (var enemy in AliveEnemies())
                         {
-                            var m = _state.Characters[pid - 1];
-                            m.Pp = (ushort)Math.Min(m.MaxPp, m.Pp + 8);
-                            _rollingTargetPp[pid - 1] = m.Pp;
+                            enemy.Hp = Math.Max(0, enemy.Hp - 20);
+                            _enemyFlashFrames = 14;
                         }
-                }
-                else if (prayRoll == 4)
-                {
-                    foreach (var enemy in AliveEnemies()) enemy.DefenseDown = true;
-                }
-                else
-                {
-                    foreach (var enemy in AliveEnemies())
-                    {
-                        enemy.Hp = Math.Max(0, enemy.Hp - 20);
-                        _enemyFlashFrames = 14;
-                    }
+                        break;
                 }
                 actionLines = RetailMessage(PrayMessageAddress, actor.Name);
                 break;

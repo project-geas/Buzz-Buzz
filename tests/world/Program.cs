@@ -1932,6 +1932,17 @@ static bool HasVisiblePixels(byte[] rgba)
     foreach (int consumableId in new[] { 144, 145, 146, 147, 148, 149, 150 })
         if (ItemTable.IsReusableBattleItem(it9.Read(consumableId)))
             throw new InvalidOperationException($"Wave 13 consumable battle item {consumableId} ({it9.Read(consumableId).Name}) was marked reusable.");
+
+    // Wave 14: SpcSynthesizer.MonoMode (File Select SoundMode == 1) folds stereo output cleanly to identical L/R samples.
+    var packs14 = new SpcPackTable(rom);
+    var synth14 = new SpcSynthesizer(packs14) { MonoMode = true };
+    var nspc14 = new NspcPlayer(synth14);
+    if (!nspc14.Play(0x01)) throw new InvalidOperationException("Wave 14 N-SPC failed to start song $01.");
+    var monoBuf = new short[2048];
+    nspc14.Render(monoBuf);
+    for (int i = 0; i < monoBuf.Length; i += 2)
+        if (monoBuf[i] != monoBuf[i + 1])
+            throw new InvalidOperationException($"Wave 14 MonoMode sample {i / 2} diverged: L={monoBuf[i]}, R={monoBuf[i + 1]}.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

@@ -529,7 +529,9 @@ Ordered by how visible the difference is.
    picker (`Phase.ChooseTarget`) for offensive battle items as well as PSI, and two-column Left/Right
    cursor navigation in the overworld Goods window. Also verified in Wave 13: ROM-driven reusable battle
    tool detection (`ItemTable.IsReusableBattleItem` via `UseMask & 0x80 == 0`) plus `Counter-PSI unit`
-   (159), `Yogurt dispenser` (170), and `Defense shower` (184).
+   (159), `Yogurt dispenser` (170), and `Defense shower` (184). Also verified in Wave 14: File Select
+   `SoundMode` (`MonoMode` downmix in `SpcSynthesizer.Mix`), smart `AutoFight` ally healing & Jeff `Shoot`,
+   50% physical sleep wake-up, and all 8 retail `CommandPray` light outcomes.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest
