@@ -512,6 +512,9 @@ Ordered by how visible the difference is.
    (`Item 1`) lightning reflection, enemy special battle actions (Call for Help / Sow Seeds spawning up
    to 6 foes, Explode / Burst into Flames self-destruct, enemy Lifeup, enemy Psychic Shield, and enemy
    Sleep/Paralysis/Crying/Strange infliction), and Fire/Freeze elemental weakness/resistance scaling.
+   Also verified in Wave 8: ROM mortal damage (`$EF:7607`) and Luck dodge (`$EF:763C`) battle scripts,
+   Guts 1-HP mortal endurance, player battle status enforcement (`Asleep`, `Paralyzed`, `Crying`,
+   `FeelingStrange`), and unified `ExpTable.ApplyLevelUps` + EXP split + present drops on Instant-Win.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest
