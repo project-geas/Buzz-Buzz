@@ -431,10 +431,11 @@ Ordered by how visible the difference is.
    the blocked damage back to the enemy, PSI Magnet grabs two to eight points of PP, Heal's four tiers cure
    the conditions the cartridge's text names and revive the unconscious from gamma on, Flash lays one of the
    conditions its tier names on the enemies and Brain Shock makes them "feel strange". What is still the
-   port's own: the damage and recovery figures (Nintendo's chart of the powers prints ranges — "Damage and
-   recovery points are random within the listed range" — and the port keeps them; the cartridge's own text
-   gives the typical figure, "about 80 points of damage each" for PSI Fire alpha, which agrees with the
-   middle of the range), the way Defense Down halves an enemy's defense (the cartridge's text says only
+   recovery figures are the cartridge's own: each power's own script says what it deals or restores
+   ("about 50 points of damage each" for PSI Special alpha, "about 180 points of damage each" for PSI Fire
+   beta, "Restores 100 HP to one person." for Lifeup alpha and "Restores 400 HP to everyone." for Lifeup
+   omega), and the port uses those figures. What is still the port's own: the way
+   Psychic Shield halves an enemy's defense (the cartridge's text says only
    "Decreases an enemy's Defense"), and the odds Flash picks one condition from. Psychic Shield has nothing
    to halve yet, since the port's enemies have no PSI attacks, and Starstorm's "decreased by 1" of an
    enemy's Psychic Shield strength is still missing. "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
@@ -448,9 +449,8 @@ Ordered by how visible the difference is.
    port's own there is the way the kind is chosen: the retail draws the four kinds as the items of a menu and
    the guide does not say which button moves them, so the port moves the kind with the left and right buttons. The overworld's own PSI page is the list restricted to the
    powers the field can use, and it leaves the Command Window while nobody in the party has a power; it now
-   shows the retail's own target and cost as well ("To one of us" and "PP Cost:  5"), but what is still
-   missing there is the wording of the field's Heal line (the port's "Ness feels much better!" is its own)
-   and the monkey in Deep Darkness, the event that gives Ness the Teleport power in retail, which the port
+   shows the retail's own target and cost as well ("To one of us" and "PP Cost:  5"), and the field's Heal
+  expected ones to differ: Nintendo's chart marks Ness for Teleport because the monkey in Deep
    has not reached yet.
 2. **The enemy's attacks and the battle's standard lines now say what the cartridge says; a few of
    the battle's lines are still the port's own.** The enemy attacks, the party's own attack line, the
