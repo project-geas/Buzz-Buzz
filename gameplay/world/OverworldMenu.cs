@@ -891,22 +891,8 @@ public sealed class OverworldMenu
             case ItemTable.TypeFood:
             case ItemTable.TypeLargeFood:
             {
-                recipient.ApplyItem(item, _rng);
                 leader.Inventory[invSlot] = 0;
-                // Retail condiment pairing: if the character holds a condiment, consume it for a bonus HP boost.
-                for (int i = 0; i < leader.Inventory.Length; i++)
-                {
-                    byte condId = leader.Inventory[i];
-                    if (condId == 0) continue;
-                    var cond = _items.Read(condId);
-                    if (cond.Type == ItemTable.TypeCondiment)
-                    {
-                        leader.Inventory[i] = 0;
-                        int bonus = Math.Max(6, item.RestoredHp / 2);
-                        recipient.Hp = (ushort)Math.Min(recipient.MaxHp, recipient.Hp + bonus);
-                        break;
-                    }
-                }
+                _items.ApplyFoodWithCondiment(leader, recipient, item, _rng);
                 message = ItemTable.EatMessageAddress;
                 break;
             }

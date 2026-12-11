@@ -1888,6 +1888,25 @@ static bool HasVisiblePixels(byte[] rgba)
     ness9.ApplyItem(it9.Read(109), new Random(1)); // Kraken soup
     if (ness9.Hp != 350)
         throw new InvalidOperationException($"Wave 10 Kraken soup left HP={ness9.Hp}, expected full 350.");
+
+    // Wave 11: ROM Condiment Table ($D5:EA77) — Hamburger (90) + Ketchup (118) = 96 HP; Hamburger + Sugar (119) = 12 HP.
+    var burgerRule = it9.ReadCondimentRule(90) ?? throw new InvalidOperationException("Wave 11 Condiment Table missing Hamburger (90).");
+    if (burgerRule.GoodCond1 != 126 || burgerRule.GoodCond2 != 118 || burgerRule.GoodAmount != 16 || burgerRule.BadAmount != 2)
+        throw new InvalidOperationException($"Wave 11 Hamburger condiment rule mismatch: {burgerRule}.");
+
+    Array.Clear(ness9.Inventory);
+    ness9.MaxHp = 200;
+    ness9.Hp = 1;
+    ness9.Inventory[0] = 118; // Ketchup packet
+    it9.ApplyFoodWithCondiment(ness9, ness9, it9.Read(90), new Random(1));
+    if (ness9.Hp != 97 || ness9.Inventory[0] != 0)
+        throw new InvalidOperationException($"Wave 11 Hamburger + Ketchup left HP={ness9.Hp}, slot0={ness9.Inventory[0]}, expected 97 and 0.");
+
+    ness9.Hp = 1;
+    ness9.Inventory[0] = 119; // Sugar packet (bad pairing on Hamburger)
+    it9.ApplyFoodWithCondiment(ness9, ness9, it9.Read(90), new Random(1));
+    if (ness9.Hp != 13 || ness9.Inventory[0] != 0)
+        throw new InvalidOperationException($"Wave 11 Hamburger + Sugar left HP={ness9.Hp}, slot0={ness9.Inventory[0]}, expected 13 and 0.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

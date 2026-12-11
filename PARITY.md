@@ -522,6 +522,9 @@ Ordered by how visible the difference is.
    Also verified in Wave 10: ROM `ActionId` dispatch for `TypeBattleItem` (`0x34`) items (Bottle rockets,
    Bombs/Bazookas, Shield killer, Neutralizer, HP-suckers, immobilizers), `Kraken soup` (Item 109) full-HP
    restore, effective Speed/Guts/Luck on `DrawStatusSheet`, and retail post-battle Homesickness trigger on Ness.
+   Also verified in Wave 11: ROM Condiment Pairing Table (`$D5:EA77`, 43 rows × 7 bytes) used for both
+   field and battle food consumption (e.g. Hamburger + Ketchup = 96 HP, Hamburger + Sugar = 12 HP), and
+   rolling PP odometer synchronization for battle PP-restoring items and PSI Magnet.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

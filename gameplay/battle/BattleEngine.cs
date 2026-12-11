@@ -1324,8 +1324,12 @@ public sealed class BattleEngine
     /// </summary>
     private void ApplyItemEffect(CharacterState actor, int charIdx, ItemConfig item)
     {
-        actor.ApplyItem(item, _rng);
+        if (item.Type is ItemTable.TypeFood or ItemTable.TypeLargeFood)
+            _items.ApplyFoodWithCondiment(actor, actor, item, _rng);
+        else
+            actor.ApplyItem(item, _rng);
         _rollingTargetHp[charIdx] = actor.Hp;
+        _rollingTargetPp[charIdx] = actor.Pp;
     }
 
     /// <summary>
@@ -1722,6 +1726,7 @@ public sealed class BattleEngine
                     if (take <= 0) continue;
                     enemy.Pp -= take;
                     actor.Pp = (ushort)(actor.Pp + take);
+                    _rollingTargetPp[charIdx] = actor.Pp;
                 }
                 return;
             }
