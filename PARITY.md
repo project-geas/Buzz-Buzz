@@ -558,7 +558,17 @@ Ordered by how visible the difference is.
    the battle rather than from the player's window style. That battle palette entry has not been
    located yet, so the battle window keeps the player's flavour.
 11. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
-   are still not ported.
+   are now ported (`WarAgainstGiygasScreen` loads battle background layer 295 from `$CA:DCA1` with
+   palette cycling, distortion 114 interlaced HDMA wave, and SNES sub-screen colour addition over BG1,
+   verified by `TitleContracts`). Also verified across Waves 1–4: retail 4bpp scrolling checkerboards on
+   File Select and Naming Screen (`$CB:D73D`/`$CB:C0CA`/`$CB:CED4`), ROM confirmation strings and King
+   sprite, all 5 retail fonts (`$C3:F054`), Peanut window flavor, 7 independent character status groups,
+   `$D0:B880` Enemy Placement Group Table, `DoorTable` switches/bit-15 inversion/cross-area queries,
+   16-frame 8-way diagonal overworld sprites, all 70 retail shops, ROM-driven `PhoneMenu` scripts &
+   Homesickness cure, `ItemTable` `CannotDrop`/`CannotGive` key-item rules, `SaveStorage` v6, battle
+   ally targeting (`ChooseAllyTarget`), miss/dodge (`$EF:76C8`/`$EF:76D8`), Poo `Mirror` transformation,
+   3-hit Shield/Psychic Shield, rolling PP, `BattleBackgrounds` `cfg[13]` & vertical HDMA distortion,
+   and 4-point Gaussian S-DSP / GAIN / 8-tap FIR echo / Pack 0 SFX audio.
 12. **The Goods command opens the retail's menu of the item's own commands, but the lines the Give and
    the Drop commands show are the port's own.** The cartridge builds a menu of four commands — Use, Give,
    Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of the Goods window
