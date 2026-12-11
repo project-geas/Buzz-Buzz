@@ -1070,6 +1070,7 @@ static bool HasVisiblePixels(byte[] rgba)
     // Run a multi-party battle (Ness + Paula vs EnemyGroup 3: Coil Snake) with retail battle background 261!
     int expBefore = state.Leader.Experience;
     int moneyBefore = state.Money;
+    int bankBefore = state.BankMoney;
     session.StartBattleGroup(3);
     if (session.LastMusicTrack != 0x60)
         throw new InvalidOperationException($"Coil Snake battle music was ${session.LastMusicTrack:X2}, expected $60.");
@@ -1155,10 +1156,10 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(12, pressed: EarthBoundGame.ButtonA);
     if (session.Battle.Result != BattleEngine.Outcome.Victory)
         throw new InvalidOperationException($"Expected Victory against EnemyGroup 3 (Coil Snake), got {session.Battle.Result}.");
-    if (state.Leader.Experience <= expBefore || state.Money <= moneyBefore)
-        throw new InvalidOperationException($"Battle rewards mismatch: EXP={state.Leader.Experience}, Money={state.Money}.");
+    if (state.Leader.Experience <= expBefore || state.BankMoney <= bankBefore || state.Money != moneyBefore)
+        throw new InvalidOperationException($"Battle rewards mismatch: EXP={state.Leader.Experience}, Bank={state.BankMoney} (was {bankBefore}), Cash={state.Money} (was {moneyBefore}).");
 
-    Console.WriteLine($"opening + overworld + equip + shop + party trail + battle: Group 3 (Coil Snake, BG 261) defeated (+{state.Leader.Experience - expBefore} EXP, +${state.Money - moneyBefore}) OK");
+    Console.WriteLine($"opening + overworld + equip + shop + party trail + battle: Group 3 (Coil Snake, BG 261) defeated (+{state.Leader.Experience - expBefore} EXP, +${state.BankMoney - bankBefore} bank) OK");
 
     // The status powers do what Nintendo's chart of the powers says (guide pages 127 and 128): Paralysis
     // "Stops an enemy from moving", Hypnosis "Puts enemies to sleep", Shield "Reduces damage by half",
@@ -1834,6 +1835,11 @@ static bool HasVisiblePixels(byte[] rgba)
         g6.Display.VerticalBlank();
         File.WriteAllBytes(Path.Combine(capture, "battle-psi-retail.rgba"), g6.Display.Video.Render().Pixels);
     }
+
+    // Wave 7: Franklin badge is ROM Item 1 ($D5:5000).
+    var fb = new ItemTable(rom).Read(1);
+    if (fb.Name != "Franklin badge")
+        throw new InvalidOperationException($"Wave 7 Item 1 name was '{fb.Name}', expected 'Franklin badge'.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
