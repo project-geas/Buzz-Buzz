@@ -507,7 +507,11 @@ Ordered by how visible the difference is.
    preserved. Also verified in Wave 6: ROM per-character stat growth rates (`$D5:EA5B`, keeping Jeff at
    0 PP), retail field status damage scripts (`$EF:7768`/`$EF:7787`/`$EF:77B1`/`$EF:77DB`), two-column
    overworld Goods window (`TextWindow.DrawGoodsMenu`), `SingleRow` PSI Fire targeting by enemy type,
-   Starstorm Psychic Shield layer strip, and battle Homesickness turn-skip.
+   Starstorm Psychic Shield layer strip, and battle Homesickness turn-skip. Also verified in Wave 7:
+   bank-only battle prize deposits (`_state.BankMoney`, leaving pocket cash untouched), Franklin badge
+   (`Item 1`) lightning reflection, enemy special battle actions (Call for Help / Sow Seeds spawning up
+   to 6 foes, Explode / Burst into Flames self-destruct, enemy Lifeup, enemy Psychic Shield, and enemy
+   Sleep/Paralysis/Crying/Strange infliction), and Fire/Freeze elemental weakness/resistance scaling.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

@@ -1023,11 +1023,73 @@ public sealed class BattleEngine
             var target = _state.Characters[targetIdx];
             string[] retail = RetailActionMessage(enemy, action);
             string joinedRetail = retail.Length > 0 ? string.Join(" ", retail) : "";
-            bool isPsiAttack = joinedRetail.Contains("PSI", StringComparison.OrdinalIgnoreCase)
+
+            // Retail enemy special actions ($EF:9A4A+): call for help, self-destruct, healing, psychic shield.
+            if (joinedRetail.Contains("called for help", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("sowed some seeds", StringComparison.OrdinalIgnoreCase))
+            {
+                if (retail.Length > 0) lines.AddRange(retail);
+                if (_activeEnemies.Count < 6)
+                {
+                    _activeEnemies.Add(new ActiveEnemyState
+                    {
+                        Config = enemy.Config,
+                        Hp = enemy.Config.Hp,
+                        Pp = enemy.Config.Pp,
+                    });
+                }
+                continue;
+            }
+            if (joinedRetail.Contains("Psychic Shield", StringComparison.OrdinalIgnoreCase))
+            {
+                enemy.PsychicShieldHits = 3;
+                if (retail.Length > 0) lines.AddRange(retail);
+                continue;
+            }
+            if (joinedRetail.Contains("Lifeup", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("recovered", StringComparison.OrdinalIgnoreCase))
+            {
+                ActiveEnemyState injured = enemy;
+                foreach (var allyEnemy in _activeEnemies)
+                    if (allyEnemy.Alive && (allyEnemy.Config.Hp - allyEnemy.Hp) > (injured.Config.Hp - injured.Hp))
+                        injured = allyEnemy;
+                int healAmt = Math.Max(15, injured.Config.Hp / 3);
+                injured.Hp = Math.Min(injured.Config.Hp, injured.Hp + healAmt);
+                if (retail.Length > 0) lines.AddRange(retail);
+                continue;
+            }
+            if (joinedRetail.Contains("exploded", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("burst into flames", StringComparison.OrdinalIgnoreCase))
+            {
+                int explodeDef = target.EffectiveDefense(_items);
+                int explodeDmg = Math.Max(1, enemy.Config.Offense * 3 - explodeDef);
+                if (_defending[targetIdx]) explodeDmg = Math.Max(1, explodeDmg / 2);
+                var (mul, _) = _state.DifficultyMultipliers();
+                explodeDmg = Math.Max(1, (int)Math.Round(explodeDmg * mul));
+                _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - explodeDmg);
+                _screenShakeFrames = 18;
+                enemy.Hp = 0;
+                if (retail.Length > 0) lines.AddRange(retail);
+                continue;
+            }
+
+            bool isLightning = joinedRetail.Contains("Thunder", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("lightning", StringComparison.OrdinalIgnoreCase);
+            if (isLightning && Array.IndexOf(target.Inventory, (byte)1) >= 0) // Item 1 = Franklin badge ($D5:5000)
+            {
+                int reflectedDmg = Math.Max(20, enemy.Config.Offense * 2);
+                enemy.Hp = Math.Max(0, enemy.Hp - reflectedDmg);
+                _enemyFlashFrames = 14;
+                if (retail.Length > 0) lines.AddRange(retail);
+                lines.Add("@The Franklin badge reflected the lightning!");
+                continue;
+            }
+
+            bool isPsiAttack = isLightning
+                || joinedRetail.Contains("PSI", StringComparison.OrdinalIgnoreCase)
                 || joinedRetail.Contains("PK ", StringComparison.OrdinalIgnoreCase)
                 || joinedRetail.Contains("Fire", StringComparison.OrdinalIgnoreCase)
                 || joinedRetail.Contains("Freeze", StringComparison.OrdinalIgnoreCase)
-                || joinedRetail.Contains("Thunder", StringComparison.OrdinalIgnoreCase)
                 || joinedRetail.Contains("Starstorm", StringComparison.OrdinalIgnoreCase);
 
             // Retail enemy miss / target dodge check on physical attacks.
@@ -1077,6 +1139,10 @@ public sealed class BattleEngine
             else if (joinedRetail.Contains("nausea", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Nauseous;
             else if (joinedRetail.Contains("cold", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Sniffling;
             else if (joinedRetail.Contains("mushroom", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Mashroomized;
+            else if (joinedRetail.Contains("paralyz", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Paralyzed;
+            else if (joinedRetail.Contains("hypno", StringComparison.OrdinalIgnoreCase) || joinedRetail.Contains("asleep", StringComparison.OrdinalIgnoreCase)) target.StatusGroups[2] = 1;
+            else if (joinedRetail.Contains("crying", StringComparison.OrdinalIgnoreCase)) target.StatusGroups[2] = 2;
+            else if (joinedRetail.Contains("strange", StringComparison.OrdinalIgnoreCase)) target.StatusGroups[3] = 1;
 
             if (blocked > 0 && reflected)
             {
@@ -1104,8 +1170,7 @@ public sealed class BattleEngine
             totalMoney += e.Config.Money;
         }
 
-        // In EarthBound, Dad deposits battle rewards into the player's ATM bank account (and we also track cash).
-        _state.Money += totalMoney;
+        // In retail EarthBound, Dad deposits battle prize money exclusively into the player's ATM bank account.
         _state.BankMoney += totalMoney;
         Result = Outcome.Victory;
         bool isBoss = totalExp >= 200 || _activeEnemies.Exists(e => e.Config.BossFlag != 0);
@@ -1410,12 +1475,20 @@ public sealed class BattleEngine
         {
             case PsiEffectKind.Damage:
             {
-                int amount = PsiAmount(effect);
+                int baseAmount = PsiAmount(effect);
                 bool isStarstorm = psi.Name.Contains("Starstorm", StringComparison.OrdinalIgnoreCase);
+                bool isFire = psi.Name.Contains("Fire", StringComparison.OrdinalIgnoreCase);
+                bool isFreeze = psi.Name.Contains("Freeze", StringComparison.OrdinalIgnoreCase);
                 foreach (var enemy in PsiEnemyTargets(effect.Target))
                 {
-                    if (isStarstorm && enemy.PsychicShieldHits > 0)
+                    int amount = baseAmount;
+                    if (isFire) amount = ScaleElementalDamage(amount, enemy.Config.FireWeakness);
+                    else if (isFreeze) amount = ScaleElementalDamage(amount, enemy.Config.FreezeWeakness);
+                    if (enemy.PsychicShieldHits > 0)
+                    {
                         enemy.PsychicShieldHits--;
+                        if (!isStarstorm) amount = Math.Max(1, amount / 2);
+                    }
                     enemy.Hp = Math.Max(0, enemy.Hp - amount);
                     _enemyFlashFrames = 14;
                 }
@@ -1554,6 +1627,15 @@ public sealed class BattleEngine
     /// <summary>The damage or recovery a power deals: a point inside the range Nintendo's chart prints.</summary>
     private int PsiAmount(PsiEffect effect) =>
         effect.MaxAmount <= effect.MinAmount ? effect.MinAmount : _rng.Next(effect.MinAmount, effect.MaxAmount + 1);
+
+    /// <summary>Scales elemental PSI damage by the enemy's ROM weakness byte (0=100%, 1=80%, 2=50%, 3+=10%).</summary>
+    private static int ScaleElementalDamage(int amount, byte weakness) => weakness switch
+    {
+        0 => amount,
+        1 => Math.Max(1, (amount * 8) / 10),
+        2 => Math.Max(1, amount / 2),
+        _ => Math.Max(1, amount / 10),
+    };
 
     /// <summary>The enemies a power of this target reaches.</summary>
     private List<ActiveEnemyState> PsiEnemyTargets(PsiTarget target)
