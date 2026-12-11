@@ -194,6 +194,9 @@ public sealed class ItemTable
 
     public ItemTable(CartridgeRom rom) => _rom = rom;
 
+    /// <summary>The cartridge the table was read out of.</summary>
+    public CartridgeRom Rom => _rom;
+
     /// <summary>
     /// Whether the character may use the item. The cartridge checks the item's own mask (byte 28 of its row)
     /// against the character's bit, taken from the table at $C4:58AB, before it equips or uses anything.

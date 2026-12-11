@@ -415,6 +415,37 @@ static bool HasVisiblePixels(byte[] rgba)
         psi.Read(49).CharacterFourLevel != 24)
         throw new InvalidOperationException("PSI level gates mismatch.");
 
+    // What each power aims at comes from the cartridge: the PP table's row for the power names the
+    // target out of the retail's own ten target words ($C3:F124), and the retail's list code reads it
+    // the same way.
+    var targets = new Dictionary<int, string>
+    {
+        [1] = "To all enemies",   // PSI "Special" alpha
+        [5] = "To row of foes",    // PSI Fire alpha
+        [9] = "To one enemy",    // PSI Freeze alpha
+        [13] = "To enemy",       // PSI Thunder alpha (the retail words this one by hand)
+        [17] = "To all enemies",  // PSI Flash alpha
+        [23] = "To one of us",    // Lifeup alpha
+        [26] = "To all of us",    // Lifeup omega
+        [43] = "To one enemy",    // Hypnosis alpha
+        [51] = "To all of us",    // Teleport
+    };
+    foreach (var (row, expected) in targets)
+    {
+        string actual = psi.TargetText(row);
+        if (actual != expected)
+            throw new InvalidOperationException($"PSI power {row} aims at '{actual}', expected '{expected}'.");
+    }
+    // And the effect the battle uses is the one the cartridge names.
+    if (psi.Read(5).Effect.Target != Wol.Games.EarthBound.Battle.PsiTarget.SingleRow)
+        throw new InvalidOperationException("PSI Fire must aim at a row of foes, the way the cartridge says.");
+    if (psi.Read(23).Effect.Target != Wol.Games.EarthBound.Battle.PsiTarget.SingleAlly)
+        throw new InvalidOperationException("Lifeup must aim at one of us, the way the cartridge says.");
+    if (psi.Read(26).Effect.Target != Wol.Games.EarthBound.Battle.PsiTarget.AllAllies)
+        throw new InvalidOperationException("Lifeup omega must aim at all of us, the way the cartridge says.");
+    if (psi.Read(44).Effect.Target != Wol.Games.EarthBound.Battle.PsiTarget.AllEnemies)
+        throw new InvalidOperationException("Hypnosis omega must aim at all enemies, the way the cartridge says.");
+
     // The level at which a character learns a power: the cartridge's own gate byte, and nothing for a
     // character the cartridge never gives the power to.
     if (psi.LearnLevel(1, 1) != 8 || psi.LearnLevel(5, 2) != 3 || psi.LearnLevel(5, 1) != 0 ||
@@ -1013,6 +1044,17 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"The shop script did not show its no-money line: {session.TextScripts.CurrentText}");
     if (state.Money != 1)
         throw new InvalidOperationException($"The shop script took money the player did not have: {state.Money}.");
+
+    // The shop's sell list is the retail's own list window ($19 $19 00 01): the list of the items to
+    // sell. The port opens the same window, so the script can read the item the player picks.
+    state.Leader.Inventory[0] = 88;                // a Cookie to sell
+    state.Money = 5000;
+    session.RunTextScript(0xC5D389);
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(2, pressed: EarthBoundGame.ButtonDown);   // choose "Sell"
+    for (int i = 0; i < 40 && !session.ItemListMenu.IsOpen; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    if (!session.ItemListMenu.IsOpen)
+        throw new InvalidOperationException("The retail shop script did not open the list of the items to sell.");
 
     // With the money, the same script does the buying itself: it takes the money and puts the item in the bag,
     // and then it asks "Can I get you anything else?"; backing out ends it.
