@@ -187,6 +187,11 @@ public sealed class BattleEngine
     private const byte ShieldNone = 0, ShieldOfLight = 1, PowerShield = 2;
     private readonly byte[] _shield = new byte[4];
     private readonly bool[] _offenseBoost = new bool[4];
+    private EnemyConfig? _mirroredEnemy;
+    private bool _skipFirstEnemyTurn;
+    private const int MissMessageAddress = 0xEF76C8;
+    private const int NarrowMissMessageAddress = 0xEF76D8;
+    private const int MirrorFailMessageAddress = 0xEF6AB0;
     private int _rollTickCounter;
     private int _activePartyIndex;
     private Phase _phase = Phase.Ended;
@@ -294,14 +299,14 @@ public sealed class BattleEngine
         StartEnemies(display, new[] { enemyId }, backgroundLayer, backgroundLayer2, letterboxStyle);
 
     /// <summary>Starts an encounter against a retail enemy group from <see cref="EnemyGroupTable"/>.</summary>
-    public void StartGroup(Display display, int groupId)
+    public void StartGroup(Display display, int groupId, byte swirlStyle = 0)
     {
         var group = _groups.Read(groupId);
         int[] ids = group.EnemyIds.Length > 0 ? group.EnemyIds : new[] { 121 };
-        StartEnemies(display, ids, group.BackgroundLayer, group.BackgroundLayer2, group.LetterboxStyle);
+        StartEnemies(display, ids, group.BackgroundLayer, group.BackgroundLayer2, group.LetterboxStyle, swirlStyle);
     }
 
-    private void StartEnemies(Display display, int[] enemyIds, int backgroundLayer, int backgroundLayer2, byte letterboxStyle)
+    private void StartEnemies(Display display, int[] enemyIds, int backgroundLayer, int backgroundLayer2, byte letterboxStyle, byte swirlStyle = 0)
     {
         _activeEnemies.Clear();
         var (_, enemyHpMul) = _state.DifficultyMultipliers();
@@ -337,6 +342,8 @@ public sealed class BattleEngine
         _autoTick = 0;
         _enemyFlashFrames = 0;
         _screenShakeFrames = 0;
+        _mirroredEnemy = null;
+        _skipFirstEnemyTurn = swirlStyle == 1; // Green Swirl: party gets a free opening turn
         Result = Outcome.Ongoing;
 
         var leadEnemy = _activeEnemies[0].Config;
@@ -647,9 +654,24 @@ public sealed class BattleEngine
                 var alive = AliveEnemies();
                 if (alive.Count == 0) { HandleVictory("Victory!"); return; }
                 var target = alive[Math.Clamp(subChoice, 0, alive.Count - 1)];
-                int offense = actor.EffectiveOffense(_items) * (_offenseBoost[charIdx] ? 2 : 1);
+                int baseOffense = (charIdx == 3 && _mirroredEnemy.HasValue)
+                    ? _mirroredEnemy.Value.Offense
+                    : actor.EffectiveOffense(_items);
+                int offense = baseOffense * (_offenseBoost[charIdx] ? 2 : 1);
                 int defense = target.Config.Defense;
                 if (target.DefenseDown) defense /= 2;
+
+                // Retail weapon miss rate (ExtraParam on Yo-Yo/Slingshot/Casey Bat, e.g. 3/16 or 12/16).
+                var weapon = _items.Read(actor.EquippedWeapon);
+                int missSixteenths = weapon.ExtraParam > 0 ? Math.Clamp((int)weapon.ExtraParam, 0, 14) : 0;
+                if (missSixteenths > 0 && _rng.Next(16) < missSixteenths)
+                {
+                    var missLines = new List<string>(RetailMessage(AttackMessageAddress, actor.Name));
+                    missLines.AddRange(RetailMessage(MissMessageAddress, actor.Name));
+                    actionLines = missLines.ToArray();
+                    break;
+                }
+
                 // Retail SMAAAASH chance scales with Guts (min 1/20, or Guts/500) and deals 4*Offense - Defense.
                 bool smash = _rng.Next(500) < Math.Max(25, (int)actor.Guts);
                 int dmg;
@@ -817,13 +839,18 @@ public sealed class BattleEngine
 
             case CommandMirror:
             {
-                // The retail's own line for the Mirror ($EF:6AA6): "•Yikes!" and "<actor> turned into
-                //  <enemy>!". Nintendo's guide says the Mirror makes Poo take the form of an enemy for the
-                // rest of that battle and that the player does not control his attacks; the port shows the
-                // line but does not do that yet.
                 var target = FirstAliveEnemy();
                 if (target == null) break;
-                actionLines = RetailMessage(MirrorMessageAddress, actor.Name, subjectName: target.Config.Name);
+                int rate = target.Config.MaxCallCount; // Byte 93 = retail Mirror success rate (%)
+                if (target.Config.BossFlag == 0 && (rate == 0 || _rng.Next(100) < rate))
+                {
+                    _mirroredEnemy = target.Config;
+                    actionLines = RetailMessage(MirrorMessageAddress, actor.Name, subjectName: target.Config.Name);
+                }
+                else
+                {
+                    actionLines = RetailMessage(MirrorFailMessageAddress, actor.Name, subjectName: target.Config.Name);
+                }
                 break;
             }
 
@@ -887,7 +914,8 @@ public sealed class BattleEngine
         else
         {
             _activePartyIndex = FirstAlivePartyIndex();
-            lines.AddRange(ExecuteEnemyTurns());
+            if (_skipFirstEnemyTurn) _skipFirstEnemyTurn = false;
+            else lines.AddRange(ExecuteEnemyTurns());
             ShowMessage(lines.ToArray(), Phase.ChooseCommand);
         }
     }
@@ -937,30 +965,64 @@ public sealed class BattleEngine
 
             int targetIdx = aliveParty[_rng.Next(aliveParty.Count)];
             var target = _state.Characters[targetIdx];
-            int raw = Math.Max(1, enemy.Config.Offense * 2 - target.EffectiveDefense(_items));
+            string[] retail = RetailActionMessage(enemy, action);
+            string joinedRetail = retail.Length > 0 ? string.Join(" ", retail) : "";
+            bool isPsiAttack = joinedRetail.Contains("PSI", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("PK ", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Fire", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Freeze", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Thunder", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Starstorm", StringComparison.OrdinalIgnoreCase);
+
+            // Retail enemy miss / target dodge check on physical attacks.
+            if (!isPsiAttack && enemy.Config.MissRate > 0 && _rng.Next(16) < Math.Min((int)enemy.Config.MissRate, 8))
+            {
+                if (retail.Length > 0) lines.AddRange(retail);
+                else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
+                lines.AddRange(RetailMessage(NarrowMissMessageAddress, enemy.Config.Name, subjectName: target.Name));
+                continue;
+            }
+
+            int targetDef = (targetIdx == 3 && _mirroredEnemy.HasValue)
+                ? _mirroredEnemy.Value.Defense
+                : target.EffectiveDefense(_items);
+            int raw = Math.Max(1, enemy.Config.Offense * 2 - targetDef);
             if (_defending[targetIdx]) raw = Math.Max(1, raw / 2);
             int blocked = 0;
-            if (_shield[targetIdx] != ShieldNone)
+            bool reflected = false;
+            if (isPsiAttack && _psychicShield[targetIdx] != ShieldNone)
+            {
+                reflected = _psychicShield[targetIdx] == PowerShield;
+                blocked = raw;
+                raw = 0;
+                if (--_psychicShieldHits[targetIdx] <= 0) _psychicShield[targetIdx] = ShieldNone;
+            }
+            else if (!isPsiAttack && _shield[targetIdx] != ShieldNone)
             {
                 int halved = Math.Max(1, raw / 2);
-                blocked = raw - halved;          // the damage the shield turned away
+                blocked = raw - halved;
                 raw = halved;
+                reflected = _shield[targetIdx] == PowerShield;
                 if (--_shieldHits[targetIdx] <= 0) _shield[targetIdx] = ShieldNone;
             }
-            int baseDmg = Math.Max(1, raw + _rng.Next(-1, 2));
-            var (enemyDmgMul, _) = _state.DifficultyMultipliers();
-            int dmg = Math.Max(1, (int)Math.Round(baseDmg * enemyDmgMul));
-            _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - dmg);
-            _screenShakeFrames = 12;
-            // The retail's own line for the enemy's action, out of the cartridge's battle action table.
-            string[] retail = RetailActionMessage(enemy, action);
+            if (raw > 0)
+            {
+                int baseDmg = Math.Max(1, raw + _rng.Next(-1, 2));
+                var (enemyDmgMul, _) = _state.DifficultyMultipliers();
+                int dmg = Math.Max(1, (int)Math.Round(baseDmg * enemyDmgMul));
+                _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - dmg);
+                _screenShakeFrames = 12;
+            }
             if (retail.Length > 0) lines.AddRange(retail);
             else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
-            // The power shield: "The damage that was blocked is then dealt back to the enemy." The
-            // retail's battle says nothing about it: the damage of a hit is shown in the hit points window,
-            // and the cartridge's own line for damage in words ("•<number> HP of damage / to <target>!") is
-            // the field's, not the battle's.
-            if (blocked > 0 && _shield[targetIdx] == PowerShield)
+
+            // Inflict retail status ailments when enemy action text names them.
+            if (joinedRetail.Contains("poison", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Poisoned;
+            else if (joinedRetail.Contains("nausea", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Nauseous;
+            else if (joinedRetail.Contains("cold", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Sniffling;
+            else if (joinedRetail.Contains("mushroom", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Mashroomized;
+
+            if (blocked > 0 && reflected)
             {
                 enemy.Hp = Math.Max(0, enemy.Hp - blocked);
                 _enemyFlashFrames = 14;

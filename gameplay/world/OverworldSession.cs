@@ -334,10 +334,10 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>Starts a multi-enemy encounter from <see cref="EnemyGroupTable"/>.</summary>
-    public void StartBattleGroup(int groupId)
+    public void StartBattleGroup(int groupId, byte swirlStyle = 0)
     {
         _battleWasActive = true;
-        _battle.StartGroup(_game.Display, groupId);
+        _battle.StartGroup(_game.Display, groupId, swirlStyle);
         PlayMusic(_battle.BattleMusicTrack);
     }
 
@@ -355,8 +355,9 @@ public sealed class OverworldSession : ITextScriptHost
             if (--_swirlFrames == 0 && _pendingBattleGroup >= 0)
             {
                 int gid = _pendingBattleGroup;
+                byte style = _swirlStyle;
                 _pendingBattleGroup = -1;
-                StartBattleGroup(gid);
+                StartBattleGroup(gid, style);
             }
             return;
         }
