@@ -527,7 +527,9 @@ Ordered by how visible the difference is.
    rolling PP odometer synchronization for battle PP-restoring items and PSI Magnet. Also verified in
    Wave 12: retail `A`/`B`/`C` letter suffixes for duplicate enemy species in battle, single-enemy target
    picker (`Phase.ChooseTarget`) for offensive battle items as well as PSI, and two-column Left/Right
-   cursor navigation in the overworld Goods window.
+   cursor navigation in the overworld Goods window. Also verified in Wave 13: ROM-driven reusable battle
+   tool detection (`ItemTable.IsReusableBattleItem` via `UseMask & 0x80 == 0`) plus `Counter-PSI unit`
+   (159), `Yogurt dispenser` (170), and `Defense shower` (184).
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

@@ -125,6 +125,14 @@ public sealed class ItemTable
     /// <summary>Whether the item is flagged non-transferable in retail (e.g., ATM card, Sound Stone).</summary>
     public static bool IsUngivable(ItemConfig item) => (item.UseMask & CannotGive) != 0;
 
+    /// <summary>
+    /// Whether a battle item (type 0x34/0x35) is reusable in retail ($D5:5000): bit 0x80 of UseMask marks
+    /// consumable battle items (Bottle rockets, Bombs, Sprays), while bit 0x80 clear marks reusable Jeff tools
+    /// (Bazooka, Shield killer, HP-sucker, Neutralizer, Defense shower, Counter-PSI unit, Slime generator).
+    /// </summary>
+    public static bool IsReusableBattleItem(ItemConfig item) =>
+        (item.Type is TypeBattleItem or TypeBattleItemAlt) && (item.UseMask & UseOnOthers) == 0;
+
     // The special effects byte 31 names for the items that can be used.
     public const byte EffectNone = 0;
     public const byte EffectRestorePp = 1;

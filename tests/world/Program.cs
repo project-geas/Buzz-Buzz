@@ -1924,6 +1924,14 @@ static bool HasVisiblePixels(byte[] rgba)
     var names12 = b12.ActiveEnemyDisplayNames();
     if (names12.Count < 2 || !names12[0].EndsWith(" A") || !names12[1].EndsWith(" B"))
         throw new InvalidOperationException($"Wave 12 duplicate enemy suffixes failed: [{string.Join(", ", names12)}].");
+
+    // Wave 13: ROM-driven IsReusableBattleItem (UseMask bit 0x80 clear = reusable Jeff tools; set = consumable).
+    foreach (int reusableId in new[] { 131, 132, 133, 134, 135, 136, 138, 139, 157, 195 })
+        if (!ItemTable.IsReusableBattleItem(it9.Read(reusableId)))
+            throw new InvalidOperationException($"Wave 13 reusable Jeff tool {reusableId} ({it9.Read(reusableId).Name}) was marked consumable.");
+    foreach (int consumableId in new[] { 144, 145, 146, 147, 148, 149, 150 })
+        if (ItemTable.IsReusableBattleItem(it9.Read(consumableId)))
+            throw new InvalidOperationException($"Wave 13 consumable battle item {consumableId} ({it9.Read(consumableId).Name}) was marked reusable.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

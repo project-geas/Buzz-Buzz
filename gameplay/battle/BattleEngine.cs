@@ -37,6 +37,9 @@ public sealed class BattleEngine
         /// <summary>Remaining Psychic Shield layers on this enemy (Starstorm pierces and strips 1 layer).</summary>
         public int PsychicShieldHits { get; set; }
 
+        /// <summary>Counter-PSI unit blocks this enemy from using PSI attacks.</summary>
+        public bool CantConcentrate { get; set; }
+
         /// <summary>
         /// The condition a power laid on the enemy: Flash "can make the enemy start crying uncontrollably",
         /// "become numb" or "feel strange", and Brain Shock "Makes one enemy feel strange".
@@ -191,6 +194,7 @@ public sealed class BattleEngine
     private const byte ShieldNone = 0, ShieldOfLight = 1, PowerShield = 2;
     private readonly byte[] _shield = new byte[4];
     private readonly bool[] _offenseBoost = new bool[4];
+    private readonly bool[] _defenseBoost = new bool[4];
     private EnemyConfig? _mirroredEnemy;
     private bool _skipFirstEnemyTurn;
     private bool _enemyAmbush;
@@ -344,6 +348,7 @@ public sealed class BattleEngine
             _psychicShield[i] = ShieldNone;
             _psychicShieldHits[i] = 0;
             _offenseBoost[i] = false;
+            _defenseBoost[i] = false;
         }
         _rollTickCounter = 0;
         _activePartyIndex = FirstAlivePartyIndex();
@@ -658,7 +663,7 @@ public sealed class BattleEngine
                     }
                     else if (item.Type is ItemTable.TypeBattleItem or ItemTable.TypeBattleItemAlt
                         && AliveEnemyCount > 1
-                        && item.ActionId is not (247 or 176 or 179 or 181))
+                        && item.ActionId is not (247 or 176 or 179 or 181 or 184))
                     {
                         _phase = Phase.ChooseTarget;
                         _subCursor = 0;
@@ -677,9 +682,6 @@ public sealed class BattleEngine
 
         return IsActive;
     }
-
-    /// <summary>Retail reusable Jeff battle tools that stay in the inventory after use.</summary>
-    private static bool IsReusableBattleTool(int itemId) => itemId is 145 or 146 or 149 or 150 or 151 or 152 or 153 or 154;
 
     private bool TickRollingHp()
     {
@@ -892,7 +894,7 @@ public sealed class BattleEngine
                         break;
                     case ItemTable.TypeBattleItem:
                     case ItemTable.TypeBattleItemAlt:
-                        if (!IsReusableBattleTool(itemId)) actor.Inventory[subChoice] = 0;
+                        if (!ItemTable.IsReusableBattleItem(item)) actor.Inventory[subChoice] = 0;
                         ApplyBattleItemEffect(actor, charIdx, item);
                         actionLines = RetailMessage(UsedItemMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
@@ -1153,6 +1155,12 @@ public sealed class BattleEngine
                 || joinedRetail.Contains("Freeze", StringComparison.OrdinalIgnoreCase)
                 || joinedRetail.Contains("Starstorm", StringComparison.OrdinalIgnoreCase);
 
+            if (isPsiAttack && enemy.CantConcentrate)
+            {
+                lines.Add($"@{enemy.DisplayName} couldn't concentrate!");
+                continue;
+            }
+
             // Retail enemy miss / Luck-based target dodge check on physical attacks.
             if (!isPsiAttack && enemy.Config.MissRate > 0 && _rng.Next(16) < Math.Min((int)enemy.Config.MissRate, 8))
             {
@@ -1172,6 +1180,7 @@ public sealed class BattleEngine
             int targetDef = (targetIdx == 3 && _mirroredEnemy.HasValue)
                 ? _mirroredEnemy.Value.Defense
                 : target.EffectiveDefense(_items);
+            if (_defenseBoost[targetIdx]) targetDef = (targetDef * 5) / 4;
             int raw = Math.Max(1, enemy.Config.Offense * 2 - targetDef);
             if (_defending[targetIdx]) raw = Math.Max(1, raw / 2);
             int blocked = 0;
@@ -1391,17 +1400,29 @@ public sealed class BattleEngine
                 foreach (var e in PsiEnemyTargets(PsiTarget.SingleRow)) e.Hp = Math.Max(0, e.Hp - _rng.Next(250, 351));
                 _enemyFlashFrames = 20;
                 break;
+            case 159: // Counter-PSI unit
+                target.CantConcentrate = true;
+                _enemyFlashFrames = 10;
+                break;
             case 160: // Shield killer
                 target.PsychicShieldHits = 0;
                 _enemyFlashFrames = 10;
                 break;
+            case 170: // Yogurt dispenser
+                target.Hp = Math.Max(0, target.Hp - _rng.Next(5, 16));
+                _enemyFlashFrames = 10;
+                break;
+            case 184: // Defense shower (party Defense up)
+                for (int i = 0; i < 4; i++) _defenseBoost[i] = true;
+                break;
             case 247: // Neutralizer (clears all shields and stat boosts on both sides)
-                foreach (var e in _activeEnemies) { e.PsychicShieldHits = 0; e.DefenseDown = false; }
+                foreach (var e in _activeEnemies) { e.PsychicShieldHits = 0; e.DefenseDown = false; e.CantConcentrate = false; }
                 for (int i = 0; i < 4; i++)
                 {
                     _shield[i] = ShieldNone; _shieldHits[i] = 0;
                     _psychicShield[i] = ShieldNone; _psychicShieldHits[i] = 0;
                     _offenseBoost[i] = false;
+                    _defenseBoost[i] = false;
                 }
                 break;
             case 161: // HP-sucker (single enemy)
