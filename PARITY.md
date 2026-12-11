@@ -531,7 +531,9 @@ Ordered by how visible the difference is.
    tool detection (`ItemTable.IsReusableBattleItem` via `UseMask & 0x80 == 0`) plus `Counter-PSI unit`
    (159), `Yogurt dispenser` (170), and `Defense shower` (184). Also verified in Wave 14: File Select
    `SoundMode` (`MonoMode` downmix in `SpcSynthesizer.Mix`), smart `AutoFight` ally healing & Jeff `Shoot`,
-   50% physical sleep wake-up, and all 8 retail `CommandPray` light outcomes.
+   50% physical sleep wake-up, and all 8 retail `CommandPray` light outcomes. Also verified in Wave 15:
+   enemy death `FinalAction` ($D5:9589 bytes 78–79, e.g. Territorial Oak 65 & Nuclear Reactor Robot 64)
+   and live Godot `RetailAudio.MonoMode`.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

@@ -13,10 +13,12 @@ public partial class RetailAudio : Node
 {
     private AudioStreamPlayer _player = null!;
     private AudioStreamGeneratorPlayback? _playback;
+    private SpcSynthesizer? _synth;
     private NspcPlayer? _nspc;
     private short[] _pcmBuffer = new short[2048];
     private const int MaxFramesPerTick = 1024;
     private int _currentSong = -1;
+    private bool _monoMode;
 
     public override void _Ready()
     {
@@ -31,13 +33,23 @@ public partial class RetailAudio : Node
 
     public float Volume { get; set; } = 1f;
 
+    public bool MonoMode
+    {
+        get => _monoMode;
+        set { _monoMode = value; if (_synth != null) _synth.MonoMode = value; }
+    }
+
     public void PlaySong(int songId, bool forceRestart = false)
     {
         if ((!forceRestart && songId == _currentSong) || songId <= 0) return;
         var content = GetNodeOrNull<RetailContent>("/root/RetailContent");
         if (content == null || !content.Installed) return;
 
-        _nspc ??= new NspcPlayer(new SpcSynthesizer(new SpcPackTable(content.Rom)));
+        if (_nspc == null)
+        {
+            _synth = new SpcSynthesizer(new SpcPackTable(content.Rom)) { MonoMode = _monoMode };
+            _nspc = new NspcPlayer(_synth);
+        }
         if (!_nspc.Play(songId)) return;
 
         _currentSong = songId;

@@ -1943,6 +1943,26 @@ static bool HasVisiblePixels(byte[] rgba)
     for (int i = 0; i < monoBuf.Length; i += 2)
         if (monoBuf[i] != monoBuf[i + 1])
             throw new InvalidOperationException($"Wave 14 MonoMode sample {i / 2} diverged: L={monoBuf[i]}, R={monoBuf[i + 1]}.");
+
+    // Wave 15: Enemy FinalAction ($D5:9589 bytes 78-79) — Territorial Oak (81 -> 65) & Nuclear Reactor Robot (14 -> 64).
+    var en15 = new EnemyTable(rom);
+    if (en15.Read(81).FinalAction != 65 || en15.Read(14).FinalAction != 64)
+        throw new InvalidOperationException($"Wave 15 FinalAction mismatch: Oak={en15.Read(81).FinalAction}, Reactor={en15.Read(14).FinalAction}.");
+
+    var g15 = new EarthBoundGame(rom);
+    var st15 = GameState.CreateNew(0, 0, 0, 0);
+    st15.Leader.Level = 50;
+    st15.Leader.Experience = exp6.RequiredExp(1, 50);
+    st15.Leader.MaxHp = 300;
+    st15.Leader.Hp = 300;
+    st15.Leader.Offense = 255;
+    var b15 = new BattleEngine(st15, en15, groups12, it9, new PsiTable(rom), exp6,
+        new BattleSprites(rom), new BattleBackgrounds(rom), new TextWindow(g15), seed: 1);
+    b15.Start(g15.Display, enemyId: 81); // Territorial Oak
+    b15.StepFrame(g15.Display, EarthBoundGame.ButtonA); // dismiss intro
+    b15.StepFrame(g15.Display, EarthBoundGame.ButtonA); // Bash -> defeats Territorial Oak -> FinalAction burst!
+    if (b15.Result != BattleEngine.Outcome.Victory || st15.Leader.Hp >= 300)
+        throw new InvalidOperationException($"Wave 15 Territorial Oak FinalAction did not trigger on death (Result={b15.Result}, HP={st15.Leader.Hp}).");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
