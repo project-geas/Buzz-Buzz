@@ -41,6 +41,12 @@ public interface ITextScriptHost
     /// </summary>
     void OpenPartyList() { }
 
+    /// <summary>
+    /// The shopkeeper's line, said when the player buys the Lucky sandwich (item 226): the retail's own
+    /// chatter table at $C5:00E1, and the line whose flag the game has set.
+    /// </summary>
+    string ShopChatterLine() => "";
+
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
     void OpenAmountPrompt() { }
 
@@ -88,6 +94,26 @@ public sealed class TextScriptInterpreter
 
     private int _pauseFrames;
     private int _pricedItem;
+
+    /// <summary>
+    /// The Lucky sandwich (item 226), the one the shopkeeper has a line for: the retail's own shop script
+    /// tests the item it has just handed over and, when it is that one, runs its chatter.
+    /// </summary>
+    private const int LuckySandwichItemId = 226;
+
+    /// <summary>The shopkeeper's line, said when the player buys the Lucky sandwich.</summary>
+    private string _chatter = "";
+
+    /// <summary>
+    /// The shopkeeper's line, said when the player buys the Lucky sandwich, and cleared once it has been
+    /// shown. The retail's own shop script says it after the purchase.
+    /// </summary>
+    public string TakeChatter()
+    {
+        string line = _chatter;
+        _chatter = "";
+        return line;
+    }
     private int _pricedPrice;
     private bool _waitingForButton;
     private bool _waitingForChoice;
@@ -1326,6 +1352,14 @@ public sealed class TextScriptInterpreter
         int itemId = item != 0 ? item : _pricedItem;
         for (int i = 0; i < target.Inventory.Length; i++)
             if (target.Inventory[i] == 0) { target.Inventory[i] = (byte)itemId; return; }
+        // The Lucky sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own shop
+        // script tests the item it has just handed over and, when it is that one, runs the chatter
+        // ($C5:E3C9), which picks a line out of the table at $C5:00E1.
+        if (itemId == LuckySandwichItemId)
+        {
+            string line = _host.ShopChatterLine();
+            if (line.Length > 0) _chatter = line;
+        }
     }
 
     /// <summary>Takes the item from the character; an item of 0 is the item the script priced.</summary>

@@ -623,6 +623,11 @@ Ordered by how visible the difference is.
    two columns, while the port shows a line of names in a plain dialogue box. That picture is cut off at
    the bottom of the page, so whether the party cards stay on the screen while the list is open is not
    known.
+   The window the *engine* opens for the retail's scripts is the retail's own, though: it is the list
+   window, the one $19 $19 opens, and the working register says which list it is — one is the items to
+   sell and zero the party's members. The port reads that register, so the shop's sell list offers the
+   items the member the script named with $19 $10, and the party list the gift script opens offers the
+   party.
 13. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
    the port can hold.** The cartridge's words for the conditions are "colds, sunstroke, falling asleep,
    uncontrollable crying, and feeling strange", "being diamondized and paralysis" and the unconsciousness a
@@ -656,16 +661,19 @@ Ordered by how visible the difference is.
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
    `CommandSpy` elemental weakness and held-present reporting.
-17. **The shop's chatter and the department store's stock list are still missing.** The shop script holds a
-   chain of random lines for the Lucky Sandwich: it runs only when the item in the argument register is 226
-   ($C5:E3BC compares it with $E2), and the chain at $C5:E3C9 is a weighted random walk — a random number
-   ($1D $21) compared with a fixed value ($18 $07), and each branch either falls through to the next step or
-   jumps to one of five small scripts ($C5:E408 to $C5:E427) that each set a different value ($E3 to $E7) and
-   end. What those five values mean, and what the shopkeeper says for each, has not been found, so the port
-   says nothing when the Lucky Sandwich is bought. The department store's stock list is the script at
-   $C5:8000: it opens a window and then adds the stock as a choice menu, one entry per thing, but the names
-   are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI", "TKSyZyUTI" where the
-   retail's words would be — and the encoding has not been found, so the port cannot show the stock names.
+17. **The department store's stock list is still missing.** The shop's chatter is the cartridge's own now:
+   the lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
+   flag and the address of the script that says it — "Hello. May I help you?", "Hello there!", "Hey dudes!
+   It's summer!", "Hello, may I take your order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's
+   your mom and dad?", "We've got some really spectacular things!", "We serve water, rice gruel and those
+   sorts of things.", "Welcome, welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the
+   flags as the player goes about, and the port says the line of the first entry whose flag is set, so the
+   shopkeeper greets the player differently depending on where they are. The shop's own script ($C5:E3BC)
+   hands the Lucky sandwich over and the port says the line then. The department store's stock list is the
+   script at $C5:8000: it opens a window and then adds the stock as a choice menu, one entry per thing, but
+   the names are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI",
+   "TKSyZyUTI" where the retail's words would be — and the encoding has not been found, so the port
+   cannot show the stock names.
 18. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
    the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
    player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.

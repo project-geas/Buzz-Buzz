@@ -72,6 +72,26 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"Retail ATM choice labels mismatch: {string.Join(", ", atmLabels)}");
     Console.WriteLine("retail choice menus: shop Buy/Sell and ATM Withdrawal/Deposit read from the cartridge OK");
 
+    // [[vault:v1:d1e2b9f3-d1e4-4e26-9b40-b0d0c4c1b3e1]] sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own chatter
+    // table at $C5:00E1, and the line whose flag the game has set.
+    var chatter = new ShopChatter(rom);
+    var chatterLines = chatter.Lines();
+    if (chatterLines.Count < 10)
+        throw new InvalidOperationException($"The retail shop chatter holds {chatterLines.Count} lines, expected the cartridge's fourteen.");
+    if (chatterLines[0].Flag != 0x02)
+        throw new InvalidOperationException($"The retail shop chatter's first line answers to flag ${chatterLines[0].Flag:X2}, expected $02.");
+    // The line the shopkeeper says is the one the game has flagged: the retail walks its table and takes
+    // the first entry whose flag is set.
+    state.SetFlag(0x03, true);
+    var spoken = chatter.LineFor(flag => state.GetFlag(flag));
+    if (spoken is null || spoken.Value.Flag != 0x03)
+        throw new InvalidOperationException("The retail shop chatter did not pick the line whose flag is set.");
+    state.SetFlag(0x03, false);
+    var chatterLine = TextScriptInterpreter.FieldLine(rom, state, spoken.Value.ScriptAddress, "Ness");
+    if (chatterLine.Length == 0)
+        throw new InvalidOperationException("The retail shop chatter's line said nothing.");
+
+
     // The retail's ATM runs its own script (TPT 1375, $C6:2D30): it asks for the amount of a withdrawal or
     // a deposit, moves the money and says what it did.
     {

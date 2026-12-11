@@ -51,6 +51,7 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly ShopMenu _shopMenu;
     private readonly AtmMenu _atmMenu;
     private readonly ItemListMenu _itemList;
+    private readonly ShopChatter _shopChatter;
     private readonly AmountPrompt _amountPrompt;
     private readonly PhoneMenu _phoneMenu;
     private readonly StorageMenu _storageMenu;
@@ -146,6 +147,7 @@ public sealed class OverworldSession : ITextScriptHost
         _shopMenu = new ShopMenu(state, _shops, _items, _window);
         _atmMenu = new AtmMenu(state, _window);
         _itemList = new ItemListMenu(state, _items, _window);
+        _shopChatter = new ShopChatter(game.Rom);
         _amountPrompt = new AmountPrompt(_window);
         _phoneMenu = new PhoneMenu(state, _phones, _expTable, _saves, _window, RunTextScript);
         _storageMenu = new StorageMenu(state, _items, _window);
@@ -504,6 +506,10 @@ public sealed class OverworldSession : ITextScriptHost
         {
             _textScripts.StepFrame(pressed);
             RenderDialogueIfChanged();
+            // The shopkeeper's line, said when the player buys the Lucky sandwich. The retail's own shop
+            // script says it after the purchase.
+            string chatter = _textScripts.TakeChatter();
+            if (chatter.Length > 0) _window.DrawDialogue(new[] { chatter }, showPrompt: true);
         }
         else if (_menu.IsOpen)
         {
@@ -1113,6 +1119,18 @@ public sealed class OverworldSession : ITextScriptHost
     /// of the party's members.
     /// </summary>
     public void OpenPartyList() => _itemList.Open(0, _state.Leader.Id);
+
+    /// <summary>
+    /// The shopkeeper's line, said when the player buys the Lucky sandwich: the retail's own chatter table
+    /// at $C5:00E1, and the line whose flag the game has set.
+    /// </summary>
+    public string ShopChatterLine()
+    {
+        var line = _shopChatter.LineFor(flag => _state.GetFlag(flag));
+        if (line is null) return "";
+        // The line is the cartridge's own script, run the way the retail runs it.
+        return TextScriptInterpreter.FieldLine(_game.Rom, _state, line.Value.ScriptAddress, _state.Leader.Name);
+    }
 
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
     public void OpenAmountPrompt() => _amountPrompt.Open();
