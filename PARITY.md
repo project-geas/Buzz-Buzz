@@ -500,11 +500,14 @@ Ordered by how visible the difference is.
    random. The port keeps only the warm light, which heals the party, and shows no line for the outcome. The
    port's prayer used to hurt Giygas by a made-up amount; nothing in the cartridge or the guide says that it
    does, so that is gone.
-3. **The battle's PSI list is still the port's own shape.** The names are the cartridge's own and the
-   level of each power is now the retail's own Greek letter out of the cartridge's font, but the retail's
-   battle PSI menu is a screen the guide does not picture and the cartridge's code for it has not been read,
-   so the port keeps its own arrangement of the list and its own "(6PP)" for the cost, where the retail
-   writes "PP Cost:" and what the power aims at.
+3. **The battle's PSI list** now uses retail's split-window layout (`TextWindow.DrawBattlePsiMenu`):
+   top-left target wording (`$C3:F124`) + `"PP Cost:"` (`$C3:F11C`) box, top-right power list with the
+   acting character's name in the top border and Greek level letters (`α β γ Σ Ω`) aligned in the retail
+   column with the cursor right in front of the level mark, and the bottom rolling HP/PP party cards
+   preserved. Also verified in Wave 6: ROM per-character stat growth rates (`$D5:EA5B`, keeping Jeff at
+   0 PP), retail field status damage scripts (`$EF:7768`/`$EF:7787`/`$EF:77B1`/`$EF:77DB`), two-column
+   overworld Goods window (`TextWindow.DrawGoodsMenu`), `SingleRow` PSI Fire targeting by enemy type,
+   Starstorm Psychic Shield layer strip, and battle Homesickness turn-skip.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

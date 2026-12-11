@@ -33,6 +33,9 @@ public sealed class BattleEngine
         /// <summary>Defense Down "Decreases an enemy's Defense" for the battle.</summary>
         public bool DefenseDown { get; set; }
 
+        /// <summary>Remaining Psychic Shield layers on this enemy (Starstorm pierces and strips 1 layer).</summary>
+        public int PsychicShieldHits { get; set; }
+
         /// <summary>
         /// The condition a power laid on the enemy: Flash "can make the enemy start crying uncontrollably",
         /// "become numb" or "feel strange", and Brain Shock "Makes one enemy feel strange".
@@ -690,7 +693,12 @@ public sealed class BattleEngine
 
         string actionMsg = "";
         string[] actionLines = Array.Empty<string>();
-        switch (command)
+        // Retail Homesickness: 1/8 chance per turn for a homesick character to lose their turn thinking of home.
+        if (actor.HasAilment(StatusAilment.Homesick) && command != CommandRunAway && _rng.Next(8) == 0)
+        {
+            actionLines = new[] { $"@{actor.Name} suddenly thought about", "home and missed a turn!" };
+        }
+        else switch (command)
         {
             case CommandBash:
             case CommandShoot:
@@ -1126,13 +1134,27 @@ public sealed class BattleEngine
                 int nextLevelExp = _expTable.RequiredExp(ch.Id, ch.Level + 1);
                 if (nextLevelExp <= 0 || ch.Experience < nextLevelExp) break;
                 ch.Level++;
-                ch.MaxHp += 6;
+                var growth = _expTable.ReadGrowthRates(ch.Id);
+                ch.Offense = GrowStat(ch.Offense, growth.Offense, ch.Level);
+                ch.Defense = GrowStat(ch.Defense, growth.Defense, ch.Level);
+                ch.Speed = GrowStat(ch.Speed, growth.Speed, ch.Level);
+                ch.Guts = GrowStat(ch.Guts, growth.Guts, ch.Level);
+                ch.Vitality = GrowStat(ch.Vitality, growth.Vitality, ch.Level);
+                ch.Iq = GrowStat(ch.Iq, growth.Iq, ch.Level);
+                ch.Luck = GrowStat(ch.Luck, growth.Luck, ch.Level);
+
+                // Retail HP tracks 15 * Vitality; PP tracks 5 * IQ (Jeff never gains PP).
+                int hpTarget = ch.Vitality * 15;
+                int hpGain = hpTarget > ch.MaxHp ? Math.Max(1, hpTarget - ch.MaxHp) : _rng.Next(1, 4);
+                ch.MaxHp = (ushort)Math.Min(999, ch.MaxHp + hpGain);
                 ch.Hp = ch.MaxHp;
-                ch.MaxPp += 2;
-                ch.Pp = ch.MaxPp;
-                ch.Offense = (byte)Math.Min(255, ch.Offense + 2);
-                ch.Defense = (byte)Math.Min(255, ch.Defense + 1);
-                ch.Speed = (byte)Math.Min(255, ch.Speed + 1);
+                if (ch.Id != 3)
+                {
+                    int ppTarget = ch.Iq * 5;
+                    int ppGain = ppTarget > ch.MaxPp ? Math.Max(1, ppTarget - ch.MaxPp) : _rng.Next(0, 3);
+                    ch.MaxPp = (ushort)Math.Min(999, ch.MaxPp + ppGain);
+                    ch.Pp = ch.MaxPp;
+                }
                 leveledUp = true;
                 levelName = ch.Name;
                 newLevel = ch.Level;
@@ -1167,6 +1189,15 @@ public sealed class BattleEngine
     }
 
     private void LearnUnlockedPsi(CharacterState ch) => _psi.TeachPowers(ch);
+
+    private byte GrowStat(byte current, byte rate, int level)
+    {
+        int expected = rate * (level - 1) - (current - 2) * 10;
+        if (expected <= 0) return current;
+        int gain = (expected * _rng.Next(7, 11)) / 50;
+        if (gain == 0 && expected >= 10) gain = 1;
+        return (byte)Math.Min(255, current + gain);
+    }
 
     /// <summary>
     /// Applies what an item does when it is used. The item's own row says how much it restores (byte 32
@@ -1380,8 +1411,11 @@ public sealed class BattleEngine
             case PsiEffectKind.Damage:
             {
                 int amount = PsiAmount(effect);
+                bool isStarstorm = psi.Name.Contains("Starstorm", StringComparison.OrdinalIgnoreCase);
                 foreach (var enemy in PsiEnemyTargets(effect.Target))
                 {
+                    if (isStarstorm && enemy.PsychicShieldHits > 0)
+                        enemy.PsychicShieldHits--;
                     enemy.Hp = Math.Max(0, enemy.Hp - amount);
                     _enemyFlashFrames = 14;
                 }
@@ -1529,8 +1563,15 @@ public sealed class BattleEngine
         switch (target)
         {
             case PsiTarget.AllEnemies:
-            case PsiTarget.SingleRow:
                 targets.AddRange(alive);
+                break;
+            case PsiTarget.SingleRow:
+                if (alive.Count > 0)
+                {
+                    int rowEnemyId = alive[0].Config.Id;
+                    foreach (var enemy in alive)
+                        if (enemy.Config.Id == rowEnemyId) targets.Add(enemy);
+                }
                 break;
             case PsiTarget.TwoEnemies:
             case PsiTarget.ThreeEnemies:
@@ -1567,21 +1608,26 @@ public sealed class BattleEngine
 
     private void DrawPsiSubmenu()
     {
-        var powers = BattlePowers(_state.Characters[CurrentCharIndex()]);
+        var actor = _state.Characters[CurrentCharIndex()];
+        var powers = BattlePowers(actor);
         if (powers.Count == 0)
         {
             _window.DrawBattleScreen(new[] { _items.EmptyListName() }, -1, true, ActivePartyMembers(), _activePartyIndex);
             return;
         }
-        int start = Math.Clamp(_subCursor - 1, 0, Math.Max(0, powers.Count - 4));
-        int count = Math.Min(4, powers.Count - start);
-        var lines = new string[count];
-        for (int i = 0; i < count; i++)
-        {
-            var psi = _psi.Read(powers[start + i]);
-            lines[i] = $"{_psi.ListName(powers[start + i])} ({psi.PpCost}PP)";
-        }
-        _window.DrawBattleScreen(lines, _subCursor - start, false, ActivePartyMembers(), _activePartyIndex);
+        var names = new List<string>(powers.Count);
+        foreach (int row in powers) names.Add(_psi.ListName(row));
+        int index = Math.Clamp(_subCursor, 0, powers.Count - 1);
+        int selectedRow = powers[index];
+        _window.DrawBattlePsiMenu(
+            actor.Name,
+            names,
+            index,
+            _psi.TargetText(selectedRow),
+            _psi.PpCostLabel(),
+            _psi.Read(selectedRow).PpCost,
+            ActivePartyMembers(),
+            _activePartyIndex);
     }
 
     private void DrawGoodsSubmenu()

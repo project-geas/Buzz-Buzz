@@ -610,18 +610,28 @@ public sealed class OverworldSession : ITextScriptHost
         {
             _trailHead = (_trailHead + 1) & 63;
             _trail[_trailHead] = (_state.LeaderX, _state.LeaderY, _state.LeaderDirection);
-            if ((_walkTicks % 90) == 0)
+            if ((_walkTicks % 180) == 0 && !_textScripts.IsRunning && !_menu.IsOpen)
             {
                 foreach (byte pid in _state.Party)
                 {
                     if (pid is >= 1 and <= 4)
                     {
                         var ch = _state.Characters[pid - 1];
-                        if (ch.Hp > 1 && (ch.HasAilment(StatusAilment.Poisoned)
-                            || ch.HasAilment(StatusAilment.Sunstroke)
-                            || ch.HasAilment(StatusAilment.Sniffling)
-                            || ch.HasAilment(StatusAilment.Mashroomized)))
-                            ch.Hp--;
+                        int scriptAddr = ch.HasAilment(StatusAilment.Poisoned) ? 0xEF7787
+                            : ch.HasAilment(StatusAilment.Sunstroke) ? 0xEF7768
+                            : ch.HasAilment(StatusAilment.Nauseous) ? 0xEF77B1
+                            : ch.HasAilment(StatusAilment.Sniffling) ? 0xEF77DB
+                            : 0;
+                        if (scriptAddr != 0 && ch.Hp > 1)
+                        {
+                            int dmg = Math.Min(ch.Hp - 1, Random.Shared.Next(2, 6));
+                            ch.Hp -= (ushort)dmg;
+                            _textScripts.Start(scriptAddr);
+                            _textScripts.ActorName = ch.Name;
+                            _textScripts.SubjectName = ch.Name;
+                            _textScripts.WorkingRegister = (uint)dmg;
+                            break;
+                        }
                     }
                 }
             }

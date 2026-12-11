@@ -731,6 +731,79 @@ public sealed class TextWindow
     }
 
     /// <summary>
+    /// Draws EarthBound's retail battle PSI menu: target and "PP Cost:" box in the top-left, the acting
+    /// character's power list with Greek level marks in the top-right (name written into the top border),
+    /// and the bottom rolling HP/PP party cards, leaving the enemy and battle background clear.
+    /// </summary>
+    public void DrawBattlePsiMenu(
+        string actorName,
+        IReadOnlyList<string> psiNames,
+        int cursorIndex,
+        string targetText,
+        string ppCostLabel,
+        int ppCost,
+        IReadOnlyList<State.CharacterState> party,
+        int activeIndex)
+    {
+        BeginBuild();
+        int tile = SolidBlackTile + 1;
+
+        DrawFrame(FieldPsiTargetLeft, 10, FieldPsiTargetRight, 60, ref tile);
+        DrawString(targetText, FieldPsiTargetLeft + 6, 16, palette: 0, ref tile);
+        DrawString($"{ppCostLabel}  {ppCost}", FieldPsiTargetLeft + 6, 36, palette: 0, ref tile);
+
+        DrawFrame(FieldPsiBoxLeft, 10, FieldPsiBoxRight, 84, ref tile);
+        FillRect(FieldPsiNameX - 3, 10, Measure(actorName) + 6, 4, WindowBlack, ref tile);
+        DrawString(actorName, FieldPsiNameX, 7, palette: 0, ref tile);
+
+        int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
+        int count = Math.Min(FieldPsiListRows, psiNames.Count - start);
+        for (int i = 0; i < count; i++)
+        {
+            int y = FieldPsiListTop + i * 16;
+            string entry = psiNames[start + i];
+            DrawPowerName(entry, FieldPsiNameX, y, ref tile);
+            DrawPowerMark(entry, FieldPsiMarkX, y, ref tile);
+            if (start + i == cursorIndex) DrawCursor(FieldPsiMarkX - MarkCursorGap, y + 3, ref tile);
+        }
+
+        DrawPartyCards(party, activeIndex, BattlePartyCardTop, BattlePartyCardLeft, BattlePartyCardWidth, BattlePartyCardPitch, ref tile);
+        Upload();
+    }
+
+    /// <summary>
+    /// Draws EarthBound's retail two-column Goods window (up to 14 bag items in 7 rows × 2 columns) with the
+    /// character's name written into the top border and the party HP/PP cards along the bottom.
+    /// </summary>
+    public void DrawGoodsMenu(
+        string memberName,
+        IReadOnlyList<string> itemNames,
+        int cursorIndex,
+        IReadOnlyList<State.CharacterState> party)
+    {
+        BeginBuild();
+        int tile = SolidBlackTile + 1;
+
+        DrawFrame(16, 16, 239, 143, ref tile);
+        FillRect(25, 16, Measure(memberName) + 6, 4, WindowBlack, ref tile);
+        DrawString(memberName, 28, 13, palette: 0, ref tile);
+
+        int count = Math.Min(14, itemNames.Count);
+        for (int i = 0; i < count; i++)
+        {
+            int col = i / 7;
+            int row = i % 7;
+            int x = col == 0 ? 32 : 136;
+            int y = 24 + row * 16;
+            if (i == cursorIndex) DrawCursor(x - 10, y + 3, ref tile);
+            DrawString(itemNames[i], x, y, palette: 0, ref tile);
+        }
+
+        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        Upload();
+    }
+
+    /// <summary>
     /// Draws the name of a power: the name in the game's own font, the way the retail writes it.
     /// </summary>
     private void DrawPowerName(string entry, int x, int y, ref int tile)
