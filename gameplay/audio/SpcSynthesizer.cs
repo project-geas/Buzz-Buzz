@@ -80,6 +80,9 @@ public sealed class SpcSynthesizer
     private readonly float[] _firHistR = new float[8];
     private int _firIdx;
 
+    /// <summary>When true (File Select SoundMode == 1 / Mono), downmixes stereo output to mono.</summary>
+    public bool MonoMode { get; set; }
+
     public void ConfigureEcho(byte enableMask, sbyte volL, sbyte volR)
     {
         _echoEnableMask = enableMask;
@@ -366,8 +369,16 @@ public sealed class SpcSynthesizer
                 right += filtR * _echoVolR;
             }
 
-            stereoInterleaved[f * 2] = (short)Math.Clamp((int)left, -32768, 32767);
-            stereoInterleaved[f * 2 + 1] = (short)Math.Clamp((int)right, -32768, 32767);
+            short outL = (short)Math.Clamp((int)left, -32768, 32767);
+            short outR = (short)Math.Clamp((int)right, -32768, 32767);
+            if (MonoMode)
+            {
+                short mono = (short)((outL + outR) >> 1);
+                outL = mono;
+                outR = mono;
+            }
+            stereoInterleaved[f * 2] = outL;
+            stereoInterleaved[f * 2 + 1] = outR;
         }
     }
 }

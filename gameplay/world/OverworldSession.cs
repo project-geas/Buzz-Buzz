@@ -134,7 +134,7 @@ public sealed class OverworldSession : ITextScriptHost
         _psi = new PsiTable(game.Rom);
         _expTable = new ExpTable(game.Rom);
         _audioPacks = new SpcPackTable(game.Rom);
-        _synth = new SpcSynthesizer(_audioPacks);
+        _synth = new SpcSynthesizer(_audioPacks) { MonoMode = state.SoundMode == 1 };
         _battleSprites = new BattleSprites(game.Rom);
         _battleBackgrounds = new BattleBackgrounds(game.Rom);
         _window = new TextWindow(game);
