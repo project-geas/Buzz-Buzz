@@ -441,7 +441,10 @@ Ordered by how visible the difference is.
    enemy's Psychic Shield strength is still missing. "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
    Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
    nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
-   it. The overworld's PSI info screen now shows the cartridge's own description of the power the cursor is
+   it. What each power aims at is the cartridge's own: the PP table's row for the power names the target out
+   of the retail's ten target words ($C3:F124), and PSI Fire is "To row of foes", PSI Freeze "To one
+   enemy" and PSI Thunder "To enemy", so the port asks the player which enemy Freeze reaches and hits one
+   row of foes with Fire. The overworld's PSI info screen now shows the cartridge's own description of the power the cursor is
    on, and it is built the way the retail's own screen is: the kind of power ("Offense", "Recover", "Assist"
    or "Other") in a tab beside the character's name, what the power aims at and what it costs in a box on the
    left — the cartridge's own words, "To all enemies" and "PP Cost:  10" — and the character's own powers of
