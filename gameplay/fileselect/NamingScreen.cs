@@ -467,8 +467,8 @@ public sealed class NamingScreen
         else
         {
             for (int i = 0; i < 4; i++)
-                _sprites.Draw(display.Video, SpriteGroups[i], direction: 4, walkFrame, screenX: 48 + i * 52, screenY: 50, priority: 3);
-            _sprites.Draw(display.Video, SpriteGroups[4], direction: 4, walkFrame, screenX: 24, screenY: 88, priority: 3);
+                _sprites.Draw(display.Video, SpriteGroups[i], direction: 4, walkFrame, screenX: 24, screenY: 40 + i * 32, priority: 3);
+            _sprites.Draw(display.Video, SpriteGroups[4], direction: 4, walkFrame, screenX: 136, screenY: 40, priority: 3);
         }
     }
 

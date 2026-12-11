@@ -1377,7 +1377,9 @@ static bool HasVisiblePixels(byte[] rgba)
         // cartridge gives them: the Life-Up and Heal his level gates gave him, and the Teleport he was granted.
         state.Leader.Pp = 10;
         state.Leader.Hp = 10;
-        Step(1, pressed: EarthBoundGame.ButtonA);      // Lifeup alpha: the hit points come back
+        Step(1, pressed: EarthBoundGame.ButtonA);      // Lifeup alpha -> ally target picker (when Party.Count > 1)
+        if (state.Party.Count > 1)
+            Step(1, pressed: EarthBoundGame.ButtonA);  // confirm Ness as target
         if (state.Leader.Hp <= 10 || state.Leader.Pp != 5)
             throw new InvalidOperationException($"The field PSI page did not use Lifeup alpha: {state.Leader.Hp} HP, {state.Leader.Pp} PP.");
         Step(1, pressed: EarthBoundGame.ButtonA);      // close the message
@@ -1700,6 +1702,54 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException("Retail key items (ATM card, Sound Stone, Bicycle) must be marked undroppable.");
     if (ItemTable.IsUndroppable(it.Read(88)))
         throw new InvalidOperationException("Cookie (88) must be droppable.");
+}
+
+// Wave 5: Equip slot picker (equip + retail "None" unequip), field PSI ally targeting, and OverworldMap.IsHighPriority.
+{
+    var w5Game = new EarthBoundGame(rom);
+    var w5State = GameState.CreateNew(0, 0, 0, 0);
+    w5State.Party.Add(2); // Paula joins
+    w5State.Leader.EquippedWeapon = 0;
+    w5State.Leader.Inventory[0] = 17; // Cracked bat
+    w5State.Leader.Pp = 20;
+    w5State.Leader.LearnedPsi.Add(23); // Lifeup alpha
+    w5State.Characters[1].MaxHp = 100;
+    w5State.Characters[1].Hp = 10;
+
+    var w5Items = new ItemTable(rom);
+    var w5Psi = new PsiTable(rom);
+    var w5Scripts = new TextScriptInterpreter(rom, w5State);
+    var w5Menu = new OverworldMenu(w5State, rom, w5Items, new ExpTable(rom), new PsiTeleportTable(rom), w5Psi,
+        new TextWindow(w5Game), w5Scripts, _ => { });
+
+    // Equip Cracked bat via Equip -> Weapons -> Cracked bat, then unequip via Equip -> Weapons -> None.
+    w5Menu.Open();
+    w5Menu.Step(EarthBoundGame.ButtonRight); // Goods
+    w5Menu.Step(EarthBoundGame.ButtonDown);  // Equip
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Page.Equip (Weapons)
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Page.EquipSlot (cursor on Cracked bat)
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Equip Cracked bat
+    if (w5State.Leader.EquippedWeapon != 17 || w5State.Leader.Inventory[0] != 0)
+        throw new InvalidOperationException("Wave 5 EquipSlot did not equip Cracked bat from bag.");
+
+    w5Menu.Open();
+    w5Menu.Step(EarthBoundGame.ButtonRight); // Goods
+    w5Menu.Step(EarthBoundGame.ButtonDown);  // Equip
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Page.Equip (Weapons)
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Page.EquipSlot (cursor on "None" since bag has no weapons)
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Unequip via retail "None"
+    if (w5State.Leader.EquippedWeapon != 0 || w5State.Leader.Inventory[0] != 17)
+        throw new InvalidOperationException("Wave 5 EquipSlot 'None' did not unequip Cracked bat back to bag.");
+
+    // Field PSI ally targeting: Ness casts Lifeup alpha on Paula (cursor starts on Ness -> Down to Paula -> A).
+    w5Menu.Open();
+    w5Menu.Step(EarthBoundGame.ButtonDown);  // PSI
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Page.Psi (Lifeup alpha)
+    w5Menu.Step(EarthBoundGame.ButtonA);     // Page.PsiTarget (default Ness)
+    w5Menu.Step(EarthBoundGame.ButtonDown);  // target Paula
+    w5Menu.Step(EarthBoundGame.ButtonA);     // cast on Paula
+    if (w5State.Characters[1].Hp <= 10)
+        throw new InvalidOperationException($"Wave 5 field PSI ally targeting did not heal Paula (HP={w5State.Characters[1].Hp}).");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

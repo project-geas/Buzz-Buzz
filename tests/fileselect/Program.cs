@@ -253,6 +253,8 @@ if (args.Length > 0)
         NamingFrames(1, EarthBoundGame.ButtonA);
     }
     if (naming.Step != 7) throw new InvalidOperationException($"The naming screen ended on step {naming.Step}, expected the confirmation.");
+    NamingFrames(2);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "naming-confirm.rgba"), namingGame.Display.Video.Render().Pixels);
     NamingFrames(1, EarthBoundGame.ButtonB);
     if (naming.Step != 0) throw new InvalidOperationException("The B button did not start the name entry screens over again.");
     Console.WriteLine("naming screen: Don't Care presets, empty name refused, B erases, confirmation starts over");

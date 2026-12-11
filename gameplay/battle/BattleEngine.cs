@@ -628,7 +628,22 @@ public sealed class BattleEngine
                 }
                 else if (slots.Count > 0 && (pressed & EarthBoundGame.ButtonA) != 0)
                 {
-                    ExecutePlayerCommand(CommandGoods, slots[_subCursor]);
+                    int slotIdx = slots[_subCursor];
+                    var actor = _state.Characters[CurrentCharIndex()];
+                    var item = _items.Read(actor.Inventory[slotIdx]);
+                    var members = ActivePartyMembers();
+                    if (item.Type == ItemTable.TypeMedicine && ItemTable.Medicine(item.Id) is not null && members.Count > 1)
+                    {
+                        _phase = Phase.ChooseAllyTarget;
+                        _subCursor = Math.Clamp(_activePartyIndex, 0, members.Count - 1);
+                        _targetCommand = CommandGoods;
+                        _targetPsiIndex = slotIdx;
+                        DrawAllyTargetSubmenu();
+                    }
+                    else
+                    {
+                        ExecutePlayerCommand(CommandGoods, slotIdx);
+                    }
                 }
                 break;
             }
@@ -794,8 +809,11 @@ public sealed class BattleEngine
                             break;
                         }
                         actor.Inventory[subChoice] = 0;
-                        ApplyItemEffect(actor, charIdx, item);
-                        actionLines = RetailMessage(ItemTable.UseOnMessageAddress, actor.Name, subjectName: actor.Name,
+                        int allyIdx = _chosenAllyIndex >= 0 ? _chosenAllyIndex : charIdx;
+                        _chosenAllyIndex = -1;
+                        var ally = _state.Characters[allyIdx];
+                        ApplyItemEffect(ally, allyIdx, item);
+                        actionLines = RetailMessage(ItemTable.UseOnMessageAddress, actor.Name, subjectName: ally.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     }
@@ -888,10 +906,11 @@ public sealed class BattleEngine
                 var target = FirstAliveEnemy();
                 if (target == null) { actionMsg = $"{actor.Name} spied around!"; break; }
                 var cfg = target.Config;
-                // The retail's own line for looking an enemy over. The retail shows the enemy's numbers in a
-                // window of their own, so they are kept in the text here.
                 var spy = new List<string>(RetailMessage(SpyMessageAddress, actor.Name, 0, cfg.Name));
                 spy.Add($"Offense {cfg.Offense} / Defense {cfg.Defense}!");
+                if (cfg.FireWeakness == 0) spy.Add("Weak to PSI Fire!");
+                else if (cfg.FreezeWeakness == 0) spy.Add("Weak to PSI Freeze!");
+                if (cfg.DropItemId != 0) spy.Add($"Has {_items.Read(cfg.DropItemId).Name}!");
                 actionLines = spy.ToArray();
                 break;
             }

@@ -869,21 +869,35 @@ public sealed class TextWindow
         BeginBuild();
         int tile = SolidBlackTile + 3;
 
-        DrawFrame(16, 12, 239, 152, ref tile);
-        // Leave top band (y=16..56) for the 4 party sprites + King walking above/beside their names.
-        DrawString($"{chosenNames[0]}", 32, 60, palette: 0, ref tile);
-        DrawString($"{chosenNames[1]}", 84, 60, palette: 0, ref tile);
-        DrawString($"{chosenNames[2]}", 136, 60, palette: 0, ref tile);
-        DrawString($"{chosenNames[3]}", 188, 60, palette: 0, ref tile);
-        DrawString($"{chosenNames[4]}", 48, 84, palette: 0, ref tile);
-        DrawString($"{foodLabel} {chosenNames[5]}", 32, 104, palette: 0, ref tile);
-        DrawString($"{thingLabel} {chosenNames[6]}", 32, 124, palette: 0, ref tile);
+        // Retail multi-box confirmation layout:
+        // Left column: 4 stacked name boxes with each character's sprite walking beside its box.
+        for (int i = 0; i < 4; i++)
+        {
+            int top = 16 + i * 32;
+            DrawFrame(40, top, 111, top + 23, ref tile);
+            DrawString(chosenNames[i], 48, top + 5, palette: 0, ref tile);
+        }
 
-        DrawFrame(16, 160, 239, 212, ref tile);
-        DrawString(questionLabel, 32, 168, palette: 0, ref tile);
-        DrawString(yepLabel, 64, 188, palette: 0, ref tile);
-        DrawString(nopeLabel, 144, 188, palette: 0, ref tile);
-        DrawCursor(cursorIndex == 0 ? 54 : 134, 191, ref tile);
+        // Top-right: pet name box beside King's sprite.
+        DrawFrame(152, 16, 239, 39, ref tile);
+        DrawString(chosenNames[4], 160, 21, palette: 0, ref tile);
+
+        // Middle-right: Favorite food box with label above value.
+        DrawFrame(120, 48, 239, 87, ref tile);
+        DrawString(foodLabel, 128, 53, palette: 0, ref tile);
+        DrawString(chosenNames[5], 136, 69, palette: 0, ref tile);
+
+        // Lower-right: Coolest thing box with label above value.
+        DrawFrame(120, 96, 239, 135, ref tile);
+        DrawString(thingLabel, 128, 101, palette: 0, ref tile);
+        DrawString(chosenNames[6], 136, 117, palette: 0, ref tile);
+
+        // Bottom: "Are you sure?" Yep / Nope confirmation box.
+        DrawFrame(40, 152, 215, 199, ref tile);
+        DrawString(questionLabel, 56, 158, palette: 0, ref tile);
+        DrawString(yepLabel, 72, 178, palette: 0, ref tile);
+        DrawString(nopeLabel, 144, 178, palette: 0, ref tile);
+        DrawCursor(cursorIndex == 0 ? 62 : 134, 181, ref tile);
 
         Upload();
     }

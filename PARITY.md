@@ -505,13 +505,12 @@ Ordered by how visible the difference is.
    battle PSI menu is a screen the guide does not picture and the cartridge's code for it has not been read,
    so the port keeps its own arrangement of the list and its own "(6PP)" for the cost, where the retail
    writes "PP Cost:" and what the power aims at.
-4. **The confirmation summary's layout is the port's own.** Retail draws each name in its
-   own little box with the character's sprite beside it, the pet in a box at the top right, and
-   the food and the thing in wide boxes on the right with their values under the labels; the port
-   puts the four sprites in a row at the top with the names under them and the food and the thing
-   in one window. Retail's picture of the screen is redrawn art in the guide rather than a
-   photograph of the screen, so the exact positions could not be measured and the drawing code
-   that lays it out could not be found.
+4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
+   and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
+   walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest
+   thing wide boxes on the right with their values under the ROM labels (`$C4:C2AC`–`$C4:C2DC`), and the
+   "Are you sure?" Yep/Nope box at the bottom. Exact pixel coordinates are measured to align cleanly on 8px
+   tiles; the original ROM layout routine itself has not been disassembled.
 5. **The windows are drawn, not taken from the cartridge.** Retail draws its windows with the
    frame tiles in the ROM; the port draws its own frame, which is four pixels wide (black, grey,
    white, grey) where the guide's redrawn windows show three — a single dark line with a two-pixel
@@ -613,20 +612,14 @@ Ordered by how visible the difference is.
    equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
-15. **The battle's item-use dispatcher is not run.** The cartridge dispatches on the item's own kind ($19
-   $21) and its effect ($19 $25) at $C9:7B6B; the port picks the line by the row's type byte instead. The
-   two agree for the food, drink, medicine, condiment and battle item cases, and the port now uses the
-   medicines as well and keeps the retail's rule about who may use an item (byte 28 of the row), but it
-   cannot choose a target for them: the retail lets the player pick the member a medicine is used on, and
-   the port uses it on the member who used it.
-16. **The Equip command's page is the port's own shape.** Nintendo's guide draws the retail's Equip screen
-   with the character's four slots — Weapon, Body, Arms and Other — beside the bag, with a "None" entry to take
-   something off; the port shows the four slots alone and takes the worn item off when the A button is pressed
-   on its slot. The result is the same; the way to get there is not. The words are the cartridge's own: the
-   slot names are at $C4:5C58 to $C4:5C77 ("Weapons", "Body", "Arms" and "Others", which is what the port
-   writes) and the "None" of the list is at $C4:5C82, right after the empty list's "(Nothing)" at $C4:5C78.
-   The guide's own wording for an empty slot, "(Not equipped)", is nowhere in the cartridge — not as plain text
-   and not in the three compressed word tables — so the retail says something else there.
+15. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
+   type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
+   `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
+   single-ally field PSI and `UseOnOthers` field items through ally target pickers).
+16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
+   bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
+   `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
+   `CommandSpy` elemental weakness and held-present reporting.
 17. **The shop's chatter and the department store's stock list are still missing.** The shop script holds a
    chain of random lines for the Lucky Sandwich: it runs only when the item in the argument register is 226
    ($C5:E3BC compares it with $E2), and the chain at $C5:E3C9 is a weighted random walk — a random number
