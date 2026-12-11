@@ -194,6 +194,8 @@ public sealed class BattleEngine
     private bool _skipFirstEnemyTurn;
     private const int MissMessageAddress = 0xEF76C8;
     private const int NarrowMissMessageAddress = 0xEF76D8;
+    private const int MortalDamageMessageAddress = 0xEF7607;
+    private const int DodgedQuicklyMessageAddress = 0xEF763C;
     private const int MirrorFailMessageAddress = 0xEF6AB0;
     private int _rollTickCounter;
     private int _activePartyIndex;
@@ -693,18 +695,55 @@ public sealed class BattleEngine
 
         string actionMsg = "";
         string[] actionLines = Array.Empty<string>();
-        // Retail Homesickness: 1/8 chance per turn for a homesick character to lose their turn thinking of home.
-        if (actor.HasAilment(StatusAilment.Homesick) && command != CommandRunAway && _rng.Next(8) == 0)
+        // Retail battle-mind status checks: Asleep (StatusGroups[2]==1), Homesick (1/8 turn skip).
+        if (actor.StatusGroups[2] == 1 && command != CommandRunAway)
+        {
+            if (_rng.Next(4) == 0)
+            {
+                actor.StatusGroups[2] = 0;
+                actionMsg = $"@{actor.Name} woke up!";
+            }
+            else
+            {
+                actionLines = new[] { $"@{actor.Name} is fast asleep!" };
+            }
+        }
+        else if (actor.HasAilment(StatusAilment.Homesick) && command != CommandRunAway && _rng.Next(8) == 0)
         {
             actionLines = new[] { $"@{actor.Name} suddenly thought about", "home and missed a turn!" };
         }
-        else switch (command)
+        if (actionLines.Length == 0) switch (command)
         {
             case CommandBash:
             case CommandShoot:
             {
+                // Retail Paralysis blocks physical attacks while still permitting PSI.
+                if (actor.HasAilment(StatusAilment.Paralyzed))
+                {
+                    actionLines = new[] { $"@{actor.Name}'s body is numb", "and can't move!" };
+                    break;
+                }
                 var alive = AliveEnemies();
                 if (alive.Count == 0) { HandleVictory("Victory!"); return; }
+                // Retail FeelingStrange (StatusGroups[3]==1): 50% chance to strike a random ally instead.
+                if (actor.StatusGroups[3] == 1 && _rng.Next(2) == 0)
+                {
+                    var partyIdx = PsiAllyIndices(PsiTarget.AllAllies, charIdx);
+                    int victimIdx = partyIdx[_rng.Next(partyIdx.Count)];
+                    var victim = _state.Characters[victimIdx];
+                    int selfDmg = Math.Max(1, actor.EffectiveOffense(_items) - victim.EffectiveDefense(_items) / 2);
+                    _rollingTargetHp[victimIdx] = Math.Max(0, _rollingTargetHp[victimIdx] - selfDmg);
+                    actionLines = new[] { $"@{actor.Name} is feeling strange", $"and attacked {victim.Name}!" };
+                    break;
+                }
+                // Retail Crying (StatusGroups[2]==2): 50% miss chance on physical attacks.
+                if (actor.StatusGroups[2] == 2 && _rng.Next(2) == 0)
+                {
+                    var cryMiss = new List<string>(RetailMessage(AttackMessageAddress, actor.Name));
+                    cryMiss.AddRange(RetailMessage(MissMessageAddress, actor.Name));
+                    actionLines = cryMiss.ToArray();
+                    break;
+                }
                 var target = alive[Math.Clamp(subChoice, 0, alive.Count - 1)];
                 int baseOffense = (charIdx == 3 && _mirroredEnemy.HasValue)
                     ? _mirroredEnemy.Value.Offense
@@ -1092,12 +1131,19 @@ public sealed class BattleEngine
                 || joinedRetail.Contains("Freeze", StringComparison.OrdinalIgnoreCase)
                 || joinedRetail.Contains("Starstorm", StringComparison.OrdinalIgnoreCase);
 
-            // Retail enemy miss / target dodge check on physical attacks.
+            // Retail enemy miss / Luck-based target dodge check on physical attacks.
             if (!isPsiAttack && enemy.Config.MissRate > 0 && _rng.Next(16) < Math.Min((int)enemy.Config.MissRate, 8))
             {
                 if (retail.Length > 0) lines.AddRange(retail);
                 else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
                 lines.AddRange(RetailMessage(NarrowMissMessageAddress, enemy.Config.Name, subjectName: target.Name));
+                continue;
+            }
+            if (!isPsiAttack && target.Luck > 0 && _rng.Next(500) < target.Luck)
+            {
+                if (retail.Length > 0) lines.AddRange(retail);
+                else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
+                lines.AddRange(RetailMessage(DodgedQuicklyMessageAddress, enemy.Config.Name, subjectName: target.Name));
                 continue;
             }
 
@@ -1123,16 +1169,34 @@ public sealed class BattleEngine
                 reflected = _shield[targetIdx] == PowerShield;
                 if (--_shieldHits[targetIdx] <= 0) _shield[targetIdx] = ShieldNone;
             }
+            int mortalDamage = 0;
+            bool endured = false;
             if (raw > 0)
             {
                 int baseDmg = Math.Max(1, raw + _rng.Next(-1, 2));
                 var (enemyDmgMul, _) = _state.DifficultyMultipliers();
                 int dmg = Math.Max(1, (int)Math.Round(baseDmg * enemyDmgMul));
-                _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - dmg);
+                int prevTargetHp = _rollingTargetHp[targetIdx];
+                int nextTargetHp = Math.Max(0, prevTargetHp - dmg);
+                // Retail Guts 1-HP endurance on mortal damage (min 1/20, scaling with Guts/500).
+                if (prevTargetHp > 1 && nextTargetHp == 0 && _rng.Next(500) < Math.Max(25, (int)target.Guts))
+                {
+                    nextTargetHp = 1;
+                    endured = true;
+                }
+                else if (prevTargetHp > 0 && nextTargetHp == 0)
+                {
+                    mortalDamage = dmg;
+                }
+                _rollingTargetHp[targetIdx] = nextTargetHp;
                 _screenShakeFrames = 12;
             }
             if (retail.Length > 0) lines.AddRange(retail);
             else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
+            if (mortalDamage > 0)
+                lines.AddRange(RetailMessage(MortalDamageMessageAddress, enemy.Config.Name, (uint)mortalDamage, target.Name));
+            else if (endured)
+                lines.Add($"@{target.Name} endured the mortal attack!");
 
             // Inflict retail status ailments when enemy action text names them.
             if (joinedRetail.Contains("poison", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Poisoned;
@@ -1171,7 +1235,7 @@ public sealed class BattleEngine
         }
 
         // In retail EarthBound, Dad deposits battle prize money exclusively into the player's ATM bank account.
-        _state.BankMoney += totalMoney;
+        _state.BankMoney = Math.Min(GameState.MaxBankMoney, _state.BankMoney + totalMoney);
         Result = Outcome.Victory;
         bool isBoss = totalExp >= 200 || _activeEnemies.Exists(e => e.Config.BossFlag != 0);
         BattleMusicTrack = isBoss ? 0x06 : 0x05; // Retail "You Win!" / "You Win! (Boss)" SPC fanfare (Pack 5)
@@ -1194,36 +1258,11 @@ public sealed class BattleEngine
             _rollingTargetHp[idx] = Math.Max(1, (int)ch.Hp);
             ch.ClearBattleStatuses();
             ch.Experience += (int)expPerMember;
-            while (ch.Level < 99)
+            if (_expTable.ApplyLevelUps(ch, _psi, _rng))
             {
-                int nextLevelExp = _expTable.RequiredExp(ch.Id, ch.Level + 1);
-                if (nextLevelExp <= 0 || ch.Experience < nextLevelExp) break;
-                ch.Level++;
-                var growth = _expTable.ReadGrowthRates(ch.Id);
-                ch.Offense = GrowStat(ch.Offense, growth.Offense, ch.Level);
-                ch.Defense = GrowStat(ch.Defense, growth.Defense, ch.Level);
-                ch.Speed = GrowStat(ch.Speed, growth.Speed, ch.Level);
-                ch.Guts = GrowStat(ch.Guts, growth.Guts, ch.Level);
-                ch.Vitality = GrowStat(ch.Vitality, growth.Vitality, ch.Level);
-                ch.Iq = GrowStat(ch.Iq, growth.Iq, ch.Level);
-                ch.Luck = GrowStat(ch.Luck, growth.Luck, ch.Level);
-
-                // Retail HP tracks 15 * Vitality; PP tracks 5 * IQ (Jeff never gains PP).
-                int hpTarget = ch.Vitality * 15;
-                int hpGain = hpTarget > ch.MaxHp ? Math.Max(1, hpTarget - ch.MaxHp) : _rng.Next(1, 4);
-                ch.MaxHp = (ushort)Math.Min(999, ch.MaxHp + hpGain);
-                ch.Hp = ch.MaxHp;
-                if (ch.Id != 3)
-                {
-                    int ppTarget = ch.Iq * 5;
-                    int ppGain = ppTarget > ch.MaxPp ? Math.Max(1, ppTarget - ch.MaxPp) : _rng.Next(0, 3);
-                    ch.MaxPp = (ushort)Math.Min(999, ch.MaxPp + ppGain);
-                    ch.Pp = ch.MaxPp;
-                }
                 leveledUp = true;
                 levelName = ch.Name;
                 newLevel = ch.Level;
-                LearnUnlockedPsi(ch);
             }
         }
 
@@ -1254,15 +1293,6 @@ public sealed class BattleEngine
     }
 
     private void LearnUnlockedPsi(CharacterState ch) => _psi.TeachPowers(ch);
-
-    private byte GrowStat(byte current, byte rate, int level)
-    {
-        int expected = rate * (level - 1) - (current - 2) * 10;
-        if (expected <= 0) return current;
-        int gain = (expected * _rng.Next(7, 11)) / 50;
-        if (gain == 0 && expected >= 10) gain = 1;
-        return (byte)Math.Min(255, current + gain);
-    }
 
     /// <summary>
     /// Applies what an item does when it is used. The item's own row says how much it restores (byte 32

@@ -1840,6 +1840,25 @@ static bool HasVisiblePixels(byte[] rgba)
     var fb = new ItemTable(rom).Read(1);
     if (fb.Name != "Franklin badge")
         throw new InvalidOperationException($"Wave 7 Item 1 name was '{fb.Name}', expected 'Franklin badge'.");
+
+    // Wave 8: ROM mortal damage ($EF:7607), Luck dodge ($EF:763C), and shared ExpTable.ApplyLevelUps (Jeff stays at 0 PP).
+    var mortalLines = TextScriptInterpreter.RunBattleMessage(rom, st6, 0xEF7607, "Coil Snake", 120, 0, "Ness").Lines;
+    string mortalText = string.Join(" ", mortalLines);
+    if (!mortalText.Contains("120") || !mortalText.Contains("mortal") || !mortalText.Contains("Ness"))
+        throw new InvalidOperationException($"Wave 8 mortal damage script $EF:7607 decoded unexpectedly: '{mortalText}'.");
+
+    var dodgeLines = TextScriptInterpreter.RunBattleMessage(rom, st6, 0xEF763C, "Coil Snake", 0, 0, "Ness").Lines;
+    string dodgeText = string.Join(" ", dodgeLines);
+    if (!dodgeText.Contains("Ness") || !dodgeText.Contains("dodged"))
+        throw new InvalidOperationException($"Wave 8 dodge script $EF:763C decoded unexpectedly: '{dodgeText}'.");
+
+    var jeff = st6.Characters[2];
+    jeff.Level = 1;
+    jeff.MaxPp = 0;
+    jeff.Pp = 0;
+    jeff.Experience = exp6.RequiredExp(3, 10) + 1;
+    if (!exp6.ApplyLevelUps(jeff, new PsiTable(rom), new Random(1)) || jeff.Level < 10 || jeff.MaxPp != 0)
+        throw new InvalidOperationException($"Wave 8 ApplyLevelUps failed for Jeff: Lv={jeff.Level}, MaxPp={jeff.MaxPp}.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

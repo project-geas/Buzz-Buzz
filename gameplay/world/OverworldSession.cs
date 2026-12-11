@@ -856,17 +856,41 @@ public sealed class OverworldSession : ITextScriptHost
     {
         uint totalExp = 0;
         int totalMoney = 0;
+        EnemyConfig? lastEnemy = null;
         foreach (int eid in group.EnemyIds)
         {
             var cfg = _enemies.Read(eid);
             totalExp += cfg.Experience;
             totalMoney += cfg.Money;
+            lastEnemy = cfg;
         }
         _state.BankMoney = Math.Min(GameState.MaxBankMoney, _state.BankMoney + totalMoney);
+
+        int livingCount = 0;
         foreach (byte pid in _state.Party)
-            if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
-                _state.Characters[pid - 1].Experience += (int)totalExp;
-        _window.DrawDialogue(new[] { "YOU WON!", $"+{totalExp} EXP  +${totalMoney}" });
+            if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0) livingCount++;
+        uint expPerMember = livingCount > 0 ? Math.Max(1u, totalExp / (uint)livingCount) : totalExp;
+
+        var banner = new List<string> { "YOU WON!", $"+{totalExp} EXP  +${totalMoney}" };
+        foreach (byte pid in _state.Party)
+        {
+            if (pid is not (>= 1 and <= 4)) continue;
+            var ch = _state.Characters[pid - 1];
+            if (ch.Hp == 0) continue;
+            ch.Experience += (int)expPerMember;
+            if (_expTable.ApplyLevelUps(ch, _psi, Random.Shared))
+                banner.Add($"{ch.Name} reached Level {ch.Level}!");
+        }
+        if (lastEnemy is { DropItemId: > 0 } drop && Random.Shared.Next(128) < (1 << Math.Clamp((int)drop.DropRate, 0, 7)))
+        {
+            int empty = Array.IndexOf(_state.Leader.Inventory, (byte)0);
+            if (empty >= 0)
+            {
+                _state.Leader.Inventory[empty] = drop.DropItemId;
+                banner.Add($"Got a present: {_items.Read(drop.DropItemId).Name}!");
+            }
+        }
+        _window.DrawDialogue(banner.ToArray());
         _statusBannerFrames = 90;
         _battleInvulnFrames = 60;
     }
