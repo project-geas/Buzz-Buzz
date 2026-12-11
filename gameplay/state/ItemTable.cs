@@ -104,7 +104,15 @@ public sealed class ItemTable
     public const byte UsePaula = 0x02;
     public const byte UseJeff = 0x04;
     public const byte UsePoo = 0x08;
+    public const byte CannotDrop = 0x20;
+    public const byte CannotGive = 0x40;
     public const byte UseOnOthers = 0x80;
+
+    /// <summary>Whether the item is a key item or flagged undroppable in retail ($D5:5000).</summary>
+    public static bool IsUndroppable(ItemConfig item) => (item.UseMask & CannotDrop) != 0 || (item.Type & 0xFC) == 0x38;
+
+    /// <summary>Whether the item is flagged non-transferable in retail (e.g., ATM card, Sound Stone).</summary>
+    public static bool IsUngivable(ItemConfig item) => (item.UseMask & CannotGive) != 0;
 
     // The special effects byte 31 names for the items that can be used.
     public const byte EffectNone = 0;

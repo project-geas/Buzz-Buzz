@@ -814,8 +814,14 @@ public sealed class OverworldMenu
     private void DropGoods(CharacterState holder, int invSlot)
     {
         byte id = holder.Inventory[invSlot];
+        var item = _items.Read(id);
+        if (ItemTable.IsUndroppable(item))
+        {
+            _feedback = $"You can't drop the {item.Name}.";
+            return;
+        }
         holder.Inventory[invSlot] = 0;
-        _feedback = DroppedItemLine(holder, _items.Read(id).Name);
+        _feedback = DroppedItemLine(holder, item.Name);
     }
 
     /// <summary>
@@ -825,11 +831,17 @@ public sealed class OverworldMenu
     private void GiveGoods(CharacterState giver, int invSlot, CharacterState receiver)
     {
         byte id = giver.Inventory[invSlot];
+        var item = _items.Read(id);
+        if (giver == receiver || ItemTable.IsUngivable(item))
+        {
+            _feedback = $"Can't give the {item.Name}.";
+            return;
+        }
         int empty = Array.IndexOf(receiver.Inventory, (byte)0);
         if (empty < 0) { _feedback = "Your bag is full!"; return; }
         receiver.Inventory[empty] = id;
         giver.Inventory[invSlot] = 0;
-        _feedback = GivenItemLine(giver, receiver, _items.Read(id).Name);
+        _feedback = GivenItemLine(giver, receiver, item.Name);
     }
 
     /// <summary>

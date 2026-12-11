@@ -1691,6 +1691,15 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException("8-frame NPC sprite group 100 must decode as HasDiagonals=false.");
 }
 
+// Wave 2 Phase C: Retail key items (ATM card 177, Sound Stone 196, Bicycle 176) are undroppable; Cookie (88) is droppable.
+{
+    var it = new ItemTable(rom);
+    if (!ItemTable.IsUndroppable(it.Read(177)) || !ItemTable.IsUndroppable(it.Read(196)) || !ItemTable.IsUndroppable(it.Read(176)))
+        throw new InvalidOperationException("Retail key items (ATM card, Sound Stone, Bicycle) must be marked undroppable.");
+    if (ItemTable.IsUndroppable(it.Read(88)))
+        throw new InvalidOperationException("Cookie (88) must be droppable.");
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {
