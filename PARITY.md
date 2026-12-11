@@ -524,7 +524,10 @@ Ordered by how visible the difference is.
    restore, effective Speed/Guts/Luck on `DrawStatusSheet`, and retail post-battle Homesickness trigger on Ness.
    Also verified in Wave 11: ROM Condiment Pairing Table (`$D5:EA77`, 43 rows × 7 bytes) used for both
    field and battle food consumption (e.g. Hamburger + Ketchup = 96 HP, Hamburger + Sugar = 12 HP), and
-   rolling PP odometer synchronization for battle PP-restoring items and PSI Magnet.
+   rolling PP odometer synchronization for battle PP-restoring items and PSI Magnet. Also verified in
+   Wave 12: retail `A`/`B`/`C` letter suffixes for duplicate enemy species in battle, single-enemy target
+   picker (`Phase.ChooseTarget`) for offensive battle items as well as PSI, and two-column Left/Right
+   cursor navigation in the overworld Goods window.
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

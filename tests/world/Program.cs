@@ -1907,6 +1907,23 @@ static bool HasVisiblePixels(byte[] rgba)
     it9.ApplyFoodWithCondiment(ness9, ness9, it9.Read(90), new Random(1));
     if (ness9.Hp != 13 || ness9.Inventory[0] != 0)
         throw new InvalidOperationException($"Wave 11 Hamburger + Sugar left HP={ness9.Hp}, slot0={ness9.Inventory[0]}, expected 13 and 0.");
+
+    // Wave 12: Multi-enemy duplicate species receive retail A/B letter suffixes.
+    var groups12 = new EnemyGroupTable(rom);
+    int dupGroup = -1;
+    for (int gid = 1; gid < 200; gid++)
+    {
+        var ids = groups12.Read(gid).EnemyIds;
+        if (ids.Length >= 2 && ids[0] == ids[1] && ids[0] != 0) { dupGroup = gid; break; }
+    }
+    if (dupGroup < 0) throw new InvalidOperationException("Wave 12 could not find a duplicate-enemy group in ROM.");
+    var g12 = new EarthBoundGame(rom);
+    var b12 = new BattleEngine(st6, new EnemyTable(rom), groups12, it9, new PsiTable(rom), exp6,
+        new BattleSprites(rom), new BattleBackgrounds(rom), new TextWindow(g12), seed: 1);
+    b12.StartGroup(g12.Display, dupGroup);
+    var names12 = b12.ActiveEnemyDisplayNames();
+    if (names12.Count < 2 || !names12[0].EndsWith(" A") || !names12[1].EndsWith(" B"))
+        throw new InvalidOperationException($"Wave 12 duplicate enemy suffixes failed: [{string.Join(", ", names12)}].");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

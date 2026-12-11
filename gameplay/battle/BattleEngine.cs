@@ -21,6 +21,7 @@ public sealed class BattleEngine
     private sealed class ActiveEnemyState
     {
         public EnemyConfig Config { get; init; }
+        public string DisplayName { get; set; } = "";
         public int Hp { get; set; }
         public int Pp { get; set; }
         public int TurnIndex { get; set; }
@@ -331,6 +332,7 @@ public sealed class BattleEngine
             int scaledHp = Math.Max(1, (int)Math.Round(fallback.Hp * enemyHpMul));
             _activeEnemies.Add(new ActiveEnemyState { Config = fallback, Hp = scaledHp, Pp = fallback.Pp });
         }
+        AssignEnemyDisplayNames();
 
         for (int i = 0; i < 4; i++)
         {
@@ -558,6 +560,7 @@ public sealed class BattleEngine
                 {
                     _chosenTarget = _subCursor;
                     if (_targetCommand == CommandPsi) ExecutePlayerCommand(CommandPsi, _targetPsiIndex);
+                    else if (_targetCommand == CommandGoods) ExecutePlayerCommand(CommandGoods, _targetPsiIndex);
                     else ExecutePlayerCommand(_targetCommand, _subCursor);
                 }
                 break;
@@ -568,8 +571,8 @@ public sealed class BattleEngine
                 var members = ActivePartyMembers();
                 if (members.Count == 0 || (pressed & EarthBoundGame.ButtonB) != 0)
                 {
-                    _phase = Phase.ChoosePsi;
-                    DrawPsiSubmenu();
+                    if (_targetCommand == CommandGoods) { _phase = Phase.ChooseGoods; DrawGoodsSubmenu(); }
+                    else { _phase = Phase.ChoosePsi; DrawPsiSubmenu(); }
                 }
                 else if ((pressed & (EarthBoundGame.ButtonUp | EarthBoundGame.ButtonLeft)) != 0)
                 {
@@ -652,6 +655,16 @@ public sealed class BattleEngine
                         _targetCommand = CommandGoods;
                         _targetPsiIndex = slotIdx;
                         DrawAllyTargetSubmenu();
+                    }
+                    else if (item.Type is ItemTable.TypeBattleItem or ItemTable.TypeBattleItemAlt
+                        && AliveEnemyCount > 1
+                        && item.ActionId is not (247 or 176 or 179 or 181))
+                    {
+                        _phase = Phase.ChooseTarget;
+                        _subCursor = 0;
+                        _targetCommand = CommandGoods;
+                        _targetPsiIndex = slotIdx;
+                        DrawTargetSubmenu();
                     }
                     else
                     {
@@ -1084,6 +1097,7 @@ public sealed class BattleEngine
                         Hp = enemy.Config.Hp,
                         Pp = enemy.Config.Pp,
                     });
+                    AssignEnemyDisplayNames();
                 }
                 continue;
             }
@@ -1338,8 +1352,11 @@ public sealed class BattleEngine
     /// </summary>
     private void ApplyBattleItemEffect(CharacterState actor, int charIdx, ItemConfig item)
     {
-        var target = FirstAliveEnemy();
-        if (target == null) return;
+        var alive = AliveEnemies();
+        if (alive.Count == 0) return;
+        int idx = _chosenTarget >= 0 && _chosenTarget < alive.Count ? _chosenTarget : 0;
+        var target = alive[idx];
+        _chosenTarget = -1;
         switch (item.ActionId)
         {
             case 163: // Bottle rocket
@@ -1554,10 +1571,37 @@ public sealed class BattleEngine
         var alive = AliveEnemies();
         if (alive.Count == 0) return;
         int idx = Math.Clamp(_subCursor, 0, alive.Count - 1);
-        string label = alive.Count > 1
-            ? $"To: {alive[idx].Config.Name} ({idx + 1}/{alive.Count})"
-            : $"To: {alive[idx].Config.Name}";
+        string label = $"To: {alive[idx].DisplayName}";
         _window.DrawBattleScreen(new[] { label }, -1, false, ActivePartyMembers(), _activePartyIndex);
+    }
+
+    /// <summary>Display names of currently active enemies (with retail A/B/C suffixes for duplicate species).</summary>
+    public IReadOnlyList<string> ActiveEnemyDisplayNames()
+    {
+        var names = new List<string>(_activeEnemies.Count);
+        foreach (var e in _activeEnemies) names.Add(e.DisplayName);
+        return names;
+    }
+
+    private void AssignEnemyDisplayNames()
+    {
+        var counts = new Dictionary<int, int>();
+        foreach (var e in _activeEnemies)
+            counts[e.Config.Id] = counts.TryGetValue(e.Config.Id, out int c) ? c + 1 : 1;
+        var seen = new Dictionary<int, int>();
+        foreach (var e in _activeEnemies)
+        {
+            if (counts[e.Config.Id] > 1)
+            {
+                int ord = seen.TryGetValue(e.Config.Id, out int s) ? s : 0;
+                seen[e.Config.Id] = ord + 1;
+                e.DisplayName = $"{e.Config.Name} {(char)('A' + ord)}";
+            }
+            else
+            {
+                e.DisplayName = e.Config.Name;
+            }
+        }
     }
 
     /// <summary>
