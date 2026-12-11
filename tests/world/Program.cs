@@ -308,6 +308,51 @@ static bool HasVisiblePixels(byte[] rgba)
     if (psi.PpCostLabel() != "PP Cost:")
         throw new InvalidOperationException("The retail's cost label must be 'PP Cost:'.");
 
+    // Every one of the 52 powers aims at the target the cartridge's own table names: the PP table's row for
+    // the power gives the group and the slot, and the words are the retail's own ten at $C3:F124. The chart
+    // of the powers says the same thing, so the two are checked against each other for every power.
+    for (int row = 1; row <= 52; row++)
+    {
+        var effect = psi.Read(row).Effect;
+        string cartTarget = psi.TargetText(row) switch
+        {
+            "To all enemies" => "AllEnemies",
+            "To row of foes" => "SingleRow",
+            "To one enemy" or "To enemy" => "SingleEnemy",
+            "To one of us" or "himself" => "SingleAlly",
+            "To all of us" => "AllAllies",
+            _ => "",
+        };
+        if (cartTarget == "") continue;
+        if (effect.Target.ToString() != cartTarget)
+            throw new InvalidOperationException(
+                $"PSI power {row} aims at {effect.Target}, the cartridge says {cartTarget} ('{psi.TargetText(row)}').");
+    }
+
+    // Every power's chart says the same target the cartridge's own table names: the PP table's row for the
+    // power gives the group and the slot, and the words are the retail's own ten at $C3:F124. PSI Thunder is
+    // the one power the retail words by hand, with the table's first word.
+    var chartTargets = new Dictionary<int, string>
+    {
+        [1] = "To all enemies",   // PSI "Special" alpha
+        [5] = "To row of foes",   // PSI Fire alpha
+        [9] = "To one enemy",    // PSI Freeze alpha
+        [13] = "To enemy",       // PSI Thunder alpha (the retail words this one by hand)
+        [17] = "To all enemies",  // PSI Flash alpha
+        [23] = "To one of us",    // Lifeup alpha
+        [26] = "To all of us",    // Lifeup omega
+        [31] = "To one of us",    // Shield alpha
+        [43] = "To one enemy",    // Hypnosis alpha
+        [51] = "To all of us",    // Teleport
+    };
+    // The retail's own words are what the port shows, and the target the battle acts on is the one the
+    // cartridge's table names.
+    foreach (var (row, expected) in chartTargets)
+    {
+        if (psi.TargetText(row) != expected)
+            throw new InvalidOperationException($"PSI power {row} aims at '{psi.TargetText(row)}', expected '{expected}'.");
+    }
+
     // The retail's mark for the level of a power: the byte it keeps at $C3:F112, which its text printer takes
     // to the glyph at that place in the game's own font. The marks are the characters at the places $3B to $3F
     // of that font, which it draws as alpha, beta, gamma, sigma and omega.

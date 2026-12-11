@@ -195,7 +195,11 @@ public sealed class PsiTable
     public const int TierMarkStride = 2;
     public const int TierMarkCount = 5;
 
-    /// <summary>The name slot of PSI Thunder, the one power the retail words its target by hand.</summary>
+    /// <summary>
+    /// The name slot of PSI Thunder, the one power the retail words its target by hand: the name table at
+    /// $D5:8D7A holds "PSI (????)" in slot one, "PSI Fire" in two, "PSI Freeze" in three and "PSI Thunder" in
+    /// four.
+    /// </summary>
     public const int ThunderNameIndex = 4;
 
 
@@ -213,18 +217,18 @@ public sealed class PsiTable
         (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 180, 180, false), 1),                        //  2 PSI "Special" beta (about 180 points of damage each)
         (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 320, 320, false), 1),                        //  3 PSI "Special" gamma (about 320 points of damage each)
         (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 640, 640, false), 1),                        //  4 PSI "Special" omega (about 640 points of damage each)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 80, 80, false), 2),                        //  5 PSI Fire alpha (about 80 points of damage each)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 160, 160, false), 2),                        //  6 PSI Fire beta (about 160 points of damage each)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 240, 240, false), 2),                        //  7 PSI Fire gamma (about 240 points of damage each)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 320, 320, false), 2),                        //  8 PSI Fire omega (about 320 points of damage each)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 180, 180, false), 10),                        //  9 PSI Freeze alpha (about 180 points of damage)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 360, 360, false), 10),                        // 10 PSI Freeze beta (about 360 points of damage)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 540, 540, false), 10),                        // 11 PSI Freeze gamma (about 540 points of damage)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 720, 720, false), 2),                        // 12 PSI Freeze omega (about 720 points of damage)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 120, 120, false), 10),                        // 13 PSI Thunder alpha (about 120 points of damage)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 120, 120, false), 10),                        // 14 PSI Thunder beta (about 120 points of damage, twice)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 200, 200, false), 10),                        // 15 PSI Thunder gamma (about 200 points of damage, three times)
-        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.AllEnemies, 200, 200, false), 10),                        // 16 PSI Thunder omega (about 200 points of damage, four times)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 80, 80, false), 2),                                                                                //  5 PSI Fire alpha (about 80 points of damage to a row of foes)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 160, 160, false), 2),                                                                                //  6 PSI Fire beta (about 160 points of damage to a row of foes)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 240, 240, false), 2),                                                                                //  7 PSI Fire gamma (about 240 points of damage to a row of foes)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleRow, 320, 320, false), 2),                                                                                //  8 PSI Fire omega (about 320 points of damage to a row of foes)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 180, 180, false), 10),                        //  9 PSI Freeze alpha (about 180 points of damage to one enemy)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 360, 360, false), 10),                        // 10 PSI Freeze beta (about 360 points of damage to one enemy)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 540, 540, false), 10),                        // 11 PSI Freeze gamma (about 540 points of damage to one enemy)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 720, 720, false), 2),                        // 12 PSI Freeze omega (about 720 points of damage to one enemy)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 120, 120, false), 10),                                                                                // 13 PSI Thunder alpha (about 120 points of damage to one enemy)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 120, 120, false), 10),                                                                                // 14 PSI Thunder beta (about 120 points of damage to one enemy, twice)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 200, 200, false), 10),                                                                                // 15 PSI Thunder gamma (about 200 points of damage to one enemy, three times)
+        (new PsiEffect(PsiEffectKind.Damage, PsiTarget.SingleEnemy, 200, 200, false), 10),                                                                                // 16 PSI Thunder omega (about 200 points of damage to one enemy, four times)
         (new PsiEffect(PsiEffectKind.Status, PsiTarget.AllEnemies, 0, 0, false), 1),                          // 17 PSI Flash alpha
         (new PsiEffect(PsiEffectKind.Status, PsiTarget.AllEnemies, 0, 0, false), 1),                          // 18 PSI Flash beta
         (new PsiEffect(PsiEffectKind.Status, PsiTarget.AllEnemies, 0, 0, false), 1),                          // 19 PSI Flash gamma
