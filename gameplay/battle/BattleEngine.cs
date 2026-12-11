@@ -16,7 +16,7 @@ namespace Wol.Games.EarthBound.Battle;
 public sealed class BattleEngine
 {
     public enum Outcome { Ongoing, Victory, Defeat, Escaped }
-    private enum Phase { ChooseCommand, ChooseTarget, ChoosePsi, ChooseGoods, Message, Ended }
+    public enum Phase { ChooseCommand, ChooseTarget, ChooseAllyTarget, ChoosePsi, ChooseGoods, Message, Ended }
 
     private sealed class ActiveEnemyState
     {
@@ -200,6 +200,7 @@ public sealed class BattleEngine
     private int _targetCommand = CommandBash;
     private int _targetPsiIndex;
     private int _chosenTarget = -1;
+    private int _chosenAllyIndex = -1;
     private bool _autoFight;
     private int _autoTick;
     private int _enemyFlashFrames;
@@ -209,6 +210,7 @@ public sealed class BattleEngine
     private Phase _nextPhase;
 
     public bool IsActive => _phase != Phase.Ended;
+    public Phase CurrentPhase => _phase;
 
     /// <summary>The retail command names the given character has, in the grid's order, with an empty name for a
     /// slot the character does not have. A character who leads the party also has Auto Fight and Run Away.</summary>
@@ -543,7 +545,34 @@ public sealed class BattleEngine
                 {
                     _chosenTarget = _subCursor;
                     if (_targetCommand == CommandPsi) ExecutePlayerCommand(CommandPsi, _targetPsiIndex);
-                    else ExecutePlayerCommand(CommandBash, _subCursor);
+                    else ExecutePlayerCommand(_targetCommand, _subCursor);
+                }
+                break;
+            }
+
+            case Phase.ChooseAllyTarget:
+            {
+                var members = ActivePartyMembers();
+                if (members.Count == 0 || (pressed & EarthBoundGame.ButtonB) != 0)
+                {
+                    _phase = Phase.ChoosePsi;
+                    DrawPsiSubmenu();
+                }
+                else if ((pressed & (EarthBoundGame.ButtonUp | EarthBoundGame.ButtonLeft)) != 0)
+                {
+                    _subCursor = (_subCursor + members.Count - 1) % members.Count;
+                    DrawAllyTargetSubmenu();
+                }
+                else if ((pressed & (EarthBoundGame.ButtonDown | EarthBoundGame.ButtonRight)) != 0)
+                {
+                    _subCursor = (_subCursor + 1) % members.Count;
+                    DrawAllyTargetSubmenu();
+                }
+                else if ((pressed & EarthBoundGame.ButtonA) != 0)
+                {
+                    int idx = Math.Clamp(_subCursor, 0, members.Count - 1);
+                    _chosenAllyIndex = Math.Clamp(members[idx].Id - 1, 0, 3);
+                    ExecutePlayerCommand(_targetCommand, _targetPsiIndex);
                 }
                 break;
             }
@@ -1250,6 +1279,15 @@ public sealed class BattleEngine
         return new string(characters);
     }
 
+    private void DrawAllyTargetSubmenu()
+    {
+        var members = ActivePartyMembers();
+        if (members.Count == 0) return;
+        int idx = Math.Clamp(_subCursor, 0, members.Count - 1);
+        string label = $"To: {members[idx].Name}";
+        _window.DrawBattleScreen(new[] { label }, -1, false, members, idx);
+    }
+
     private void DrawTargetSubmenu()
     {
         var alive = AliveEnemies();
@@ -1299,6 +1337,16 @@ public sealed class BattleEngine
             _targetCommand = CommandPsi;
             _targetPsiIndex = psiIndex;
             DrawTargetSubmenu();
+            return;
+        }
+        var members = ActivePartyMembers();
+        if (psi.Effect.Target == PsiTarget.SingleAlly && members.Count > 1)
+        {
+            _phase = Phase.ChooseAllyTarget;
+            _subCursor = Math.Clamp(_activePartyIndex, 0, members.Count - 1);
+            _targetCommand = CommandPsi;
+            _targetPsiIndex = psiIndex;
+            DrawAllyTargetSubmenu();
             return;
         }
         ExecutePlayerCommand(CommandPsi, psiIndex);
@@ -1486,7 +1534,12 @@ public sealed class BattleEngine
     /// <summary>The party members a power of this target reaches.</summary>
     private List<int> PsiAllyIndices(PsiTarget target, int actorIndex)
     {
-        if (target == PsiTarget.SingleAlly) return new List<int> { actorIndex };
+        if (target == PsiTarget.SingleAlly)
+        {
+            int idx = _chosenAllyIndex >= 0 ? _chosenAllyIndex : actorIndex;
+            _chosenAllyIndex = -1;
+            return new List<int> { idx };
+        }
         var indices = new List<int>();
         foreach (byte id in _state.Party)
             if (id is >= 1 and <= 4 && _state.Characters[id - 1].Hp > 0) indices.Add(id - 1);
