@@ -41,6 +41,7 @@ public partial class OverworldScene : Control
         }
 
         var state = _content.ActiveGame ?? GameState.CreateNew(0, 0, 0, 0);
+        if (_audio != null) _audio.MonoMode = state.SoundMode == 1;
         bool playOpening = _content.PlayOpening;
         _content.PlayOpening = false;
 

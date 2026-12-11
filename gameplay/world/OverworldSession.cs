@@ -297,10 +297,10 @@ public sealed class OverworldSession : ITextScriptHost
         float radius = progress * maxRadius;
         (byte sr, byte sg, byte sb) = _swirlStyle switch
         {
-            1 => ((byte)24, (byte)112, (byte)248),  // green-swirl / blue advantage
-            2 => ((byte)232, (byte)32, (byte)48),   // red ambush
-            3 => ((byte)160, (byte)32, (byte)224),  // boss swirl
-            _ => ((byte)32, (byte)208, (byte)80),   // normal green swirl
+            1 => ((byte)32, (byte)208, (byte)80),   // retail Green Swirl (player advantage / back attack)
+            2 => ((byte)232, (byte)32, (byte)48),   // retail Red Swirl (enemy ambush)
+            3 => ((byte)160, (byte)32, (byte)224),  // retail Purple Swirl (boss encounter)
+            _ => ((byte)24, (byte)48, (byte)128),   // retail normal encounter swirl
         };
         for (int y = 0; y < 224; y++)
         {
@@ -820,7 +820,13 @@ public sealed class OverworldSession : ITextScriptHost
                     ApplyInstantWin(grp);
                     return;
                 }
-                byte swirlStyle = playerBehindEnemy ? (byte)1 : enemyBehindPlayer ? (byte)2 : (byte)0;
+                bool isBossGroup = false;
+                foreach (int eid in grp.EnemyIds)
+                    if (_enemies.Read(eid).BossFlag != 0) { isBossGroup = true; break; }
+                byte swirlStyle = isBossGroup ? (byte)3
+                    : playerBehindEnemy ? (byte)1
+                    : enemyBehindPlayer ? (byte)2
+                    : (byte)0;
                 StartBattleSwirl(e.EnemyGroupId, swirlStyle);
                 return;
             }
