@@ -19,6 +19,7 @@ public partial class FileSelectScene : Control
     private FileSelect _fileSelect = null!;
     private IEnumerator<int> _run = null!;
     private RetailContent _content = null!;
+    private RetailAudio? _audio;
     private Wol.Engine.Display.GameSettingsDialog _settingsDialog = null!;
     private TextureRect _view = null!;
     private ImageTexture? _texture;
@@ -37,7 +38,8 @@ public partial class FileSelectScene : Control
     public override void _Ready()
     {
         _content = GetNode<RetailContent>("/root/RetailContent");
-        GetNodeOrNull<RetailAudio>("/root/RetailAudio")?.PlaySong(0x03);
+        _audio = GetNodeOrNull<RetailAudio>("/root/RetailAudio");
+        _audio?.PlaySong(0x03);
         foreach (string argument in OS.GetCmdlineUserArgs())
         {
             if (argument.StartsWith("--capture=", StringComparison.Ordinal)) _capture = argument["--capture=".Length..];
@@ -79,6 +81,7 @@ public partial class FileSelectScene : Control
             return;
         }
         _game.Display.VerticalBlank();
+        if (_audio != null) _audio.MonoMode = _fileSelect.SoundMode == 1;
         Present();
         _frame++;
         if (_capture != null && _captureFrames.Contains(_frame)) CallDeferred(MethodName.Capture, _frame);
