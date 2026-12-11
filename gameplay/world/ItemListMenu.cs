@@ -35,6 +35,23 @@ public sealed class ItemListMenu
     /// <summary>What the player picked: the item, or the member, the way the retail's scripts read it.</summary>
     public int Result { get; private set; }
 
+    /// <summary>True when the window is showing the party's members rather than the items to sell.</summary>
+    public bool IsPartyList => _partyList;
+
+    /// <summary>The items the window offers, in the order it shows them.</summary>
+    public IReadOnlyList<int> ItemIds
+    {
+        get
+        {
+            var ids = new List<int>(_slots.Count);
+            foreach (int slot in _slots)
+                ids.Add(_partyList
+                    ? _state.Characters[slot].Id
+                    : _state.Characters[_memberId - 1].Inventory[slot]);
+            return ids;
+        }
+    }
+
     public ItemListMenu(GameState state, ItemTable items, TextWindow window)
     {
         _state = state;

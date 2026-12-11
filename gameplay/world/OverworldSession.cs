@@ -71,6 +71,7 @@ public sealed class OverworldSession : ITextScriptHost
 
     private bool _dialogueWasOpen;
     private bool _townMapOpen;
+    private byte _listMemberId;
     private bool _townMapIllustrated;
     private bool _interludeOpen;
     private string[] _interludeLines = Array.Empty<string>();
@@ -1083,12 +1084,28 @@ public sealed class OverworldSession : ITextScriptHost
     /// Opens the retail's own list window ($19 $19): the list of the party's members (0) or the items
     /// the member the running script is about is carrying (1).
     /// </summary>
+    /// <summary>
+    /// The party member the running script named with $19 $10: the member whose items the list window
+    /// offers.
+    /// </summary>
+    public void SetListMemberId(byte memberId) => _listMemberId = memberId;
+
     public void OpenItemList(byte which)
     {
-        // The retail's list window: the party (0) or the items to sell (1). The member whose items
-        // they are is the one the running script is about.
-        byte member = (byte)(_textScripts.WorkingRegister is >= 1 and <= 4 ? _textScripts.WorkingRegister : _state.Leader.Id);
+        // The retail's list window: the party (0) or the items to sell (1). The member whose items they
+        // are is the one the script last named with $19 $10, the opcode that reads the party member's id.
+        byte member = _listMemberId is >= 1 and <= 4 ? _listMemberId : _state.Leader.Id;
         _itemList.Open(which, member);
+    }
+
+    /// <summary>
+    /// The party member the running script last named with $19 $10: the member whose items the list window
+    /// offers. The retail's own scripts set it before they open the window.
+    /// </summary>
+    public byte ListMemberId
+    {
+        get => _listMemberId;
+        set => _listMemberId = value;
     }
 
     /// <summary>
