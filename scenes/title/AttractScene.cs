@@ -86,6 +86,8 @@ public partial class AttractScene : Control
             _lastTrack = _attract.MusicTrack;
             _audio?.PlaySong(_lastTrack);
         }
+        int sfx = _attract.TakePendingSfx();
+        if (sfx > 0) _audio?.PlaySfx(sfx);
         Present();
         _frame++;
         if (_capture != null && _captureFrames.Contains(_frame)) CallDeferred(MethodName.Capture, _frame);

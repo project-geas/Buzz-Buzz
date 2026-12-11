@@ -102,6 +102,9 @@ public sealed class NspcPlayer
         _synth.StopAll();
     }
 
+    /// <summary>Triggers a retail Pack 0 SFX on voice 7 without interrupting background music.</summary>
+    public void PlaySfx(int sfxId) => _synth.PlaySfx(sfxId);
+
     /// <summary>Renders <paramref name="stereoInterleaved"/> (2 × frames) of 32,000 Hz stereo 16-bit PCM.</summary>
     public void Render(Span<short> stereoInterleaved)
     {

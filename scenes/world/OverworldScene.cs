@@ -72,6 +72,8 @@ public partial class OverworldScene : Control
             _lastTrack = _session.LastMusicTrack;
             _audio?.PlaySong(_lastTrack);
         }
+        int sfx = _session.TakePendingSfx();
+        if (sfx > 0) _audio?.PlaySfx(sfx);
         Present();
         _frame++;
         if (_capture != null && _captureFrames.Contains(_frame)) CallDeferred(MethodName.Capture, _frame);

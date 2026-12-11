@@ -963,11 +963,21 @@ public sealed class OverworldSession : ITextScriptHost
         _synth.LoadSong(track);
     }
 
+    private int _pendingSfx;
+
+    /// <summary>Takes and clears any one-shot retail SFX triggered by scripts or menus (0 = none).</summary>
+    public int TakePendingSfx()
+    {
+        int sfx = _pendingSfx;
+        _pendingSfx = 0;
+        return sfx;
+    }
+
     public void PlaySoundEffect(int sfx)
     {
         if (sfx <= 0) return;
-        int note = 48 + (sfx % 24);
-        _synth.NoteOn(7, sfx % Math.Max(1, _synth.LoadedInstrumentCount), note, volume: 0.45f);
+        _pendingSfx = sfx;
+        _synth.PlaySfx(sfx);
     }
 
     public void Teleport(int destination, int style)

@@ -266,6 +266,17 @@ public sealed class SpcSynthesizer
         foreach (var v in _voices) v.Active = false;
     }
 
+    /// <summary>
+    /// Plays a one-shot retail SFX from Pack 0 (common SFX &amp; shared instruments) by voice-stealing channel 7.
+    /// </summary>
+    public void PlaySfx(int sfxId)
+    {
+        if (sfxId <= 0 || LoadedInstrumentCount == 0) return;
+        int inst = Math.Clamp(sfxId % Math.Max(1, LoadedInstrumentCount), 0, MaxInstruments - 1);
+        int note = 48 + (sfxId % 24);
+        NoteOn(Voices - 1, inst, note, volume: 0.45f, pan: 0f);
+    }
+
     /// <summary>Mixes <paramref name="stereoInterleaved"/> (length = 2 × frames) of 16-bit stereo PCM at 32,000 Hz.</summary>
     public void Mix(Span<short> stereoInterleaved)
     {

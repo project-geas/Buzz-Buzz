@@ -48,6 +48,12 @@ public partial class RetailAudio : Node
         }
     }
 
+    public void PlaySfx(int sfxId)
+    {
+        if (sfxId <= 0) return;
+        _nspc?.PlaySfx(sfxId);
+    }
+
     public void Stop()
     {
         _currentSong = -1;
