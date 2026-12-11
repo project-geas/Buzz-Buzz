@@ -15,7 +15,7 @@ public partial class RetailAudio : Node
     private AudioStreamGeneratorPlayback? _playback;
     private NspcPlayer? _nspc;
     private short[] _pcmBuffer = new short[2048];
-    private Vector2[] _frameBuffer = new Vector2[1024];
+    private const int MaxFramesPerTick = 1024;
     private int _currentSong = -1;
 
     public override void _Ready()
@@ -29,9 +29,11 @@ public partial class RetailAudio : Node
         AddChild(_player);
     }
 
-    public void PlaySong(int songId)
+    public float Volume { get; set; } = 1f;
+
+    public void PlaySong(int songId, bool forceRestart = false)
     {
-        if (songId == _currentSong || songId <= 0) return;
+        if ((!forceRestart && songId == _currentSong) || songId <= 0) return;
         var content = GetNodeOrNull<RetailContent>("/root/RetailContent");
         if (content == null || !content.Installed) return;
 
@@ -44,6 +46,12 @@ public partial class RetailAudio : Node
             _player.Play();
             _playback = _player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
         }
+    }
+
+    public void PlaySfx(int sfxId)
+    {
+        if (sfxId <= 0) return;
+        _nspc?.PlaySfx(sfxId);
     }
 
     public void Stop()
@@ -60,17 +68,10 @@ public partial class RetailAudio : Node
         int available = _playback.GetFramesAvailable();
         if (available <= 0) return;
 
-        int frames = Math.Min(available, _frameBuffer.Length);
+        int frames = Math.Min(available, MaxFramesPerTick);
         _nspc.Render(_pcmBuffer.AsSpan(0, frames * 2));
+        float gain = Volume / 32768f;
         for (int i = 0; i < frames; i++)
-            _frameBuffer[i] = new Vector2(_pcmBuffer[i * 2] / 32768f, _pcmBuffer[i * 2 + 1] / 32768f);
-
-        if (frames == _frameBuffer.Length) _playback.PushBuffer(_frameBuffer);
-        else
-        {
-            var slice = new Vector2[frames];
-            Array.Copy(_frameBuffer, slice, frames);
-            _playback.PushBuffer(slice);
-        }
+            _playback.PushFrame(new Vector2(_pcmBuffer[i * 2] * gain, _pcmBuffer[i * 2 + 1] * gain));
     }
 }

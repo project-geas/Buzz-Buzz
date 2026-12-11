@@ -16,7 +16,7 @@ public sealed class SaveStorage
 {
     public const int SlotCount = 3;
     private const uint Magic = 0x53424557; // "WEBS"
-    private const ushort FormatVersion = 5;
+    private const ushort FormatVersion = 6;
 
     private readonly string? _directory;
     private readonly byte[]?[] _memory = new byte[SlotCount][];
@@ -80,7 +80,11 @@ public sealed class SaveStorage
             w.Write(state.BankMoney);
             w.Write(state.LeaderX);
             w.Write(state.LeaderY);
+            w.Write(state.RespawnX);
+            w.Write(state.RespawnY);
             w.Write(state.LeaderDirection);
+            w.Write(state.WearingPajamas);
+            w.Write(state.RidingBicycle);
             w.Write(state.SanctuaryMelodies);
             w.Write((byte)state.StoredItems.Count);
             foreach (byte stored in state.StoredItems) w.Write(stored);
@@ -110,6 +114,7 @@ public sealed class SaveStorage
                 w.Write(c.EquippedArms);
                 w.Write(c.EquippedOther);
                 w.Write((byte)c.Status);
+                w.Write(c.StatusGroups);
                 w.Write((byte)c.LearnedPsi.Count);
                 foreach (int psiId in c.LearnedPsi) w.Write((byte)psiId);
             }
@@ -127,7 +132,7 @@ public sealed class SaveStorage
             using var r = new BinaryReader(stream, Encoding.UTF8);
             if (r.ReadUInt32() != Magic) return null;
             ushort version = r.ReadUInt16();
-            if (version != FormatVersion && version != 4 && version != 3) return null;
+            if (version != FormatVersion && version != 5 && version != 4 && version != 3) return null;
             var state = new GameState
             {
                 Slot = slot,
@@ -148,7 +153,17 @@ public sealed class SaveStorage
             state.BankMoney = r.ReadInt32();
             state.LeaderX = r.ReadUInt16();
             state.LeaderY = r.ReadUInt16();
+            if (version >= 6)
+            {
+                state.RespawnX = r.ReadUInt16();
+                state.RespawnY = r.ReadUInt16();
+            }
             state.LeaderDirection = r.ReadByte();
+            if (version >= 6)
+            {
+                state.WearingPajamas = r.ReadBoolean();
+                state.RidingBicycle = r.ReadBoolean();
+            }
             state.SanctuaryMelodies = r.ReadByte();
             state.StoredItems.Clear();
             int storedCount = r.ReadByte();
@@ -182,6 +197,11 @@ public sealed class SaveStorage
                 c.EquippedArms = r.ReadByte();
                 c.EquippedOther = r.ReadByte();
                 c.Status = (StatusAilment)r.ReadByte();
+                if (version >= 6)
+                {
+                    var groups = r.ReadBytes(c.StatusGroups.Length);
+                    if (groups.Length == c.StatusGroups.Length) groups.CopyTo(c.StatusGroups, 0);
+                }
                 c.LearnedPsi.Clear();
                 int psiCount = r.ReadByte();
                 for (int p = 0; p < psiCount; p++) c.LearnedPsi.Add(r.ReadByte());

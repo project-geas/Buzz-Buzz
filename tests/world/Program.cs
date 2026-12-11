@@ -1044,11 +1044,12 @@ static bool HasVisiblePixels(byte[] rgba)
     if (state.BankMoney != 190 || state.Money != 110 || session.AtmMenu.IsOpen)
         throw new InvalidOperationException($"ATM withdraw failed: bank={state.BankMoney}, cash={state.Money}");
 
-    // Test PhoneMenu (calling Dad saves to slot 0 and reports EXP to next level).
+    // Test PhoneMenu (calling Dad saves to slot 0 and runs Dad's retail phone script $C6:3229).
     session.OpenPhone();
     Step(1, pressed: EarthBoundGame.ButtonA); // call Dad
-    Step(1, pressed: EarthBoundGame.ButtonA); // close
     if (session.PhoneMenu.IsOpen) throw new InvalidOperationException("PhoneMenu did not close after Dad's call.");
+    for (int f = 0; f < 600 && session.TextScripts.IsRunning; f++)
+        Step(1, pressed: (f % 8 == 0) ? EarthBoundGame.ButtonA : (ushort)0);
 
     // Test Escargo Express StorageMenu (store Hamburger -> verify StoredItems -> retrieve back -> close).
     session.OpenStorage();
@@ -1266,7 +1267,7 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(1, pressed: EarthBoundGame.ButtonA);
         if (session.Menu.IsOpen) throw new InvalidOperationException("Confirm (ButtonA) should talk/check directly, not open the menu.");
         Step(1, pressed: EarthBoundGame.ButtonX);
-        if (!session.Menu.IsOpen) throw new InvalidOperationException("Menu button (ButtonX) did not open the overworld menu.");
+        if (!session.Menu.IsOpen) throw new InvalidOperationException($"Menu button (ButtonX) did not open the overworld menu (battle={session.Battle.IsActive}, text={session.TextScripts.IsRunning}, textContent='{session.TextScripts.CurrentText}').");
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-menu.rgba"), game.Display.Video.Render().Pixels);
 
@@ -1595,6 +1596,108 @@ static bool HasVisiblePixels(byte[] rgba)
             File.WriteAllBytes(Path.Combine(capture, "ness-bedroom-asleep.rgba"), bGame.Display.Video.Render().Pixels);
         }
     }
+}
+
+// Phase 2: All 5 retail fonts ($C3:F054) and 7 independent retail status groups.
+{
+    foreach (int idx in new[] { GameFont.Main, GameFont.MrSaturn, GameFont.Battle, GameFont.Tiny, GameFont.Intro })
+    {
+        var font = new GameFont(rom, idx);
+        if (font.Height <= 0 || font.Width('A') <= 0)
+            throw new InvalidOperationException($"Retail font {idx} failed to load valid metrics.");
+    }
+    var st = GameState.CreateNew(0, 0, 0, 4);
+    st.Leader.Status = StatusAilment.Poisoned;
+    st.Leader.Status = StatusAilment.Homesick;
+    if (!st.Leader.HasAilment(StatusAilment.Poisoned) || !st.Leader.HasAilment(StatusAilment.Homesick))
+        throw new InvalidOperationException("Independent retail status groups failed to hold Poisoned + Homesick simultaneously.");
+    st.Leader.CureAilment(StatusAilment.Poisoned);
+    if (st.Leader.HasAilment(StatusAilment.Poisoned) || !st.Leader.HasAilment(StatusAilment.Homesick))
+        throw new InvalidOperationException("Curing Poisoned must preserve independent Homesick status.");
+}
+
+// Phase 3: Retail Enemy Placement Group Table ($D0:B880) event-flag switching (Onett early vs meteorite invasion).
+{
+    var spawns = new EnemySpawnTable(rom, new EnemyGroupTable(rom), new EnemyTable(rom));
+    var earlyState = GameState.CreateNew(0, 0, 0, 0);
+    var earlyGroups = spawns.ReadPlacementGroup(1, earlyState).Select(e => e.GroupId).ToArray();
+    if (!earlyGroups.SequenceEqual(new[] { 1, 2, 3 }))
+        throw new InvalidOperationException($"Spawn 1 early Onett groups were [{string.Join(",", earlyGroups)}], expected [1,2,3].");
+    earlyState.SetFlag(132, true);
+    var lateGroups = spawns.ReadPlacementGroup(1, earlyState).Select(e => e.GroupId).ToArray();
+    if (!lateGroups.SequenceEqual(new[] { 4, 5, 6, 7 }))
+        throw new InvalidOperationException($"Spawn 1 late Onett groups (flag 132) were [{string.Join(",", lateGroups)}], expected [4,5,6,7].");
+}
+
+// Phase 4: ShopTable holds all 70 retail shops (including late-game shops 64 & 65) and SaveStorage v6 round-trips
+// pajamas, bicycle, respawn checkpoint, and all 7 status groups.
+{
+    var shopTable = new ShopTable(rom);
+    if (shopTable.ReadItems(64).Length == 0 || shopTable.ReadItems(65).Length == 0)
+        throw new InvalidOperationException("Retail shops 64 and 65 were truncated.");
+    var memSaves = new SaveStorage();
+    var s6 = GameState.CreateNew(0, 0, 0, 0);
+    s6.WearingPajamas = true;
+    s6.RidingBicycle = true;
+    s6.RespawnX = 1234;
+    s6.RespawnY = 5678;
+    s6.Leader.Status = StatusAilment.Poisoned;
+    s6.Leader.Status = StatusAilment.Homesick;
+    memSaves.Save(0, s6);
+    var loaded6 = memSaves.Load(0) ?? throw new InvalidOperationException("Save v6 failed to load.");
+    if (!loaded6.WearingPajamas || !loaded6.RidingBicycle || loaded6.RespawnX != 1234 || loaded6.RespawnY != 5678 ||
+        !loaded6.Leader.HasAilment(StatusAilment.Poisoned) || !loaded6.Leader.HasAilment(StatusAilment.Homesick))
+        throw new InvalidOperationException("Save v6 did not preserve pajamas, bicycle, respawn, or multi-group status.");
+}
+
+// Phase 5: BattleBackgrounds reads distortion from cfg[13] (layer 295 -> dist 114, type 2 interlaced wave),
+// and EnemyTable decodes boss/resistance bytes.
+{
+    var bgGame = new EarthBoundGame(rom);
+    var bgs = new BattleBackgrounds(rom);
+    if (!bgs.Load(bgGame.Display, 295) || bgs.DistortionType != 2)
+        throw new InvalidOperationException($"BattleBackgrounds layer 295 distortion type was {bgs.DistortionType}, expected 2 (interlaced horizontal from cfg[13]=114).");
+    var enemies5 = new EnemyTable(rom);
+    bool anyBoss = Enumerable.Range(0, EnemyTable.Count).Any(i => enemies5.Read(i).BossFlag != 0);
+    if (!anyBoss) throw new InvalidOperationException("EnemyTable BossFlag decoded zero bosses.");
+}
+
+// Phase 6: N-SPC sequencer + 4-point Gaussian S-DSP + FIR echo + Pack 0 common SFX/instruments synthesis.
+{
+    var spcPacks = new SpcPackTable(rom);
+    var spcSynth = new SpcSynthesizer(spcPacks);
+    var nspc = new NspcPlayer(spcSynth);
+    var pcm = new short[4096];
+    foreach (int song in new[] { 0x01, 0x03, 0x05, 0xAF })
+    {
+        if (!nspc.Play(song)) throw new InvalidOperationException($"N-SPC failed to start retail song ${song:X2}.");
+        long energy = 0;
+        for (int b = 0; b < 8; b++)
+        {
+            nspc.Render(pcm);
+            for (int i = 0; i < pcm.Length; i++) energy += Math.Abs(pcm[i]);
+        }
+        if (energy == 0 || nspc.NotesPlayed == 0)
+            throw new InvalidOperationException($"N-SPC song ${song:X2} produced silence (energy={energy}, notes={nspc.NotesPlayed}).");
+    }
+}
+
+// Wave 2 Phase B: 16-frame 8-way diagonal sprites (Ness SG 1 has diagonals; 8-frame NPC SG 100 does not).
+{
+    var owSprites = new OverworldSprites(rom);
+    if (!owSprites.ReadGroup(1).HasDiagonals)
+        throw new InvalidOperationException("Ness sprite group 1 must decode as 16-frame (HasDiagonals=true).");
+    if (owSprites.ReadGroup(100).HasDiagonals)
+        throw new InvalidOperationException("8-frame NPC sprite group 100 must decode as HasDiagonals=false.");
+}
+
+// Wave 2 Phase C: Retail key items (ATM card 177, Sound Stone 196, Bicycle 176) are undroppable; Cookie (88) is droppable.
+{
+    var it = new ItemTable(rom);
+    if (!ItemTable.IsUndroppable(it.Read(177)) || !ItemTable.IsUndroppable(it.Read(196)) || !ItemTable.IsUndroppable(it.Read(176)))
+        throw new InvalidOperationException("Retail key items (ATM card, Sound Stone, Bicycle) must be marked undroppable.");
+    if (ItemTable.IsUndroppable(it.Read(88)))
+        throw new InvalidOperationException("Cookie (88) must be droppable.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

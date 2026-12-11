@@ -13,7 +13,7 @@ public sealed class ShopTable
 {
     public const int TableBase = 0xD576B2;
     public const int Stride = 7;
-    public const int Count = 64;
+    public const int Count = 70;
 
     private readonly CartridgeRom _rom;
 

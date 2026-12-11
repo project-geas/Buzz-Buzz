@@ -23,7 +23,7 @@ public partial class AttractScene : Control
     private IEnumerator<int> _run = null!;
     private RetailContent _content = null!;
     private RetailAudio? _audio;
-    private Attract.Shown _lastPicture;
+    private int _lastTrack;
     private TextureRect _view = null!;
     private ImageTexture? _texture;
     private int _frame;
@@ -77,16 +77,17 @@ public partial class AttractScene : Control
             _game = new EarthBoundGame(_content.Rom);
             _attract = new Attract(_game);
             _run = _attract.Run().GetEnumerator();
-            _lastPicture = default;
+            _lastTrack = 0;
             return;
         }
         _attract.Display.VerticalBlank();
-        if (_attract.Picture != _lastPicture)
+        if (_attract.MusicTrack != 0 && _attract.MusicTrack != _lastTrack)
         {
-            _lastPicture = _attract.Picture;
-            if (_lastPicture == Attract.Shown.WarAgainstGiygas) _audio?.PlaySong(0x01);
-            else if (_lastPicture == Attract.Shown.Title) _audio?.PlaySong(0xAF);
+            _lastTrack = _attract.MusicTrack;
+            _audio?.PlaySong(_lastTrack);
         }
+        int sfx = _attract.TakePendingSfx();
+        if (sfx > 0) _audio?.PlaySfx(sfx);
         Present();
         _frame++;
         if (_capture != null && _captureFrames.Contains(_frame)) CallDeferred(MethodName.Capture, _frame);
@@ -95,7 +96,7 @@ public partial class AttractScene : Control
     private void Present()
     {
         var display = _game.Display;
-        var image = RetailContent.ImageOf(display.Video.Render());
+        var image = RetailContent.ImageOf(display.Render());
         if (_texture == null) { _texture = ImageTexture.CreateFromImage(image); _view.Texture = _texture; }
         else _texture.Update(image);
         float level = (display.Brightness & Video.Display.Blanked) != 0 ? 0 : display.Brightness / 15f;

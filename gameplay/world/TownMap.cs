@@ -150,7 +150,7 @@ public sealed class TownMap
             bool blinks = iconType < 23 && _rom.From(IconBlinkTable + iconType)[0] != 0;
             if (blinks && !blinkVisible) continue;
 
-            if (state != null)
+            if (state != null && rawFlag != 0)
             {
                 bool invert = (rawFlag & 0x8000) != 0;
                 int flagId = rawFlag & 0x7FFF;

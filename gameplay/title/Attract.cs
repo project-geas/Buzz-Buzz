@@ -33,6 +33,19 @@ public sealed class Attract
 
     public Outcome Result { get; private set; }
 
+    /// <summary>Current retail music track requested by the attract sequence (0 = silent).</summary>
+    public int MusicTrack { get; private set; }
+
+    private int _pendingSfx;
+
+    /// <summary>Takes and clears any one-shot retail SFX triggered by the attract sequence (0 = none).</summary>
+    public int TakePendingSfx()
+    {
+        int sfx = _pendingSfx;
+        _pendingSfx = 0;
+        return sfx;
+    }
+
     public Attract(EarthBoundGame game)
     {
         _game = game;
@@ -72,6 +85,8 @@ public sealed class Attract
             if (Skipped)
             {
                 // (Sound 2.) A fade out at 4 a frame unless blanked, colour math off, background 1 alone.
+                _pendingSfx = 0x02;
+                WarAgainstGiygasScreen.Background2State.Clear(Display);
                 if (Display.Brightness != Display.Blanked)
                     foreach (int frame in Display.FadeOut(4, 1)) yield return frame;
                 Display.MainScreen = 0x01;
@@ -80,6 +95,8 @@ public sealed class Attract
         else if (Display.Brightness != Display.Blanked)
             foreach (int frame in Display.FadeOut(4, 1)) yield return frame;
         // State 2 (music $AF): the title, at once after a press.
+        WarAgainstGiygasScreen.Background2State.Clear(Display);
+        MusicTrack = 0xAF;
         Picture = Shown.Title;
         foreach (int frame in Title.Run(Skipped ? 1 : 0)) yield return frame;
         Picture = Shown.Nothing;
@@ -121,29 +138,37 @@ public sealed class Attract
     {
         var palette = Display.Palette;
         _game.Scripts.Reset();
-        WarAgainstGiygasScreen.Load(_game);
+        var bg2 = WarAgainstGiygasScreen.Load(_game);
+        MusicTrack = 0x01;
         Picture = Shown.WarAgainstGiygas;
         Display.StartBrightnessFade(1, 11);
 
-        foreach (int frame in WaitUnlessPressed(0xEC)) yield return frame;
-        if (Skipped) yield break;
+        for (int i = 0; i < 0xEC; i++)
+        {
+            if (Pressed) { Skipped = true; WarAgainstGiygasScreen.Background2State.Clear(Display); yield break; }
+            bg2.Step(Display);
+            yield return 0;
+        }
         for (int i = 0; i < 0x1E0; i++)
         {
-            if (Pressed) { Skipped = true; yield break; }
+            if (Pressed) { Skipped = true; WarAgainstGiygasScreen.Background2State.Clear(Display); yield break; }
             var kept = palette.Colours[0x20..0x30];
             Display.StepPalette();
             Display.PaletteUpload = 0;
             kept.CopyTo(palette.Colours, 0x20);
+            bg2.Step(Display);
             Display.PaletteUpload = Display.UploadAll;
             yield return 0;
         }
         Display.FinishPaletteFade();
         Display.MainScreen = 0x01;
+        WarAgainstGiygasScreen.Background2State.Clear(Display);
         foreach (int frame in WaitUnlessPressed(0x78)) yield return frame;
         if (Skipped) yield break;
 
         // (Music $AE.) The screen's own entity flashes the picture: its script calls the flash and the unflash in
         // turn, faster and faster, and the fade to white waits for it to end.
+        MusicTrack = 0xAE;
         ushort flasher = _game.Scripts.Create(WarAgainstGiygasScreen.FlashScript, 0, 0);
         while (_game.Entities.Script[flasher] != EntityTable.None)
         {

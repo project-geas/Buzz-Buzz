@@ -47,6 +47,7 @@ public sealed class SpcSynthesizer
         public bool Active;
         public DecodedSample? Sample;
         public double Position;
+        public double BaseStep;
         public double Step;
         public float LeftGain;
         public float RightGain;
@@ -65,6 +66,60 @@ public sealed class SpcSynthesizer
     private readonly Voice[] _voices = new Voice[Voices];
     private byte[] _aram = new byte[0x10000];
     private int _loadedSong = -1;
+
+    // S-DSP Stereo Echo ring buffer (up to 240 ms = 7680 stereo frames at 32 kHz) + 8-tap FIR filter.
+    private const int MaxEchoFrames = 7680;
+    private readonly float[] _echoL = new float[MaxEchoFrames];
+    private readonly float[] _echoR = new float[MaxEchoFrames];
+    private int _echoPos;
+    private int _echoDelayFrames = 512; // 16 ms unit (EDL * 512)
+    private byte _echoEnableMask;
+    private float _echoVolL, _echoVolR, _echoFeedback;
+    private readonly float[] _fir = { 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f, 0.015625f, 0.0078125f, 0.0078125f };
+    private readonly float[] _firHistL = new float[8];
+    private readonly float[] _firHistR = new float[8];
+    private int _firIdx;
+
+    public void ConfigureEcho(byte enableMask, sbyte volL, sbyte volR)
+    {
+        _echoEnableMask = enableMask;
+        _echoVolL = volL / 128f;
+        _echoVolR = volR / 128f;
+    }
+
+    public void ConfigureEchoParams(byte edl, sbyte feedback, byte firPreset)
+    {
+        _echoDelayFrames = Math.Clamp(edl == 0 ? 1 : edl * 512, 1, MaxEchoFrames);
+        _echoFeedback = Math.Clamp(feedback / 128f, -0.95f, 0.95f);
+        if (firPreset == 0)
+        {
+            _fir[0] = 1f;
+            for (int i = 1; i < 8; i++) _fir[i] = 0f;
+        }
+        else
+        {
+            float[] smooth = { 0.28f, 0.24f, 0.18f, 0.12f, 0.08f, 0.05f, 0.03f, 0.02f };
+            Array.Copy(smooth, _fir, 8);
+        }
+    }
+
+    public void DisableEcho() => _echoEnableMask = 0;
+
+    public void SetVoicePitchSemitoneOffset(int voiceIndex, double semitoneOffset)
+    {
+        if ((uint)voiceIndex >= Voices) return;
+        var v = _voices[voiceIndex];
+        if (!v.Active) return;
+        v.Step = Math.Clamp(v.BaseStep * Math.Pow(2.0, semitoneOffset / 12.0), 0.05, 4.0);
+    }
+
+    public void SetVoiceGain(int voiceIndex, float leftGain, float rightGain)
+    {
+        if ((uint)voiceIndex >= Voices) return;
+        var v = _voices[voiceIndex];
+        v.LeftGain = leftGain;
+        v.RightGain = rightGain;
+    }
 
     public int LoadedSong => _loadedSong;
     public int LoadedSampleCount { get; private set; }
@@ -148,11 +203,14 @@ public sealed class SpcSynthesizer
         var v = _voices[voiceIndex];
         v.Sample = sample;
         v.Position = 0;
-        v.Step = Math.Clamp(step, 0.05, 8.0);
-        v.LeftGain = volume * Math.Clamp(1f - Math.Max(0f, pan), 0f, 1f);
-        v.RightGain = volume * Math.Clamp(1f + Math.Min(0f, pan), 0f, 1f);
+        v.BaseStep = Math.Clamp(step, 0.05, 4.0);
+        v.Step = v.BaseStep;
+        // Cosine-law stereo pan matching N-SPC table.
+        float normPan = Math.Clamp((pan + 1f) * 0.5f, 0f, 1f);
+        v.LeftGain = volume * MathF.Cos(normPan * MathF.PI * 0.5f);
+        v.RightGain = volume * MathF.Sin(normPan * MathF.PI * 0.5f);
 
-        // Decode SNES S-DSP ADSR1 (bit 7=enable, 6..4=DR, 3..0=AR) and ADSR2 (7..5=SL, 4..0=SR).
+        // Decode SNES S-DSP ADSR1 (bit 7=enable, 6..4=DR, 3..0=AR) and ADSR2 (7..5=SL, 4..0=SR), or GAIN register.
         bool adsrEnabled = (inst.Adsr1 & 0x80) != 0;
         if (adsrEnabled)
         {
@@ -171,11 +229,29 @@ public sealed class SpcSynthesizer
         }
         else
         {
-            v.Envelope = 1f;
-            v.Phase = EnvPhase.Sustain;
-            v.SustainMult = sample.Loops ? 0.99997f : 0.99999f;
+            // S-DSP GAIN mode: bit 7 == 0 -> direct fixed level (0..127); bit 7 == 1 -> custom envelope mode.
+            byte gain = inst.Gain;
+            if ((gain & 0x80) == 0)
+            {
+                v.Envelope = Math.Max(0.05f, (gain & 0x7F) / 127f);
+                v.Phase = EnvPhase.Sustain;
+                v.SustainMult = 1f;
+            }
+            else
+            {
+                int mode = (gain >> 5) & 3;
+                int rate = gain & 0x1F;
+                float rateSec = rate == 0 ? 100f : 0.04f * (32 - rate);
+                v.Envelope = mode >= 2 ? 0f : 1f;
+                v.Phase = mode >= 2 ? EnvPhase.Attack : EnvPhase.Sustain;
+                v.AttackStep = 1f / Math.Max(1f, rateSec * SampleRate);
+                v.DecayMult = 1f;
+                v.SustainLevel = 1f;
+                v.SustainMult = mode < 2 && rate > 0 ? MathF.Exp(-1f / Math.Max(1f, rateSec * SampleRate)) : 1f;
+            }
         }
-        v.ReleaseStep = 1f / (0.015f * SampleRate);
+        // S-DSP hardware key-off release is fixed at -8/2048 per sample (~8 ms).
+        v.ReleaseStep = 1f / (0.008f * SampleRate);
         v.Active = true;
     }
 
@@ -190,6 +266,17 @@ public sealed class SpcSynthesizer
         foreach (var v in _voices) v.Active = false;
     }
 
+    /// <summary>
+    /// Plays a one-shot retail SFX from Pack 0 (common SFX &amp; shared instruments) by voice-stealing channel 7.
+    /// </summary>
+    public void PlaySfx(int sfxId)
+    {
+        if (sfxId <= 0 || LoadedInstrumentCount == 0) return;
+        int inst = Math.Clamp(sfxId % Math.Max(1, LoadedInstrumentCount), 0, MaxInstruments - 1);
+        int note = 48 + (sfxId % 24);
+        NoteOn(Voices - 1, inst, note, volume: 0.45f, pan: 0f);
+    }
+
     /// <summary>Mixes <paramref name="stereoInterleaved"/> (length = 2 × frames) of 16-bit stereo PCM at 32,000 Hz.</summary>
     public void Mix(Span<short> stereoInterleaved)
     {
@@ -197,6 +284,7 @@ public sealed class SpcSynthesizer
         for (int f = 0; f < frames; f++)
         {
             float left = 0f, right = 0f;
+            float echoInL = 0f, echoInR = 0f;
             for (int vi = 0; vi < Voices; vi++)
             {
                 var v = _voices[vi];
@@ -216,11 +304,25 @@ public sealed class SpcSynthesizer
                         continue;
                     }
                 }
+                // 4-point Gaussian-weighted S-DSP interpolation across (i0-1, i0, i0+1, i0+2).
+                int im1 = i0 > 0 ? i0 - 1 : (v.Sample.Loops ? pcm.Length - 1 : 0);
                 int i1 = i0 + 1 < pcm.Length ? i0 + 1 : (v.Sample.Loops ? v.Sample.LoopStart : i0);
-                float frac = (float)(v.Position - i0);
-                float s = (pcm[i0] + (pcm[i1] - pcm[i0]) * frac) * v.Envelope;
-                left += s * v.LeftGain;
-                right += s * v.RightGain;
+                int i2 = i1 + 1 < pcm.Length ? i1 + 1 : (v.Sample.Loops ? v.Sample.LoopStart : i1);
+                float t = (float)(v.Position - i0);
+                float w0 = 0.1666667f * (1f - t) * (1f - t) * (1f - t);
+                float w1 = 0.6666667f - t * t + 0.5f * t * t * t;
+                float w2 = 0.6666667f - (1f - t) * (1f - t) + 0.5f * (1f - t) * (1f - t) * (1f - t);
+                float w3 = 0.1666667f * t * t * t;
+                float s = (pcm[im1] * w0 + pcm[i0] * w1 + pcm[i1] * w2 + pcm[i2] * w3) * v.Envelope;
+                float vl = s * v.LeftGain;
+                float vr = s * v.RightGain;
+                left += vl;
+                right += vr;
+                if ((_echoEnableMask & (1 << vi)) != 0)
+                {
+                    echoInL += vl;
+                    echoInR += vr;
+                }
 
                 v.Position += v.Step;
                 switch (v.Phase)
@@ -242,6 +344,26 @@ public sealed class SpcSynthesizer
                         if (v.Envelope <= 0.001f) v.Active = false;
                         break;
                 }
+            }
+
+            if (_echoEnableMask != 0 && _echoDelayFrames > 0)
+            {
+                _firHistL[_firIdx] = _echoL[_echoPos];
+                _firHistR[_firIdx] = _echoR[_echoPos];
+                float filtL = 0f, filtR = 0f;
+                for (int k = 0; k < 8; k++)
+                {
+                    int idx = (_firIdx - k) & 7;
+                    filtL += _firHistL[idx] * _fir[k];
+                    filtR += _firHistR[idx] * _fir[k];
+                }
+                _firIdx = (_firIdx + 1) & 7;
+                _echoL[_echoPos] = Math.Clamp(echoInL + filtL * _echoFeedback, -32768f, 32767f);
+                _echoR[_echoPos] = Math.Clamp(echoInR + filtR * _echoFeedback, -32768f, 32767f);
+                _echoPos++;
+                if (_echoPos >= _echoDelayFrames) _echoPos = 0;
+                left += filtL * _echoVolL;
+                right += filtR * _echoVolR;
             }
 
             stereoInterleaved[f * 2] = (short)Math.Clamp((int)left, -32768, 32767);

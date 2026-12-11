@@ -140,7 +140,7 @@ public sealed class BattleSprites
 
         if (_slots.Count == 0 || aliveEnemies.Count == 0) return;
 
-        int n = Math.Min(aliveEnemies.Count, 4);
+        int n = Math.Min(aliveEnemies.Count, 6);
         var resolved = new LoadedSlot[n];
         int totalWidth = 0;
         int maxHeight = 0;

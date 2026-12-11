@@ -95,6 +95,10 @@ if (args.Length > 0)
 
     var picture = game.Display.Video.Render();
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "file-select.rgba"), picture.Pixels);
+    int scrollBefore = game.Display.Video.HorizontalScroll[1];
+    Frames(8);
+    if (game.Display.Video.HorizontalScroll[1] == scrollBefore)
+        throw new InvalidOperationException("File Select retail 4bpp checkerboard on BG2 did not scroll.");
 
     // The cursor moves between the three slots and Settings, wrapping round.
     Frames(1, EarthBoundGame.ButtonDown);

@@ -334,10 +334,10 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>Starts a multi-enemy encounter from <see cref="EnemyGroupTable"/>.</summary>
-    public void StartBattleGroup(int groupId)
+    public void StartBattleGroup(int groupId, byte swirlStyle = 0)
     {
         _battleWasActive = true;
-        _battle.StartGroup(_game.Display, groupId);
+        _battle.StartGroup(_game.Display, groupId, swirlStyle);
         PlayMusic(_battle.BattleMusicTrack);
     }
 
@@ -355,8 +355,9 @@ public sealed class OverworldSession : ITextScriptHost
             if (--_swirlFrames == 0 && _pendingBattleGroup >= 0)
             {
                 int gid = _pendingBattleGroup;
+                byte style = _swirlStyle;
                 _pendingBattleGroup = -1;
-                StartBattleGroup(gid);
+                StartBattleGroup(gid, style);
             }
             return;
         }
@@ -374,11 +375,13 @@ public sealed class OverworldSession : ITextScriptHost
             _battleInvulnFrames = 120;
             if (_battle.Result == BattleEngine.Outcome.Defeat)
             {
-                // Retail defeat recovery: halve cash on hand, restore leader HP, return home.
+                // Retail defeat recovery: halve cash on hand, restore leader HP (0 PP), clear battle statuses, return to last checkpoint.
                 _state.Money /= 2;
                 _state.Leader.Hp = _state.Leader.MaxHp;
-                _state.LeaderX = GameState.StartX;
-                _state.LeaderY = GameState.StartY;
+                _state.Leader.Pp = 0;
+                foreach (var ch in _state.Characters) ch.ClearBattleStatuses();
+                _state.LeaderX = _state.RespawnX;
+                _state.LeaderY = _state.RespawnY;
                 _state.LeaderDirection = GameState.DirectionDown;
                 ResetTrail();
             }
@@ -562,6 +565,19 @@ public sealed class OverworldSession : ITextScriptHost
         if ((held & EarthBoundGame.ButtonUp) != 0) dy -= speed;
         if ((held & EarthBoundGame.ButtonDown) != 0) dy += speed;
 
+        // Retail Mushroomized ailment scrambles D-pad directions periodically while walking.
+        if ((dx != 0 || dy != 0) && _state.Leader.HasAilment(StatusAilment.Mashroomized))
+        {
+            int rot = (_walkTicks >> 6) & 3;
+            (dx, dy) = rot switch
+            {
+                1 => (-dy, dx),
+                2 => (-dx, -dy),
+                3 => (dy, -dx),
+                _ => (dx, dy),
+            };
+        }
+
         if (dx == 0 && dy == 0)
         {
             _walkTicks = 0;
@@ -583,11 +599,11 @@ public sealed class OverworldSession : ITextScriptHost
 
         int prevX = _state.LeaderX, prevY = _state.LeaderY;
         int nextX = Math.Clamp(_state.LeaderX + dx, 0, OverworldMap.WorldWidth - 1);
-        if (dx != 0 && !_map.IsSolid(nextX, _state.LeaderY))
+        if (dx != 0 && !_map.IsSolid(nextX, _state.LeaderY) && !IsBlockedByNpc(nextX, _state.LeaderY, prevX, prevY))
             _state.LeaderX = (ushort)nextX;
 
         int nextY = Math.Clamp(_state.LeaderY + dy, 0, OverworldMap.WorldHeight - 1);
-        if (dy != 0 && !_map.IsSolid(_state.LeaderX, nextY))
+        if (dy != 0 && !_map.IsSolid(_state.LeaderX, nextY) && !IsBlockedByNpc(_state.LeaderX, nextY, prevX, prevY))
             _state.LeaderY = (ushort)nextY;
 
         if (_state.LeaderX != prevX || _state.LeaderY != prevY)
@@ -601,12 +617,29 @@ public sealed class OverworldSession : ITextScriptHost
                     if (pid is >= 1 and <= 4)
                     {
                         var ch = _state.Characters[pid - 1];
-                        if (ch.Hp > 1 && ch.Status is StatusAilment.Poisoned or StatusAilment.Mashroomized)
+                        if (ch.Hp > 1 && (ch.HasAilment(StatusAilment.Poisoned)
+                            || ch.HasAilment(StatusAilment.Sunstroke)
+                            || ch.HasAilment(StatusAilment.Sniffling)
+                            || ch.HasAilment(StatusAilment.Mashroomized)))
                             ch.Hp--;
                     }
                 }
             }
         }
+    }
+
+    private bool IsBlockedByNpc(int nx, int ny, int prevX, int prevY)
+    {
+        foreach (var npc in _visibleNpcs)
+        {
+            if (npc.Config.Type is not (1 or 2)) continue;
+            int dxNew = nx - npc.X, dyNew = ny - npc.Y;
+            int distNewSq = dxNew * dxNew + dyNew * dyNew;
+            if (distNewSq >= 10 * 10) continue;
+            int dxOld = prevX - npc.X, dyOld = prevY - npc.Y;
+            if (distNewSq < dxOld * dxOld + dyOld * dyOld) return true;
+        }
+        return false;
     }
 
     private void CheckDoorWarp()
@@ -617,6 +650,11 @@ public sealed class OverworldSession : ITextScriptHost
         if (door.Value.TextAddress != 0)
         {
             RunTextScript(door.Value.TextAddress);
+        }
+        if (door.Value.Type == DoorTable.TypeSwitch)
+        {
+            _doorCooldown = 30;
+            return;
         }
         _state.LeaderX = (ushort)Math.Clamp(door.Value.DestX, 0, OverworldMap.WorldWidth - 1);
         _state.LeaderY = (ushort)Math.Clamp(door.Value.DestY, 0, OverworldMap.WorldHeight - 1);
@@ -671,8 +709,9 @@ public sealed class OverworldSession : ITextScriptHost
             return false;
         }
 
-        // Turn NPC to face Ness; if talking to Mom (TPT 14/15) in pajamas, she changes Ness into his regular clothes.
-        closest.Direction = (byte)((_state.LeaderDirection + 4) & 7);
+        // Turn person NPCs (Type == 1) to face Ness; signs/objects/presents do not rotate.
+        if (closest.Config.Type == 1)
+            closest.Direction = (byte)((_state.LeaderDirection + 4) & 7);
         if (_state.WearingPajamas && closest.TptId is 14 or 15)
             _state.WearingPajamas = false;
         RunTextScript(closest.Config.PrimaryTextAddress);
@@ -685,7 +724,7 @@ public sealed class OverworldSession : ITextScriptHost
         if (!force && areaKey == _lastAreaKey) return;
         _lastAreaKey = areaKey;
         _npcs.CollectVisible(CameraX, CameraY, _state, _visibleNpcs);
-        _enemySpawns.SpawnForViewport(CameraX, CameraY, _overworldEnemies);
+        _enemySpawns.SpawnForViewport(CameraX, CameraY, _overworldEnemies, _state, _map);
         int sectorSong = _map.ResolveSectorMusic(_state.LeaderX, _state.LeaderY, _state);
         int resolvedTrack = sectorSong > 0 && sectorSong <= SpcPackTable.SongCount ? sectorSong : _areaMusicTrack;
         if (resolvedTrack != _areaMusicTrack)
@@ -761,20 +800,71 @@ public sealed class OverworldSession : ITextScriptHost
             if (_battleInvulnFrames == 0 && distSq < 12 * 12)
             {
                 _overworldEnemies.RemoveAt(i);
-                StartBattleSwirl(e.EnemyGroupId);
+                // Retail Instant Win: if party leader vastly outlevels a non-boss group and approaches from behind (or >= +15 levels),
+                // award EXP and bank money immediately without entering battle.
+                var grp = _enemyGroups.Read(e.EnemyGroupId);
+                bool playerBehindEnemy = IsFacingSameGeneralDirection(_state.LeaderDirection, e.Direction);
+                if (grp.EnemyIds.Length > 0 && CanInstantWin(grp, playerBehindEnemy))
+                {
+                    ApplyInstantWin(grp);
+                    return;
+                }
+                byte swirlStyle = playerBehindEnemy ? (byte)1 : (byte)0;
+                StartBattleSwirl(e.EnemyGroupId, swirlStyle);
                 return;
             }
 
-            // Chase Ness slowly when within 80 px (every 2nd frame).
+            // Chase (or flee if party leader vastly outlevels the enemy) when within 80 px (every 2nd frame).
             if (distSq < 80 * 80 && (e.PatrolTicks & 1) == 0)
             {
-                int sx = Math.Sign(dx);
-                int sy = Math.Sign(dy);
+                var grp = _enemyGroups.Read(e.EnemyGroupId);
+                bool flee = grp.EnemyIds.Length > 0 && _state.Leader.Level >= _enemies.Read(grp.EnemyIds[0]).Level + 12;
+                int sx = flee ? -Math.Sign(dx) : Math.Sign(dx);
+                int sy = flee ? -Math.Sign(dy) : Math.Sign(dy);
                 if (sx != 0 && !_map.IsSolid(e.X + sx, e.Y)) e.X += sx;
                 if (sy != 0 && !_map.IsSolid(e.X, e.Y + sy)) e.Y += sy;
                 e.Direction = Math.Abs(dx) >= Math.Abs(dy) ? (byte)(sx > 0 ? 2 : 6) : (byte)(sy > 0 ? 4 : 0);
             }
         }
+    }
+
+    private bool CanInstantWin(EnemyGroupConfig group, bool greenSwirl)
+    {
+        int leaderOffense = _state.Leader.EffectiveOffense(_items);
+        foreach (int eid in group.EnemyIds)
+        {
+            var cfg = _enemies.Read(eid);
+            if (cfg.BossFlag != 0 || cfg.Unrunnable != 0) return false;
+            int requiredOffense = greenSwirl ? cfg.Hp / 2 : cfg.Hp;
+            if (leaderOffense < Math.Max(20, requiredOffense) || _state.Leader.Level < cfg.Level + 10)
+                return false;
+        }
+        return true;
+    }
+
+    private void ApplyInstantWin(EnemyGroupConfig group)
+    {
+        uint totalExp = 0;
+        int totalMoney = 0;
+        foreach (int eid in group.EnemyIds)
+        {
+            var cfg = _enemies.Read(eid);
+            totalExp += cfg.Experience;
+            totalMoney += cfg.Money;
+        }
+        _state.BankMoney = Math.Min(GameState.MaxBankMoney, _state.BankMoney + totalMoney);
+        foreach (byte pid in _state.Party)
+            if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                _state.Characters[pid - 1].Experience += (int)totalExp;
+        _window.DrawDialogue(new[] { "YOU WON!", $"+{totalExp} EXP  +${totalMoney}" });
+        _statusBannerFrames = 90;
+        _battleInvulnFrames = 60;
+    }
+
+    private static bool IsFacingSameGeneralDirection(byte a, byte b)
+    {
+        int diff = Math.Abs(a - b);
+        return diff <= 1 || diff >= 7;
     }
 
     private void RenderSprites(Display display)
@@ -807,7 +897,8 @@ public sealed class OverworldSession : ITextScriptHost
         {
             if (indoorStrip && (npc.Y < roomMinY || npc.Y >= roomMaxY)) continue;
             if ((indoorStrip || indoorTileset) && _map.SectorAt(npc.X, npc.Y) != centerSector) continue;
-            drawList.Add((npc.Y, npc.X, npc.Config.SpriteGroup, npc.Direction, 0));
+            int npcFrame = (npc.Config.MovementScript != 0 && npc.Config.MovementScript != 12) ? ((npc.WanderTimer >> 4) & 1) : 0;
+            drawList.Add((npc.Y, npc.X, npc.Config.SpriteGroup, npc.Direction, npcFrame));
         }
         foreach (var enemy in _overworldEnemies)
             drawList.Add((enemy.Y, enemy.X, enemy.SpriteGroup, enemy.Direction, (enemy.PatrolTicks >> 4) & 1));
@@ -887,11 +978,21 @@ public sealed class OverworldSession : ITextScriptHost
         _synth.LoadSong(track);
     }
 
+    private int _pendingSfx;
+
+    /// <summary>Takes and clears any one-shot retail SFX triggered by scripts or menus (0 = none).</summary>
+    public int TakePendingSfx()
+    {
+        int sfx = _pendingSfx;
+        _pendingSfx = 0;
+        return sfx;
+    }
+
     public void PlaySoundEffect(int sfx)
     {
         if (sfx <= 0) return;
-        int note = 48 + (sfx % 24);
-        _synth.NoteOn(7, sfx % Math.Max(1, _synth.LoadedInstrumentCount), note, volume: 0.45f);
+        _pendingSfx = sfx;
+        _synth.PlaySfx(sfx);
     }
 
     public void Teleport(int destination, int style)
@@ -915,7 +1016,7 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>True while a host-owned window is open, so the running script waits for the player.</summary>
-    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen;
+    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _townMapOpen;
 
     public void OpenAtm() => _atmMenu.Open();
 

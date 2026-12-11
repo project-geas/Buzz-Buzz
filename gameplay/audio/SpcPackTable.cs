@@ -24,6 +24,7 @@ public sealed class SpcPackTable
 
     public const int PackPointerTable = 0xC4F947;
     public const int PackCount = 169;
+    public const int CommonPack = 0; // Common SFX & shared instruments
     public const int DriverPack = 1; // $E6:0000 SPCEngine
 
     private readonly CartridgeRom _rom;
@@ -74,6 +75,7 @@ public sealed class SpcPackTable
     {
         var ram = new byte[0x10000];
         ApplyPack(ram, DriverPack);
+        ApplyPack(ram, CommonPack);
         var (p0, p1, p2) = SongPacks(songId);
         if (p0 != 255) ApplyPack(ram, p0);
         if (p1 != 255) ApplyPack(ram, p1);
@@ -121,10 +123,12 @@ public sealed class SpcPackTable
                         _ => 0,
                     };
 
+                    // S-DSP BRR clips to 16-bit signed, then wraps to 15-bit signed for predictor feedback.
                     sample = Math.Clamp(sample, -32768, 32767);
+                    sample = (short)((sample << 1) & 0xFFFF) >> 1;
                     prev2 = prev1;
                     prev1 = sample;
-                    output.Add((short)sample);
+                    output.Add((short)Math.Clamp(sample << 1, -32768, 32767));
                 }
             }
             if (end) break;

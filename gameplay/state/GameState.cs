@@ -63,7 +63,78 @@ public sealed class CharacterState
     public byte EquippedBody { get; set; }
     public byte EquippedArms { get; set; }
     public byte EquippedOther { get; set; }
-    public StatusAilment Status { get; set; }
+
+    /// <summary>
+    /// Retail EarthBound's 7 independent status groups per character:
+    /// [0] body (1=Unconscious..7=Sniffling), [1] head (1=Mashroomized, 2=Possessed),
+    /// [2] battle-mind (1=Asleep, 2=Crying, 3=Immobilized, 4=Solidified), [3] strange (1=FeelingStrange),
+    /// [4] cant-concentrate, [5] homesick (1=Homesick), [6] shield.
+    /// </summary>
+    public byte[] StatusGroups { get; } = new byte[7];
+
+    /// <summary>Primary overworld status ailment (highest-priority active ailment across retail status groups).</summary>
+    public StatusAilment Status
+    {
+        get
+        {
+            if (StatusGroups[0] is >= 1 and <= 7) return (StatusAilment)StatusGroups[0];
+            if (StatusGroups[1] == 1) return StatusAilment.Mashroomized;
+            if (StatusGroups[1] == 2) return StatusAilment.Possessed;
+            if (StatusGroups[5] != 0) return StatusAilment.Homesick;
+            return StatusAilment.None;
+        }
+        set
+        {
+            if (value == StatusAilment.None)
+            {
+                StatusGroups[0] = 0;
+                StatusGroups[1] = 0;
+                StatusGroups[5] = 0;
+            }
+            else if ((byte)value is >= 1 and <= 7) StatusGroups[0] = (byte)value;
+            else if (value == StatusAilment.Mashroomized) StatusGroups[1] = 1;
+            else if (value == StatusAilment.Possessed) StatusGroups[1] = 2;
+            else if (value == StatusAilment.Homesick) StatusGroups[5] = 1;
+        }
+    }
+
+    public bool HasAilment(StatusAilment ailment) => ailment switch
+    {
+        StatusAilment.None => Status == StatusAilment.None,
+        StatusAilment.Mashroomized => StatusGroups[1] == 1,
+        StatusAilment.Possessed => StatusGroups[1] == 2,
+        StatusAilment.Homesick => StatusGroups[5] != 0,
+        _ => StatusGroups[0] == (byte)ailment,
+    };
+
+    public void CureAilment(StatusAilment ailment)
+    {
+        if (ailment == StatusAilment.Mashroomized && StatusGroups[1] == 1) StatusGroups[1] = 0;
+        else if (ailment == StatusAilment.Possessed && StatusGroups[1] == 2) StatusGroups[1] = 0;
+        else if (ailment == StatusAilment.Homesick) StatusGroups[5] = 0;
+        else if (StatusGroups[0] == (byte)ailment) StatusGroups[0] = 0;
+    }
+
+    public void ClearBattleStatuses()
+    {
+        StatusGroups[2] = 0;
+        StatusGroups[3] = 0;
+        StatusGroups[4] = 0;
+        StatusGroups[6] = 0;
+    }
+
+    public void SetRetailStatusGroup(byte group, byte value)
+    {
+        int idx = group > 0 ? group - 1 : 0;
+        if ((uint)idx < (uint)StatusGroups.Length) StatusGroups[idx] = value;
+    }
+
+    public byte GetRetailStatusGroup(byte group)
+    {
+        int idx = group > 0 ? group - 1 : 0;
+        return (uint)idx < (uint)StatusGroups.Length ? StatusGroups[idx] : (byte)0;
+    }
+
     public List<int> LearnedPsi { get; } = new();
 
     /// <summary>
@@ -80,8 +151,12 @@ public sealed class CharacterState
         if (medicine is { } cure)
         {
             foreach (StatusAilment ailment in cure.Cures)
-                if (Status == ailment) Status = StatusAilment.None;
-            if (cure.Revives && Hp == 0) Hp = cure.MaxesHp ? MaxHp : (ushort)1;
+                CureAilment(ailment);
+            if (cure.Revives && (Hp == 0 || HasAilment(StatusAilment.Unconscious)))
+            {
+                CureAilment(StatusAilment.Unconscious);
+                Hp = cure.MaxesHp ? MaxHp : (ushort)Math.Max(1, MaxHp / 4);
+            }
             return;
         }
 
@@ -107,7 +182,10 @@ public sealed class CharacterState
                 break;
             default:
                 // Everything else restores what the item's own row says it restores.
+                // Retail Poo Western-food penalty: Poo only recovers 6 HP from Western foods.
                 healHp = item.RestoredHp;
+                if (Id == 4 && item.Type is ItemTable.TypeFood or ItemTable.TypeLargeFood && item.Id is not (101 or 107 or 108 or 118))
+                    healHp = Math.Min(healHp, 6);
                 healPp = item.RestoredPp;
                 break;
         }
@@ -226,11 +304,16 @@ public sealed class GameState
     public string FavoriteFood { get; set; } = "Steak";
     public string FavoriteThing { get; set; } = "Rockin";
 
+    public const int MaxMoney = 99_999;
+    public const int MaxBankMoney = 9_999_999;
+
     public int Money { get; set; }
     public int BankMoney { get; set; }
 
     public ushort LeaderX { get; set; } = StartX;
     public ushort LeaderY { get; set; } = StartY;
+    public ushort RespawnX { get; set; } = StartX;
+    public ushort RespawnY { get; set; } = StartY;
     public byte LeaderDirection { get; set; } = DirectionDown;
 
     /// <summary>True while Ness is wearing his pajamas at the start of the game (sprite group 437) until Mom changes him.</summary>

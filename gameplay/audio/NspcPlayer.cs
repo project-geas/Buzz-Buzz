@@ -22,11 +22,24 @@ public sealed class NspcPlayer
         public ushort SubStartPc;
         public int SubRepeats;
         public int Duration = 16;
+        public int GateTimer;
+        public int Quantize = 7; // 0..7 -> (q+1)/8 of Duration
+        public float Velocity = 1f;
         public int NoteTimer;
         public int Instrument;
-        public int Volume = 180;
+        public float Volume = 180f;
+        public float VolStep;
+        public int VolFadeTicks;
         public float Pan; // -1..+1
+        public float PanStep;
+        public int PanFadeTicks;
         public sbyte Transpose;
+        public sbyte FineTune;
+        public int VibDelay, VibDelayCount, VibRate, VibDepth, VibPhase;
+        public int TremDelay, TremDelayCount, TremRate, TremDepth, TremPhase;
+        public int SlideDelay, SlideDuration, SlideTimer;
+        public double SlideDeltaSemitones;
+        public int LastMidiNote = 60;
         public bool Active;
     }
 
@@ -34,10 +47,15 @@ public sealed class NspcPlayer
     private readonly Track[] _tracks = new Track[SpcSynthesizer.Voices];
 
     private int _patternCursor;
-    private int _tempo = 0x20;
+    private int _patternRepeatRemaining;
+    private float _tempo = 0x20;
+    private float _tempoStep;
+    private int _tempoFadeTicks;
     private int _tempoAccum;
     private int _sampleAccum;
-    private int _masterVolume = 240;
+    private float _masterVolume = 240f;
+    private float _masterVolStep;
+    private int _masterVolFadeTicks;
     private sbyte _globalTranspose;
     private int _percussionBase;
     private bool _playing;
@@ -63,12 +81,16 @@ public sealed class NspcPlayer
         if (header < 0x1000 || header >= 0xF000) header = DefaultSongHeader;
 
         _patternCursor = header;
+        _patternRepeatRemaining = 0;
         _tempo = 0x20;
+        _tempoFadeTicks = 0;
         _tempoAccum = 0;
         _sampleAccum = 0;
-        _masterVolume = 240;
+        _masterVolume = 240f;
+        _masterVolFadeTicks = 0;
         _globalTranspose = 0;
         _percussionBase = 0;
+        _synth.DisableEcho();
         NotesPlayed = 0;
         _playing = AdvancePattern();
         return _playing;
@@ -79,6 +101,9 @@ public sealed class NspcPlayer
         _playing = false;
         _synth.StopAll();
     }
+
+    /// <summary>Triggers a retail Pack 0 SFX on voice 7 without interrupting background music.</summary>
+    public void PlaySfx(int sfxId) => _synth.PlaySfx(sfxId);
 
     /// <summary>Renders <paramref name="stereoInterleaved"/> (2 × frames) of 32,000 Hz stereo 16-bit PCM.</summary>
     public void Render(Span<short> stereoInterleaved)
@@ -104,7 +129,7 @@ public sealed class NspcPlayer
     private void StepSpcTick()
     {
         if (!_playing) return;
-        _tempoAccum += Math.Max(1, _tempo);
+        _tempoAccum += Math.Max(1, (int)_tempo);
         while (_tempoAccum >= 256 && _playing)
         {
             _tempoAccum -= 256;
@@ -114,11 +139,57 @@ public sealed class NspcPlayer
 
     private void StepSequenceTick()
     {
+        if (_tempoFadeTicks > 0) { _tempo = Math.Clamp(_tempo + _tempoStep, 1f, 255f); _tempoFadeTicks--; }
+        if (_masterVolFadeTicks > 0) { _masterVolume = Math.Clamp(_masterVolume + _masterVolStep, 0f, 255f); _masterVolFadeTicks--; }
+
         bool anyActive = false;
         for (int i = 0; i < _tracks.Length; i++)
         {
             var tr = _tracks[i];
             if (!tr.Active) continue;
+            if (tr.VolFadeTicks > 0) { tr.Volume = Math.Clamp(tr.Volume + tr.VolStep, 0f, 255f); tr.VolFadeTicks--; }
+            if (tr.PanFadeTicks > 0) { tr.Pan = Math.Clamp(tr.Pan + tr.PanStep, -1f, 1f); tr.PanFadeTicks--; }
+            if (tr.GateTimer > 0 && --tr.GateTimer == 0 && tr.NoteTimer > 1) _synth.NoteOff(i);
+
+            // Real-time vibrato & portamento pitch modulation + tremolo volume modulation.
+            double pitchMod = tr.FineTune / 256.0;
+            if (tr.VibDepth > 0)
+            {
+                if (tr.VibDelayCount > 0) tr.VibDelayCount--;
+                else
+                {
+                    tr.VibPhase = (tr.VibPhase + tr.VibRate) & 0xFF;
+                    pitchMod += Math.Sin(tr.VibPhase * Math.PI * 2.0 / 256.0) * (tr.VibDepth / 256.0);
+                }
+            }
+            if (tr.SlideDuration > 0 && tr.SlideTimer < tr.SlideDelay + tr.SlideDuration)
+            {
+                tr.SlideTimer++;
+                if (tr.SlideTimer > tr.SlideDelay)
+                {
+                    double frac = (double)(tr.SlideTimer - tr.SlideDelay) / tr.SlideDuration;
+                    pitchMod += tr.SlideDeltaSemitones * frac;
+                }
+            }
+            if (pitchMod != 0.0) _synth.SetVoicePitchSemitoneOffset(i, pitchMod);
+
+            if (tr.TremDepth > 0 || tr.VolFadeTicks > 0 || tr.PanFadeTicks > 0)
+            {
+                float trem = 1f;
+                if (tr.TremDepth > 0)
+                {
+                    if (tr.TremDelayCount > 0) tr.TremDelayCount--;
+                    else
+                    {
+                        tr.TremPhase = (tr.TremPhase + tr.TremRate) & 0xFF;
+                        trem = 1f - (float)((Math.Sin(tr.TremPhase * Math.PI * 2.0 / 256.0) * 0.5 + 0.5) * (tr.TremDepth / 255.0));
+                    }
+                }
+                float v = (_masterVolume / 255f) * (tr.Volume / 255f) * tr.Velocity * trem * 0.40f;
+                float np = Math.Clamp((tr.Pan + 1f) * 0.5f, 0f, 1f);
+                _synth.SetVoiceGain(i, v * MathF.Cos(np * MathF.PI * 0.5f), v * MathF.Sin(np * MathF.PI * 0.5f));
+            }
+
             if (tr.NoteTimer > 0) tr.NoteTimer--;
             if (tr.NoteTimer == 0) StepTrack(i, tr);
             if (tr.Active) anyActive = true;
@@ -137,9 +208,19 @@ public sealed class NspcPlayer
             _patternCursor += 2;
 
             if (entry == 0) return false;
+            if (entry < 0x0080)
+            {
+                // Finite pattern repeat count ($0001..$007F): repeat target `entry` times, then continue past target.
+                if (_patternCursor + 2 > ram.Length) return false;
+                ushort target = ReadU16(ram, _patternCursor);
+                _patternCursor += 2;
+                if (_patternRepeatRemaining == 0) _patternRepeatRemaining = entry;
+                if (--_patternRepeatRemaining > 0) _patternCursor = target;
+                continue;
+            }
             if (entry < 0x0100)
             {
-                // Loop / jump marker ($0080..$00FF): next 16-bit word is the target pattern cursor.
+                // Unconditional loop / jump marker ($0080..$00FF): next 16-bit word is the target pattern cursor.
                 if (_patternCursor + 2 > ram.Length) return false;
                 ushort target = ReadU16(ram, _patternCursor);
                 _patternCursor = target;
@@ -198,17 +279,27 @@ public sealed class NspcPlayer
             if (b < 0x80)
             {
                 tr.Duration = b;
-                // Optional quantization/velocity byte (< 0x80) immediately following duration.
-                if (tr.Pc < ram.Length && ram[tr.Pc] < 0x80) tr.Pc++;
+                // Optional quantization/velocity byte (< 0x80): high 3 bits = gate (0..7), low 4 bits = velocity (0..15).
+                if (tr.Pc < ram.Length && ram[tr.Pc] < 0x80)
+                {
+                    byte qv = ram[tr.Pc++];
+                    tr.Quantize = (qv >> 4) & 7;
+                    tr.Velocity = Math.Clamp(((qv & 0x0F) + 1) / 16f, 0.1f, 1f);
+                }
                 continue;
             }
 
             if (b <= 0xC7)
             {
                 int midiNote = (b - 0x80) + 24 + _globalTranspose + tr.Transpose;
-                float vol = (_masterVolume / 255f) * (tr.Volume / 255f) * 0.35f;
+                tr.LastMidiNote = midiNote;
+                tr.VibDelayCount = tr.VibDelay;
+                tr.TremDelayCount = tr.TremDelay;
+                tr.SlideDuration = 0;
+                float vol = (_masterVolume / 255f) * (tr.Volume / 255f) * tr.Velocity * 0.40f;
                 _synth.NoteOn(voice, tr.Instrument, midiNote, vol, tr.Pan);
                 tr.NoteTimer = tr.Duration;
+                tr.GateTimer = tr.Quantize >= 7 ? 0 : Math.Max(1, (tr.Duration * (tr.Quantize + 1)) >> 3);
                 NotesPlayed++;
                 return;
             }
@@ -248,20 +339,48 @@ public sealed class NspcPlayer
         switch (cmd)
         {
             case 0xE0: tr.Instrument = ReadArg(tr, ram); break;
-            case 0xE1: tr.Pan = Math.Clamp((ReadArg(tr, ram) - 10) / 10f, -1f, 1f); break;
-            case 0xE2: ReadArg(tr, ram); ReadArg(tr, ram); break;
-            case 0xE3: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
-            case 0xE4: break;
-            case 0xE5: _masterVolume = ReadArg(tr, ram); break;
-            case 0xE6: ReadArg(tr, ram); ReadArg(tr, ram); break;
-            case 0xE7: _tempo = ReadArg(tr, ram); break;
-            case 0xE8: ReadArg(tr, ram); ReadArg(tr, ram); break;
+            case 0xE1: tr.Pan = Math.Clamp(((ReadArg(tr, ram) & 0x1F) - 10) / 10f, -1f, 1f); tr.PanFadeTicks = 0; break;
+            case 0xE2: // Pan fade (ticks, targetPan)
+            {
+                int ticks = ReadArg(tr, ram);
+                float target = Math.Clamp(((ReadArg(tr, ram) & 0x1F) - 10) / 10f, -1f, 1f);
+                if (ticks <= 0) tr.Pan = target;
+                else { tr.PanFadeTicks = ticks; tr.PanStep = (target - tr.Pan) / ticks; }
+                break;
+            }
+            case 0xE3: tr.VibDelay = ReadArg(tr, ram); tr.VibRate = ReadArg(tr, ram); tr.VibDepth = ReadArg(tr, ram); tr.VibDelayCount = tr.VibDelay; break;
+            case 0xE4: tr.VibDepth = 0; break;
+            case 0xE5: _masterVolume = ReadArg(tr, ram); _masterVolFadeTicks = 0; break;
+            case 0xE6: // Master volume fade
+            {
+                int ticks = ReadArg(tr, ram);
+                float target = ReadArg(tr, ram);
+                if (ticks <= 0) _masterVolume = target;
+                else { _masterVolFadeTicks = ticks; _masterVolStep = (target - _masterVolume) / ticks; }
+                break;
+            }
+            case 0xE7: _tempo = ReadArg(tr, ram); _tempoFadeTicks = 0; break;
+            case 0xE8: // Tempo fade
+            {
+                int ticks = ReadArg(tr, ram);
+                float target = ReadArg(tr, ram);
+                if (ticks <= 0) _tempo = target;
+                else { _tempoFadeTicks = ticks; _tempoStep = (target - _tempo) / ticks; }
+                break;
+            }
             case 0xE9: _globalTranspose = (sbyte)ReadArg(tr, ram); break;
             case 0xEA: tr.Transpose = (sbyte)ReadArg(tr, ram); break;
-            case 0xEB: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
-            case 0xEC: break;
-            case 0xED: tr.Volume = ReadArg(tr, ram); break;
-            case 0xEE: ReadArg(tr, ram); ReadArg(tr, ram); break;
+            case 0xEB: tr.TremDelay = ReadArg(tr, ram); tr.TremRate = ReadArg(tr, ram); tr.TremDepth = ReadArg(tr, ram); tr.TremDelayCount = tr.TremDelay; break;
+            case 0xEC: tr.TremDepth = 0; break;
+            case 0xED: tr.Volume = ReadArg(tr, ram); tr.VolFadeTicks = 0; break;
+            case 0xEE: // Channel volume fade
+            {
+                int ticks = ReadArg(tr, ram);
+                float target = ReadArg(tr, ram);
+                if (ticks <= 0) tr.Volume = target;
+                else { tr.VolFadeTicks = ticks; tr.VolStep = (target - tr.Volume) / ticks; }
+                break;
+            }
             case 0xEF: // Subroutine call: lo, hi, count
             {
                 byte lo = ReadArg(tr, ram), hi = ReadArg(tr, ram), count = ReadArg(tr, ram);
@@ -275,17 +394,45 @@ public sealed class NspcPlayer
                 }
                 break;
             }
-            case 0xF0: ReadArg(tr, ram); break;
+            case 0xF0: ReadArg(tr, ram); break; // vibrato fade
             case 0xF1: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
             case 0xF2: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
             case 0xF3: break;
-            case 0xF4: ReadArg(tr, ram); break;
-            case 0xF5: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
-            case 0xF6: break;
-            case 0xF7: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
+            case 0xF4: tr.FineTune = (sbyte)ReadArg(tr, ram); break;
+            case 0xF5: // Echo enable + stereo echo volume
+            {
+                byte eon = ReadArg(tr, ram);
+                sbyte evl = (sbyte)ReadArg(tr, ram);
+                sbyte evr = (sbyte)ReadArg(tr, ram);
+                _synth.ConfigureEcho(eon, evl, evr);
+                break;
+            }
+            case 0xF6: _synth.DisableEcho(); break;
+            case 0xF7: // Echo delay, feedback, FIR filter preset
+            {
+                byte edl = ReadArg(tr, ram);
+                sbyte efb = (sbyte)ReadArg(tr, ram);
+                byte fir = ReadArg(tr, ram);
+                _synth.ConfigureEchoParams(edl, efb, fir);
+                break;
+            }
             case 0xF8: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
-            case 0xF9: ReadArg(tr, ram); ReadArg(tr, ram); ReadArg(tr, ram); break;
+            case 0xF9: // Pitch slide / portamento (delay, duration, targetNote)
+            {
+                tr.SlideDelay = ReadArg(tr, ram);
+                tr.SlideDuration = Math.Max(1, (int)ReadArg(tr, ram));
+                byte targetNote = ReadArg(tr, ram);
+                int targetMidi = (targetNote >= 0x80 ? targetNote - 0x80 : targetNote) + 24 + _globalTranspose + tr.Transpose;
+                tr.SlideDeltaSemitones = targetMidi - tr.LastMidiNote;
+                tr.SlideTimer = 0;
+                break;
+            }
             case 0xFA: _percussionBase = ReadArg(tr, ram); break;
+            case 0xFB: ReadArg(tr, ram); ReadArg(tr, ram); break;
+            case 0xFC: break;
+            case 0xFD: break;
+            case 0xFE: break;
+            case 0xFF: break;
             default: break;
         }
     }

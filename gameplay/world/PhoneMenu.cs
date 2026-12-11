@@ -14,7 +14,6 @@ public sealed class PhoneMenu
 {
     private readonly GameState _state;
     private readonly PhoneTable _phones;
-    private readonly ExpTable _expTable;
     private readonly SaveStorage _saves;
     private readonly TextWindow _window;
     private readonly Action<int> _runScript;
@@ -22,6 +21,7 @@ public sealed class PhoneMenu
     private bool _open;
     private int _cursor;
     private string[]? _message;
+    private readonly System.Collections.Generic.List<PhoneContact> _visibleContacts = new();
 
     public bool IsOpen => _open;
 
@@ -35,7 +35,7 @@ public sealed class PhoneMenu
     {
         _state = state;
         _phones = phones;
-        _expTable = expTable;
+        _ = expTable;
         _saves = saves;
         _window = window;
         _runScript = runScript;
@@ -46,6 +46,15 @@ public sealed class PhoneMenu
         _open = true;
         _cursor = 0;
         _message = null;
+        _visibleContacts.Clear();
+        for (int i = 0; i < PhoneTable.Count; i++)
+        {
+            var c = _phones.Read(i);
+            if (string.IsNullOrEmpty(c.Name) || c.TextAddress == 0) continue;
+            // Dad (0) and Mom (1) are always reachable; other numbers appear once unlocked (or if flag == 0).
+            if (i >= 2 && c.EventFlag != 0 && !_state.GetFlag(c.EventFlag)) continue;
+            _visibleContacts.Add(c);
+        }
         Redraw();
     }
 
@@ -66,36 +75,25 @@ public sealed class PhoneMenu
             return;
         }
 
-        const int options = 4;
+        int options = Math.Max(1, _visibleContacts.Count);
         if ((pressed & EarthBoundGame.ButtonUp) != 0) { _cursor = (_cursor + options - 1) % options; Redraw(); }
         else if ((pressed & EarthBoundGame.ButtonDown) != 0) { _cursor = (_cursor + 1) % options; Redraw(); }
         else if ((pressed & EarthBoundGame.ButtonB) != 0) Close();
-        else if ((pressed & EarthBoundGame.ButtonA) != 0)
+        else if ((pressed & EarthBoundGame.ButtonA) != 0 && _cursor < _visibleContacts.Count)
         {
-            if (_cursor == 0) // Dad: save + EXP to next level
+            var contact = _visibleContacts[_cursor];
+            if (contact.Index == 0) // Dad: save progress, update respawn checkpoint, and run retail script
             {
+                _state.RespawnX = _state.LeaderX;
+                _state.RespawnY = _state.LeaderY;
                 _saves.Save(_state.Slot, _state);
-                var leader = _state.Leader;
-                int needed = Math.Max(0, _expTable.RequiredExp(leader.Id, leader.Level + 1) - leader.Experience);
-                _message = new[]
-                {
-                    $"Dad: Saved to File {_state.Slot + 1}!",
-                    $"{leader.Name} needs {needed} EXP",
-                    $"for Level {leader.Level + 1}. Slammin'!",
-                };
-                Redraw();
             }
-            else if (_cursor == 1) // Mom
+            else if (contact.Index == 1) // Mom: cures Homesickness on Ness
             {
-                _message = new[] { $"Mom: Take care of yourself, {_state.Leader.Name}!" };
-                Redraw();
+                foreach (var ch in _state.Characters) ch.CureAilment(StatusAilment.Homesick);
             }
-            else // Escargo Express (2) or Mach Pizza (3): run retail script from PhoneTable
-            {
-                var contact = _phones.Read(_cursor);
-                Close();
-                if (contact.TextAddress != 0) _runScript(contact.TextAddress);
-            }
+            Close();
+            if (contact.TextAddress != 0) _runScript(contact.TextAddress);
         }
     }
 
@@ -106,13 +104,10 @@ public sealed class PhoneMenu
             _window.DrawDialogue(_message, showPrompt: true);
             return;
         }
-        var lines = new[]
-        {
-            "Dad (Save)",
-            "Mom",
-            _phones.Read(2).Name,
-            _phones.Read(3).Name,
-        };
-        _window.DrawDialogue(lines, cursorLine: _cursor);
+        int page = (_cursor / 4) * 4;
+        int count = Math.Min(4, _visibleContacts.Count - page);
+        var lines = new string[Math.Max(1, count)];
+        for (int i = 0; i < count; i++) lines[i] = _visibleContacts[page + i].Name;
+        _window.DrawDialogue(lines, cursorLine: _cursor - page);
     }
 }

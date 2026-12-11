@@ -151,9 +151,12 @@ public sealed class BattleEngine
     private int HealPsiOption(CharacterState actor)
     {
         if (Array.IndexOf(CommandsFor(actor.Id, leadsParty: false), (byte)CommandPsi) < 0) return -1;
-        var powers = actor.LearnedPsi;
+        var powers = BattlePowers(actor);
         for (int i = 0; i < powers.Count; i++)
-            if (_psi.Read(powers[i]).Effect.Kind == PsiEffectKind.Cure) return i;
+        {
+            var cfg = _psi.Read(powers[i]);
+            if (cfg.Effect.Kind == PsiEffectKind.Recovery && actor.Pp >= cfg.PpCost) return i;
+        }
         return -1;
     }
 
@@ -171,7 +174,11 @@ public sealed class BattleEngine
 
     private readonly List<ActiveEnemyState> _activeEnemies = new();
     private readonly int[] _rollingTargetHp = new int[4];
+    private readonly int[] _rollingTargetPp = new int[4];
     private readonly bool[] _defending = new bool[4];
+    private readonly int[] _shieldHits = new int[4];
+    private readonly byte[] _psychicShield = new byte[4];
+    private readonly int[] _psychicShieldHits = new int[4];
 
     // Shield "Reduces damage by half" and Offense Up "increases ... to a max. of twice the original amount"
     // for the duration of the battle (Nintendo's chart of the powers, guide pages 127 and 128). The shield is a
@@ -180,6 +187,11 @@ public sealed class BattleEngine
     private const byte ShieldNone = 0, ShieldOfLight = 1, PowerShield = 2;
     private readonly byte[] _shield = new byte[4];
     private readonly bool[] _offenseBoost = new bool[4];
+    private EnemyConfig? _mirroredEnemy;
+    private bool _skipFirstEnemyTurn;
+    private const int MissMessageAddress = 0xEF76C8;
+    private const int NarrowMissMessageAddress = 0xEF76D8;
+    private const int MirrorFailMessageAddress = 0xEF6AB0;
     private int _rollTickCounter;
     private int _activePartyIndex;
     private Phase _phase = Phase.Ended;
@@ -287,14 +299,14 @@ public sealed class BattleEngine
         StartEnemies(display, new[] { enemyId }, backgroundLayer, backgroundLayer2, letterboxStyle);
 
     /// <summary>Starts an encounter against a retail enemy group from <see cref="EnemyGroupTable"/>.</summary>
-    public void StartGroup(Display display, int groupId)
+    public void StartGroup(Display display, int groupId, byte swirlStyle = 0)
     {
         var group = _groups.Read(groupId);
         int[] ids = group.EnemyIds.Length > 0 ? group.EnemyIds : new[] { 121 };
-        StartEnemies(display, ids, group.BackgroundLayer, group.BackgroundLayer2, group.LetterboxStyle);
+        StartEnemies(display, ids, group.BackgroundLayer, group.BackgroundLayer2, group.LetterboxStyle, swirlStyle);
     }
 
-    private void StartEnemies(Display display, int[] enemyIds, int backgroundLayer, int backgroundLayer2, byte letterboxStyle)
+    private void StartEnemies(Display display, int[] enemyIds, int backgroundLayer, int backgroundLayer2, byte letterboxStyle, byte swirlStyle = 0)
     {
         _activeEnemies.Clear();
         var (_, enemyHpMul) = _state.DifficultyMultipliers();
@@ -315,8 +327,12 @@ public sealed class BattleEngine
         for (int i = 0; i < 4; i++)
         {
             _rollingTargetHp[i] = _state.Characters[i].Hp;
+            _rollingTargetPp[i] = _state.Characters[i].Pp;
             _defending[i] = false;
             _shield[i] = ShieldNone;
+            _shieldHits[i] = 0;
+            _psychicShield[i] = ShieldNone;
+            _psychicShieldHits[i] = 0;
             _offenseBoost[i] = false;
         }
         _rollTickCounter = 0;
@@ -326,6 +342,8 @@ public sealed class BattleEngine
         _autoTick = 0;
         _enemyFlashFrames = 0;
         _screenShakeFrames = 0;
+        _mirroredEnemy = null;
+        _skipFirstEnemyTurn = swirlStyle == 1; // Green Swirl: party gets a free opening turn
         Result = Outcome.Ongoing;
 
         var leadEnemy = _activeEnemies[0].Config;
@@ -476,11 +494,11 @@ public sealed class BattleEngine
                 else if ((pressed & EarthBoundGame.ButtonA) != 0)
                 {
                     byte command = commands[Math.Clamp(_cursor, 0, commands.Length - 1)];
-                    if (command == CommandBash && AliveEnemyCount > 1)
+                    if ((command == CommandBash || command == CommandShoot) && AliveEnemyCount > 1)
                     {
                         _phase = Phase.ChooseTarget;
                         _subCursor = 0;
-                        _targetCommand = CommandBash;
+                        _targetCommand = command;
                         DrawTargetSubmenu();
                     }
                     else if (command == CommandPsi)
@@ -590,6 +608,9 @@ public sealed class BattleEngine
         return IsActive;
     }
 
+    /// <summary>Retail reusable Jeff battle tools that stay in the inventory after use.</summary>
+    private static bool IsReusableBattleTool(int itemId) => itemId is 145 or 146 or 149 or 150 or 151 or 152 or 153 or 154;
+
     private bool TickRollingHp()
     {
         if (++_rollTickCounter < 6) return false;
@@ -600,8 +621,19 @@ public sealed class BattleEngine
             if (id is < 1 or > 4) continue;
             int idx = id - 1;
             var ch = _state.Characters[idx];
-            if (ch.Hp > _rollingTargetHp[idx]) { ch.Hp--; changed = true; }
-            else if (ch.Hp < _rollingTargetHp[idx]) { ch.Hp++; changed = true; }
+            if (ch.Hp > _rollingTargetHp[idx])
+            {
+                ch.Hp--;
+                if (ch.Hp == 0) ch.Status = StatusAilment.Unconscious;
+                changed = true;
+            }
+            else if (ch.Hp < _rollingTargetHp[idx])
+            {
+                ch.Hp++;
+                changed = true;
+            }
+            if (ch.Pp > _rollingTargetPp[idx]) { ch.Pp--; changed = true; }
+            else if (ch.Pp < _rollingTargetPp[idx]) { ch.Pp++; changed = true; }
         }
         return changed;
     }
@@ -617,17 +649,42 @@ public sealed class BattleEngine
         switch (command)
         {
             case CommandBash:
+            case CommandShoot:
             {
                 var alive = AliveEnemies();
                 if (alive.Count == 0) { HandleVictory("Victory!"); return; }
                 var target = alive[Math.Clamp(subChoice, 0, alive.Count - 1)];
-                int offense = actor.EffectiveOffense(_items) * (_offenseBoost[charIdx] ? 2 : 1);
+                int baseOffense = (charIdx == 3 && _mirroredEnemy.HasValue)
+                    ? _mirroredEnemy.Value.Offense
+                    : actor.EffectiveOffense(_items);
+                int offense = baseOffense * (_offenseBoost[charIdx] ? 2 : 1);
                 int defense = target.Config.Defense;
                 if (target.DefenseDown) defense /= 2;
-                int baseDmg = Math.Max(1, offense * 2 - defense);
-                int variance = _rng.Next(-baseDmg / 4, baseDmg / 4 + 1);
-                bool smash = _rng.Next(20) == 0;
-                int dmg = Math.Max(1, (baseDmg + variance) * (smash ? 2 : 1));
+
+                // Retail weapon miss rate (ExtraParam on Yo-Yo/Slingshot/Casey Bat, e.g. 3/16 or 12/16).
+                var weapon = _items.Read(actor.EquippedWeapon);
+                int missSixteenths = weapon.ExtraParam > 0 ? Math.Clamp((int)weapon.ExtraParam, 0, 14) : 0;
+                if (missSixteenths > 0 && _rng.Next(16) < missSixteenths)
+                {
+                    var missLines = new List<string>(RetailMessage(AttackMessageAddress, actor.Name));
+                    missLines.AddRange(RetailMessage(MissMessageAddress, actor.Name));
+                    actionLines = missLines.ToArray();
+                    break;
+                }
+
+                // Retail SMAAAASH chance scales with Guts (min 1/20, or Guts/500) and deals 4*Offense - Defense.
+                bool smash = _rng.Next(500) < Math.Max(25, (int)actor.Guts);
+                int dmg;
+                if (smash)
+                {
+                    dmg = Math.Max(1, offense * 4 - defense);
+                }
+                else
+                {
+                    int baseDmg = Math.Max(1, offense * 2 - defense);
+                    int variance = _rng.Next(-baseDmg / 4, baseDmg / 4 + 1);
+                    dmg = Math.Max(1, baseDmg + variance);
+                }
                 target.Hp = Math.Max(0, target.Hp - dmg);
                 _enemyFlashFrames = 14;
                 // The retail's own line for the attack: it says who attacks. The damage is shown in
@@ -659,6 +716,7 @@ public sealed class BattleEngine
                     return;
                 }
                 actor.Pp -= (ushort)psi.PpCost;
+                _rollingTargetPp[charIdx] = actor.Pp;
                 actionLines = ApplyPsi(actor, charIdx, psi);
                 break;
             }
@@ -679,21 +737,18 @@ public sealed class BattleEngine
                         workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                     break;
                 }
-                actor.Inventory[subChoice] = 0;
-                // The retail's own item-use messages: its item-use dispatcher ($C9:7B6B) picks one of these
-                // scripts by the item's own type, and each script takes the item's id in the argument
-                // register, which is where the retail puts it.
+                // Only consume the item if it is actually usable and not a reusable Jeff tool.
                 switch (item.Type)
                 {
                     case ItemTable.TypeFood:
                     case ItemTable.TypeLargeFood:
-                        // Food is eaten.
+                        actor.Inventory[subChoice] = 0;
                         ApplyItemEffect(actor, charIdx, item);
                         actionLines = RetailMessage(ItemTable.EatMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     case ItemTable.TypeDrink:
-                        // A drink is drunk; a medicine is used on the character.
+                        actor.Inventory[subChoice] = 0;
                         ApplyItemEffect(actor, charIdx, item);
                         actionLines = item.Strength == ItemTable.EffectNone
                             ? RetailMessage(ItemTable.DrinkMessageAddress, actor.Name,
@@ -703,26 +758,26 @@ public sealed class BattleEngine
                         break;
                     case ItemTable.TypeMedicine:
                     {
-                        // The retail's medicines cure the conditions their own text says they cure, in a battle
-                        // as well as in the field.
                         if (ItemTable.Medicine(itemId) is null)
                         {
                             actionLines = RetailMessage(ItemTable.CannotUseMessageAddress, actor.Name,
                                 argumentRegister: (uint)itemId);
                             break;
                         }
+                        actor.Inventory[subChoice] = 0;
                         ApplyItemEffect(actor, charIdx, item);
                         actionLines = RetailMessage(ItemTable.UseOnMessageAddress, actor.Name, subjectName: actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     }
                     case ItemTable.TypeCondiment:
-                        // A condiment has nothing to do in a battle.
+                        actor.Inventory[subChoice] = 0;
                         actionLines = RetailMessage(ItemTable.NothingHappenedMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     case ItemTable.TypeBattleItem:
-                        // A battle item is thrown at an enemy.
+                    case ItemTable.TypeBattleItemAlt:
+                        if (!IsReusableBattleTool(itemId)) actor.Inventory[subChoice] = 0;
                         ApplyBattleItemEffect(item);
                         actionLines = RetailMessage(UsedItemMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
@@ -743,18 +798,39 @@ public sealed class BattleEngine
 
             case CommandPray:
             {
-                // The retail's prayer is a mystery: the cartridge's own outcomes ($EF:9A4A onwards) and
-                // Nintendo's guide say that Paula's prayer can heal friends and foes alike, zap everyone,
-                // restore points of PP, bring the dead back, put them to sleep, strike them with Brain
-                // Shock, lower their defense, or fail. The port keeps the simplest of those, the warm
-                // light that heals the party, and shows the cartridge's own line for the command itself.
-                foreach (byte pid in _state.Party)
+                // Retail Pray random light outcomes (Warm Light heal, Mysterious Light PP, Heavy Air def-down, Dazzling Light dmg).
+                int prayRoll = _rng.Next(6);
+                if (prayRoll <= 2)
                 {
-                    if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                    foreach (byte pid in _state.Party)
                     {
-                        var m = _state.Characters[pid - 1];
-                        m.Hp = (ushort)Math.Min(m.MaxHp, m.Hp + 20);
-                        _rollingTargetHp[pid - 1] = m.Hp;
+                        if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                        {
+                            var m = _state.Characters[pid - 1];
+                            _rollingTargetHp[pid - 1] = Math.Min(m.MaxHp, _rollingTargetHp[pid - 1] + 25);
+                        }
+                    }
+                }
+                else if (prayRoll == 3)
+                {
+                    foreach (byte pid in _state.Party)
+                        if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0)
+                        {
+                            var m = _state.Characters[pid - 1];
+                            m.Pp = (ushort)Math.Min(m.MaxPp, m.Pp + 8);
+                            _rollingTargetPp[pid - 1] = m.Pp;
+                        }
+                }
+                else if (prayRoll == 4)
+                {
+                    foreach (var enemy in AliveEnemies()) enemy.DefenseDown = true;
+                }
+                else
+                {
+                    foreach (var enemy in AliveEnemies())
+                    {
+                        enemy.Hp = Math.Max(0, enemy.Hp - 20);
+                        _enemyFlashFrames = 14;
                     }
                 }
                 actionLines = RetailMessage(PrayMessageAddress, actor.Name);
@@ -763,13 +839,18 @@ public sealed class BattleEngine
 
             case CommandMirror:
             {
-                // The retail's own line for the Mirror ($EF:6AA6): "•Yikes!" and "<actor> turned into
-                //  <enemy>!". Nintendo's guide says the Mirror makes Poo take the form of an enemy for the
-                // rest of that battle and that the player does not control his attacks; the port shows the
-                // line but does not do that yet.
                 var target = FirstAliveEnemy();
                 if (target == null) break;
-                actionLines = RetailMessage(MirrorMessageAddress, actor.Name, subjectName: target.Config.Name);
+                int rate = target.Config.MaxCallCount; // Byte 93 = retail Mirror success rate (%)
+                if (target.Config.BossFlag == 0 && (rate == 0 || _rng.Next(100) < rate))
+                {
+                    _mirroredEnemy = target.Config;
+                    actionLines = RetailMessage(MirrorMessageAddress, actor.Name, subjectName: target.Config.Name);
+                }
+                else
+                {
+                    actionLines = RetailMessage(MirrorFailMessageAddress, actor.Name, subjectName: target.Config.Name);
+                }
                 break;
             }
 
@@ -794,17 +875,15 @@ public sealed class BattleEngine
 
             case CommandRunAway:
             {
+                bool unrunnable = _activeEnemies.Exists(e => e.Alive && (e.Config.Unrunnable != 0 || e.Config.BossFlag != 0));
                 int enemySpeed = FirstAliveEnemy()?.Config.Speed ?? 1;
-                if (actor.Speed + _rng.Next(20) >= enemySpeed)
+                if (!unrunnable && actor.Speed + _rng.Next(20) >= enemySpeed)
                 {
                     Result = Outcome.Escaped;
-                    // The retail's own lines for getting away: it tries to get away and then says that it
-                    // worked.
                     ShowMessage(TextScriptInterpreter.RunBattleMessage(_enemies.Rom, _state,
                         EscapeSuccessMessageAddress, _state.Leader.Name, 0, 0).Lines, Phase.Ended);
                     return;
                 }
-                // And the retail's own line for failing to get away.
                 actionLines = TextScriptInterpreter.RunBattleMessage(_enemies.Rom, _state,
                     EscapeFailMessageAddress, _state.Leader.Name, 0, 0).Lines;
                 break;
@@ -835,7 +914,8 @@ public sealed class BattleEngine
         else
         {
             _activePartyIndex = FirstAlivePartyIndex();
-            lines.AddRange(ExecuteEnemyTurns());
+            if (_skipFirstEnemyTurn) _skipFirstEnemyTurn = false;
+            else lines.AddRange(ExecuteEnemyTurns());
             ShowMessage(lines.ToArray(), Phase.ChooseCommand);
         }
     }
@@ -851,14 +931,23 @@ public sealed class BattleEngine
         foreach (var enemy in _activeEnemies)
         {
             if (!enemy.Alive) continue;
-            if (enemy.Asleep || enemy.Paralyzed)
+            if (enemy.Asleep)
             {
-                lines.Add(enemy.Asleep ? $"{enemy.Config.Name} is fast asleep!" : $"{enemy.Config.Name} can't move!");
+                if (_rng.Next(4) == 0) enemy.Asleep = false;
+                else { lines.Add($"{enemy.Config.Name} is fast asleep!"); continue; }
+            }
+            if (enemy.Paralyzed)
+            {
+                lines.Add($"{enemy.Config.Name} can't move!");
                 continue;
             }
-            int slot = enemy.Config.ActionOrder == 1
-                ? enemy.TurnIndex++ & 3
-                : _rng.Next(4);
+            int slot = enemy.Config.ActionOrder switch
+            {
+                1 => enemy.TurnIndex++ & 3,
+                2 => _rng.Next(8) switch { < 4 => 0, < 6 => 1, 6 => 2, _ => 3 },
+                3 => (enemy.TurnIndex++ / 2) & 3,
+                _ => _rng.Next(4),
+            };
             ushort action = slot switch
             {
                 0 => enemy.Config.Action0,
@@ -876,40 +965,75 @@ public sealed class BattleEngine
 
             int targetIdx = aliveParty[_rng.Next(aliveParty.Count)];
             var target = _state.Characters[targetIdx];
-            int raw = Math.Max(1, enemy.Config.Offense * 2 - target.EffectiveDefense(_items));
+            string[] retail = RetailActionMessage(enemy, action);
+            string joinedRetail = retail.Length > 0 ? string.Join(" ", retail) : "";
+            bool isPsiAttack = joinedRetail.Contains("PSI", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("PK ", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Fire", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Freeze", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Thunder", StringComparison.OrdinalIgnoreCase)
+                || joinedRetail.Contains("Starstorm", StringComparison.OrdinalIgnoreCase);
+
+            // Retail enemy miss / target dodge check on physical attacks.
+            if (!isPsiAttack && enemy.Config.MissRate > 0 && _rng.Next(16) < Math.Min((int)enemy.Config.MissRate, 8))
+            {
+                if (retail.Length > 0) lines.AddRange(retail);
+                else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
+                lines.AddRange(RetailMessage(NarrowMissMessageAddress, enemy.Config.Name, subjectName: target.Name));
+                continue;
+            }
+
+            int targetDef = (targetIdx == 3 && _mirroredEnemy.HasValue)
+                ? _mirroredEnemy.Value.Defense
+                : target.EffectiveDefense(_items);
+            int raw = Math.Max(1, enemy.Config.Offense * 2 - targetDef);
             if (_defending[targetIdx]) raw = Math.Max(1, raw / 2);
             int blocked = 0;
-            if (_shield[targetIdx] != ShieldNone)
+            bool reflected = false;
+            if (isPsiAttack && _psychicShield[targetIdx] != ShieldNone)
+            {
+                reflected = _psychicShield[targetIdx] == PowerShield;
+                blocked = raw;
+                raw = 0;
+                if (--_psychicShieldHits[targetIdx] <= 0) _psychicShield[targetIdx] = ShieldNone;
+            }
+            else if (!isPsiAttack && _shield[targetIdx] != ShieldNone)
             {
                 int halved = Math.Max(1, raw / 2);
-                blocked = raw - halved;          // the damage the shield turned away
+                blocked = raw - halved;
                 raw = halved;
+                reflected = _shield[targetIdx] == PowerShield;
+                if (--_shieldHits[targetIdx] <= 0) _shield[targetIdx] = ShieldNone;
             }
-            int baseDmg = Math.Max(1, raw + _rng.Next(-1, 2));
-            var (enemyDmgMul, _) = _state.DifficultyMultipliers();
-            int dmg = Math.Max(1, (int)Math.Round(baseDmg * enemyDmgMul));
-            _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - dmg);
-            _screenShakeFrames = 12;
-            // The retail's own line for the enemy's action, out of the cartridge's battle action table.
-            string[] retail = RetailActionMessage(enemy, action);
+            if (raw > 0)
+            {
+                int baseDmg = Math.Max(1, raw + _rng.Next(-1, 2));
+                var (enemyDmgMul, _) = _state.DifficultyMultipliers();
+                int dmg = Math.Max(1, (int)Math.Round(baseDmg * enemyDmgMul));
+                _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - dmg);
+                _screenShakeFrames = 12;
+            }
             if (retail.Length > 0) lines.AddRange(retail);
             else lines.AddRange(RetailMessage(EnemyAttackMessageAddress, enemy.Config.Name));
-            // The power shield: "The damage that was blocked is then dealt back to the enemy." The
-            // retail's battle says nothing about it: the damage of a hit is shown in the hit points window,
-            // and the cartridge's own line for damage in words ("•<number> HP of damage / to <target>!") is
-            // the field's, not the battle's.
-            if (blocked > 0 && _shield[targetIdx] == PowerShield)
+
+            // Inflict retail status ailments when enemy action text names them.
+            if (joinedRetail.Contains("poison", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Poisoned;
+            else if (joinedRetail.Contains("nausea", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Nauseous;
+            else if (joinedRetail.Contains("cold", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Sniffling;
+            else if (joinedRetail.Contains("mushroom", StringComparison.OrdinalIgnoreCase)) target.Status = StatusAilment.Mashroomized;
+
+            if (blocked > 0 && reflected)
             {
                 enemy.Hp = Math.Max(0, enemy.Hp - blocked);
                 _enemyFlashFrames = 14;
             }
         }
 
-        // Poison damage tick at end of round.
+        // Poison damage tick at end of round (~20 HP in retail).
         foreach (int idx in aliveParty)
         {
-            if (_state.Characters[idx].Status == StatusAilment.Poisoned)
-                _rollingTargetHp[idx] = Math.Max(0, _rollingTargetHp[idx] - 5);
+            if (_state.Characters[idx].HasAilment(StatusAilment.Poisoned))
+                _rollingTargetHp[idx] = Math.Max(0, _rollingTargetHp[idx] - 20);
         }
         return lines.ToArray();
     }
@@ -928,11 +1052,16 @@ public sealed class BattleEngine
         _state.Money += totalMoney;
         _state.BankMoney += totalMoney;
         Result = Outcome.Victory;
-        bool isBoss = totalExp >= 200;
+        bool isBoss = totalExp >= 200 || _activeEnemies.Exists(e => e.Config.BossFlag != 0);
         BattleMusicTrack = isBoss ? 0x06 : 0x05; // Retail "You Win!" / "You Win! (Boss)" SPC fanfare (Pack 5)
         bool leveledUp = false;
         string levelName = "";
         byte newLevel = 1;
+
+        int livingCount = 0;
+        foreach (byte id in _state.Party)
+            if (id is >= 1 and <= 4 && _state.Characters[id - 1].Hp > 0) livingCount++;
+        uint expPerMember = livingCount > 0 ? Math.Max(1u, totalExp / (uint)livingCount) : totalExp;
 
         foreach (byte id in _state.Party)
         {
@@ -940,20 +1069,22 @@ public sealed class BattleEngine
             int idx = id - 1;
             var ch = _state.Characters[idx];
             if (ch.Hp == 0) continue;
-            // Victory immediately stops mortal rolling HP!
+            // Victory immediately stops mortal rolling HP and clears battle-only statuses.
             _rollingTargetHp[idx] = Math.Max(1, (int)ch.Hp);
-            ch.Experience += (int)totalExp;
-            int nextLevelExp = _expTable.RequiredExp(ch.Id, ch.Level + 1);
-            if (nextLevelExp > 0 && ch.Experience >= nextLevelExp && ch.Level < 99)
+            ch.ClearBattleStatuses();
+            ch.Experience += (int)expPerMember;
+            while (ch.Level < 99)
             {
+                int nextLevelExp = _expTable.RequiredExp(ch.Id, ch.Level + 1);
+                if (nextLevelExp <= 0 || ch.Experience < nextLevelExp) break;
                 ch.Level++;
                 ch.MaxHp += 6;
                 ch.Hp = ch.MaxHp;
                 ch.MaxPp += 2;
                 ch.Pp = ch.MaxPp;
-                ch.Offense += 2;
-                ch.Defense += 1;
-                ch.Speed += 1;
+                ch.Offense = (byte)Math.Min(255, ch.Offense + 2);
+                ch.Defense = (byte)Math.Min(255, ch.Defense + 1);
+                ch.Speed = (byte)Math.Min(255, ch.Speed + 1);
                 leveledUp = true;
                 levelName = ch.Name;
                 newLevel = ch.Level;
@@ -1244,7 +1375,17 @@ public sealed class BattleEngine
                 return;
             case PsiStatus.Shield:
                 foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
+                {
                     _shield[idx] = _psi.IsPowerShield(psi) ? PowerShield : ShieldOfLight;
+                    _shieldHits[idx] = 3;
+                }
+                return;
+            case PsiStatus.PsychicShield:
+                foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
+                {
+                    _psychicShield[idx] = _psi.IsPowerShield(psi) ? PowerShield : ShieldOfLight;
+                    _psychicShieldHits[idx] = 3;
+                }
                 return;
             case PsiStatus.DefenseDown:
                 foreach (var enemy in PsiEnemyTargets(effect.Target)) enemy.DefenseDown = true;
@@ -1299,7 +1440,10 @@ public sealed class BattleEngine
         };
         foreach (var enemy in PsiEnemyTargets(psi.Effect.Target))
         {
+            if (enemy.Config.FlashWeakness >= 3) continue; // Immune to Flash
             var condition = conditions[_rng.Next(conditions.Length)];
+            if (condition == StatusAilment.Unconscious && enemy.Config.BossFlag != 0)
+                continue; // Bosses cannot be instant-killed by Flash
             enemy.Condition = condition;
             if (condition == StatusAilment.Paralyzed) enemy.Paralyzed = true;
             if (condition == StatusAilment.Unconscious) enemy.Hp = 0;
