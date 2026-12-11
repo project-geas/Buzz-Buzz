@@ -814,12 +814,13 @@ public sealed class OverworldSession : ITextScriptHost
                 // award EXP and bank money immediately without entering battle.
                 var grp = _enemyGroups.Read(e.EnemyGroupId);
                 bool playerBehindEnemy = IsFacingSameGeneralDirection(_state.LeaderDirection, e.Direction);
+                bool enemyBehindPlayer = !playerBehindEnemy && IsEnemyBehindLeader(_state.LeaderDirection, dx, dy);
                 if (grp.EnemyIds.Length > 0 && CanInstantWin(grp, playerBehindEnemy))
                 {
                     ApplyInstantWin(grp);
                     return;
                 }
-                byte swirlStyle = playerBehindEnemy ? (byte)1 : (byte)0;
+                byte swirlStyle = playerBehindEnemy ? (byte)1 : enemyBehindPlayer ? (byte)2 : (byte)0;
                 StartBattleSwirl(e.EnemyGroupId, swirlStyle);
                 return;
             }
@@ -900,6 +901,15 @@ public sealed class OverworldSession : ITextScriptHost
         int diff = Math.Abs(a - b);
         return diff <= 1 || diff >= 7;
     }
+
+    private static bool IsEnemyBehindLeader(byte leaderDir, int dxLeaderMinusEnemy, int dyLeaderMinusEnemy) => leaderDir switch
+    {
+        0 => dyLeaderMinusEnemy < 0, // facing Up -> enemy is below (dy < 0)
+        2 => dxLeaderMinusEnemy > 0, // facing Right -> enemy is left (dx > 0)
+        4 => dyLeaderMinusEnemy > 0, // facing Down -> enemy is above (dy > 0)
+        6 => dxLeaderMinusEnemy < 0, // facing Left -> enemy is right (dx < 0)
+        _ => false,
+    };
 
     private void RenderSprites(Display display)
     {
