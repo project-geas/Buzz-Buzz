@@ -182,7 +182,10 @@ public sealed class CharacterState
                 break;
             default:
                 // Everything else restores what the item's own row says it restores.
+                // Retail Poo Western-food penalty: Poo only recovers 6 HP from Western foods.
                 healHp = item.RestoredHp;
+                if (Id == 4 && item.Type is ItemTable.TypeFood or ItemTable.TypeLargeFood && item.Id is not (101 or 107 or 108 or 118))
+                    healHp = Math.Min(healHp, 6);
                 healPp = item.RestoredPp;
                 break;
         }

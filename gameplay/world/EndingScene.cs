@@ -18,7 +18,10 @@ public sealed class EndingScene
     private int _tick;
     private int _phase; // 0 = Cast Roll, 1 = "THE END?"
 
+    public const int SmilesAndTearsSong = 0x5F;
+
     public bool IsActive { get; private set; }
+    public int MusicTrack { get; private set; }
 
     public EndingScene(GameState state, OverworldSprites sprites, TextWindow window)
     {
@@ -30,8 +33,11 @@ public sealed class EndingScene
     public void Start(Display display)
     {
         IsActive = true;
+        MusicTrack = SmilesAndTearsSong;
         _tick = 0;
         _phase = 0;
+        display.Brightness = 0;
+        display.StartBrightnessFade(step: 1, period: 1);
         display.MainScreen = 0x11; // BG1 (text) + OBJ (cast sprites) over black backdrop
         display.Video.MainScreen = 0x11;
         display.Video.Cgram[0] = 0;

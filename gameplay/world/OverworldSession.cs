@@ -599,11 +599,11 @@ public sealed class OverworldSession : ITextScriptHost
 
         int prevX = _state.LeaderX, prevY = _state.LeaderY;
         int nextX = Math.Clamp(_state.LeaderX + dx, 0, OverworldMap.WorldWidth - 1);
-        if (dx != 0 && !_map.IsSolid(nextX, _state.LeaderY))
+        if (dx != 0 && !_map.IsSolid(nextX, _state.LeaderY) && !IsBlockedByNpc(nextX, _state.LeaderY, prevX, prevY))
             _state.LeaderX = (ushort)nextX;
 
         int nextY = Math.Clamp(_state.LeaderY + dy, 0, OverworldMap.WorldHeight - 1);
-        if (dy != 0 && !_map.IsSolid(_state.LeaderX, nextY))
+        if (dy != 0 && !_map.IsSolid(_state.LeaderX, nextY) && !IsBlockedByNpc(_state.LeaderX, nextY, prevX, prevY))
             _state.LeaderY = (ushort)nextY;
 
         if (_state.LeaderX != prevX || _state.LeaderY != prevY)
@@ -626,6 +626,20 @@ public sealed class OverworldSession : ITextScriptHost
                 }
             }
         }
+    }
+
+    private bool IsBlockedByNpc(int nx, int ny, int prevX, int prevY)
+    {
+        foreach (var npc in _visibleNpcs)
+        {
+            if (npc.Config.Type is not (1 or 2)) continue;
+            int dxNew = nx - npc.X, dyNew = ny - npc.Y;
+            int distNewSq = dxNew * dxNew + dyNew * dyNew;
+            if (distNewSq >= 10 * 10) continue;
+            int dxOld = prevX - npc.X, dyOld = prevY - npc.Y;
+            if (distNewSq < dxOld * dxOld + dyOld * dyOld) return true;
+        }
+        return false;
     }
 
     private void CheckDoorWarp()
