@@ -218,8 +218,18 @@ public sealed class OverworldMenu
                 var member = ViewedMember();
                 var slots = HeldSlots(member);
                 if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.Commands; _dirty = true; }
-                else if ((pressed & EarthBoundGame.ButtonLeft) != 0) { CycleMember(-1); _subCursor = 0; _dirty = true; }
-                else if ((pressed & EarthBoundGame.ButtonRight) != 0) { CycleMember(1); _subCursor = 0; _dirty = true; }
+                else if ((pressed & EarthBoundGame.ButtonLeft) != 0)
+                {
+                    if (slots.Count > 7 && _subCursor >= 7) _subCursor -= 7;
+                    else { CycleMember(-1); _subCursor = 0; }
+                    _dirty = true;
+                }
+                else if ((pressed & EarthBoundGame.ButtonRight) != 0)
+                {
+                    if (slots.Count > 7 && _subCursor < 7) _subCursor = Math.Min(_subCursor + 7, slots.Count - 1);
+                    else { CycleMember(1); _subCursor = 0; }
+                    _dirty = true;
+                }
                 else if (slots.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _subCursor = (_subCursor + slots.Count - 1) % slots.Count; _dirty = true; }
                 else if (slots.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _subCursor = (_subCursor + 1) % slots.Count; _dirty = true; }
                 else if (slots.Count > 0 && (pressed & EarthBoundGame.ButtonA) != 0)
