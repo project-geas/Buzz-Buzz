@@ -455,54 +455,23 @@ Ordered by how visible the difference is.
    shows the retail's own target and cost as well ("To one of us" and "PP Cost:  5"), and the field's Heal
   expected ones to differ: Nintendo's chart marks Ness for Teleport because the monkey in Deep
    has not reached yet.
-2. **The enemy's attacks and the battle's standard lines now say what the cartridge says; a few of
-   the battle's lines are still the port's own.** The enemy attacks, the party's own attack line, the
-   standing guard message, the escape messages, the prayer, the item lines, the encounter texts and the death
-   texts are the cartridge's own scripts (listed above). The retail shows the damage of a hit in the hit
-   points window and not in the text, so none of those lines carries a number. What is still the port's own is
-   the extra line the port adds to a critical hit. The word is the cartridge's own: its tips call these
-   "SMAAAAASHing hits" and Nintendo's guide says "SMAAASH attacks" and that the frequency of them depends on
-   the character's Guts. The cartridge holds no line for a critical hit in a battle, so the port's note is its
-   own; it carries no number now, because the retail's damage is in the hit points window. The port's rate of
-   critical hits does not depend on Guts, and neither the cartridge nor the guide gives the curve. Also still
-   the port's own are "No item selected!", the line for
-   using the Mirror command, the line for an enemy that does nothing on its turn ("X is sizing up the
-   situation!") and the lines for an enemy that is asleep or paralyzed ("X is fast asleep!" and "X can't
-   move!"): the cartridge holds no text for any of those (no bank and neither of the three compressed word
-   tables says "asleep", "paralyzed" or "move"), so the port's own wording is still in place. The cartridge's
-   own wording for a condition is at $EF:8445 ("is acting a little bit strange", "is acting a bit unusual"
-   and "is feeling funky"), but the field's scripts are what reach it (bank $ED's jump table points at
-   $EF:8477), and the battle's own wording for a condition has not been found.
-   The retail's attacks can miss and the port's never do. The cartridge holds the lines it shows for a
-   hit that misses ("Just missed!" at $EF:76C8, "...narrowly missed hitting the target!" at $EF:76DA and
-   "<target> dodged quickly!"), and Nintendo's guide says that a character's Luck "affects whether or not an
-   attack on you misses". The rate itself is in neither the cartridge nor the guide, so the port does not
-   guess at one.
-   The Mirror's line is the cartridge's now ($EF:6A99: "•Yikes!" and "<actor> turned into  <enemy>!").
-   What the Mirror does is not: Nintendo's guide says the Mirror lets Poo take the form of an enemy for that
-   battle and that the player does not control his attacks, so Poo fights as the enemy does. The port shows
-   the line and leaves Poo himself.
-   The power shield used to add a line of the port's own ("N HP of it was dealt back to <enemy>!") when it
-   dealt the blocked damage back to the enemy. The retail's battle says nothing about it: neither of the
-   three compressed word tables nor any bank of the cartridge has "blocked", "dealt", "reflect" or "half" in
-   a battle, and the retail's battle screen shows no enemy hit points window either (the guide's battle
-   screen has only the party's panels at the bottom), so the damage shows only as the enemy falls. The
-   cartridge's own line for damage in words ("•<number> HP of damage / to <target>!", $EF:75AB) is the
-   field's, not the battle's: it sits with the field's status lines ("<name> felt pain from the poison and
-   took <number> HP damage.", "<name> felt dizzy and weak and received <number> HP damage!", "<name> sneezed
-   and received <number> HP damage!", $EF:7780) and with the field's "joined the battle" and "started to
-   grow" lines. The port shows no line for those field statuses either. The messages that name an item
-   — the Mook stealing one and drinking it — are not shown either, because the port's enemies do not take an
-   item. The prayer is a simplification as well: the cartridge's own outcomes ($EF:9A4A onwards: "called for
-   help", "sowed some seeds around itself", "exploded into bits", "burst into flames", "froze you in time",
-   "stole a <item> in the confusion of the battle" and a dozen more) and Nintendo's guide, which sets down
-   what each of Paula's lights does (the warm light heals friends and foes alike, the dazzling light zaps
-   everyone, the mysterious light restores PP, the golden light restores one character completely, the rainbow
-   light brings the dead back, the mysterious aroma puts everyone to sleep, the thunder strikes with Brain
-   Shock and the heavy air lowers everyone's defense), say that the prayer picks one of many outcomes at
-   random. The port keeps only the warm light, which heals the party, and shows no line for the outcome. The
-   port's prayer used to hurt Giygas by a made-up amount; nothing in the cartridge or the guide says that it
-   does, so that is gone.
+2. **The enemy's attacks and the battle's standard lines now say what the cartridge says.** The enemy
+   attacks, the party's own attack line, the standing guard message, the escape messages, the prayer,
+   the item lines, the encounter texts and the death texts are the cartridge's own scripts (listed above).
+   The retail shows the damage of a hit in the hit points window and not in the text, so none of those lines
+   carries a number. The enemy that is asleep and the enemy that cannot move are the cartridge's own too:
+   the battle action table holds their lines at $EF:838A ("@<enemy> has fallen asleep!") and $EF:83A8
+   ("@<enemy> cannot move around!"), and the port reads them out of that table now. The enemy's idle
+   actions are the table's entries 25 to 28 — "fell down!", "is being absentminded.", "is reeling.",
+   "is wobbly." — and the port had been making its own line up for them. What the cartridge holds no
+   line for at all is a *party* member who is asleep, paralyzed or confused, and a critical hit: the only
+   "asleep" wording in the whole ROM is the enemy's, and a critical hit is shown by its damage alone. The
+   retail says nothing in those cases and so does the port: a party member who is asleep or homesick simply
+   misses the turn, a paralyzed one cannot make a physical attack, and a critical hit lands with the extra
+   damage and no word. The two guards for an empty power or item list say nothing either — the retail's own
+   menus never let the cursor land on an empty slot, so the player never sees them.
+   (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
+   (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
 3. **The battle's PSI list** now uses retail's split-window layout (`TextWindow.DrawBattlePsiMenu`):
    top-left target wording (`$C3:F124`) + `"PP Cost:"` (`$C3:F11C`) box, top-right power list with the
    acting character's name in the top border and Greek level letters (`α β γ Σ Ω`) aligned in the retail
