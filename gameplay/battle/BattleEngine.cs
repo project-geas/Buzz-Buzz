@@ -40,6 +40,9 @@ public sealed class BattleEngine
         /// <summary>Counter-PSI unit blocks this enemy from using PSI attacks.</summary>
         public bool CantConcentrate { get; set; }
 
+        /// <summary>Whether this enemy's ROM FinalAction ($D5:9589 bytes 78-79) has already triggered on death.</summary>
+        public bool FinalActionTriggered { get; set; }
+
         /// <summary>
         /// The condition a power laid on the enemy: Flash "can make the enemy start crying uncontrollably",
         /// "become numb" or "feel strange", and Brain Shock "Makes one enemy feel strange".
@@ -1054,9 +1057,10 @@ public sealed class BattleEngine
                 break;
         }
 
+        var finalActionLines = TriggerFinalActions();
         if (AliveEnemyCount == 0)
         {
-            HandleVictory(actionMsg);
+            HandleVictory(actionMsg, finalActionLines);
             return;
         }
 
@@ -1065,6 +1069,7 @@ public sealed class BattleEngine
         var lines = new List<string>();
         if (actionMsg.Length > 0) lines.Add(actionMsg);
         lines.AddRange(actionLines);
+        lines.AddRange(finalActionLines);
         if (nextMember >= 0)
         {
             _activePartyIndex = nextMember;
@@ -1293,6 +1298,7 @@ public sealed class BattleEngine
                 _enemyFlashFrames = 14;
             }
         }
+        lines.AddRange(TriggerFinalActions());
 
         // Poison damage tick at end of round (~20 HP in retail).
         foreach (int idx in aliveParty)
@@ -1303,7 +1309,40 @@ public sealed class BattleEngine
         return lines.ToArray();
     }
 
-    private void HandleVictory(string finalBlow)
+    private List<string> TriggerFinalActions()
+    {
+        var lines = new List<string>();
+        var aliveParty = new List<int>();
+        foreach (byte id in _state.Party)
+            if (id is >= 1 and <= 4 && _state.Characters[id - 1].Hp > 0) aliveParty.Add(id - 1);
+
+        foreach (var enemy in _activeEnemies)
+        {
+            if (enemy.Alive || enemy.FinalActionTriggered || enemy.Config.FinalAction == 0) continue;
+            enemy.FinalActionTriggered = true;
+            string[] retail = RetailActionMessage(enemy, enemy.Config.FinalAction);
+            if (retail.Length > 0) lines.AddRange(retail);
+            if (aliveParty.Count == 0) continue;
+
+            int targetIdx = aliveParty[_rng.Next(aliveParty.Count)];
+            var target = _state.Characters[targetIdx];
+            int targetDef = target.EffectiveDefense(_items);
+            int raw = Math.Max(20, enemy.Config.Offense * 3 - targetDef);
+            if (_defending[targetIdx]) raw = Math.Max(1, raw / 2);
+            byte prot = target.ProtectionMask(_items);
+            if ((prot & 0x03) != 0) raw = (prot & 0x03) >= 3 ? Math.Max(1, raw / 20) : Math.Max(1, raw / 2);
+            var (mul, _) = _state.DifficultyMultipliers();
+            int dmg = Math.Max(1, (int)Math.Round(raw * mul));
+            _rollingTargetHp[targetIdx] = Math.Max(0, _rollingTargetHp[targetIdx] - dmg);
+            // Apply immediate blast roll ticks so the player feels the Territorial Oak / Nuclear Reactor burn.
+            int immediateRoll = Math.Min(Math.Max(0, target.Hp - 1), Math.Max(1, dmg / 4));
+            target.Hp = (ushort)(target.Hp - immediateRoll);
+            _screenShakeFrames = 18;
+        }
+        return lines;
+    }
+
+    private void HandleVictory(string finalBlow, List<string>? finalActionLines = null)
     {
         uint totalExp = 0;
         int totalMoney = 0;
@@ -1373,7 +1412,10 @@ public sealed class BattleEngine
         string? deathMsg = _activeEnemies.Count > 0
             ? DecodeBattleScriptLine(_activeEnemies[^1].Config.DeathTextAddress, _activeEnemies[^1].Config.Name)
             : null;
-        var lines = new List<string> { deathMsg ?? finalBlow, $"YOU WON! +{totalExp} EXP, ${totalMoney}" };
+        var lines = new List<string>();
+        if (finalActionLines is { Count: > 0 }) lines.AddRange(finalActionLines);
+        lines.Add(deathMsg ?? finalBlow);
+        lines.Add($"YOU WON! +{totalExp} EXP, ${totalMoney}");
         if (leveledUp) lines.Add($"{levelName} reached Level {newLevel}!");
         if (dropMsg != null) lines.Add(dropMsg);
         ShowMessage(lines.ToArray(), Phase.Ended);
