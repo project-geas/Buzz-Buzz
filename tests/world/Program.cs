@@ -1878,6 +1878,16 @@ static bool HasVisiblePixels(byte[] rgba)
     ness9.Equip(it9.Read(62)); // Star pendant (0xFF full elemental/status protection)
     if (ness9.ProtectionMask(it9) != 0xFF)
         throw new InvalidOperationException($"Wave 9 Star pendant protection was 0x{ness9.ProtectionMask(it9):X2}, expected 0xFF.");
+
+    // Wave 10: ROM battle item ActionIds ($D5:5000) and Kraken soup (Item 109) full-HP restore.
+    if (it9.Read(144).ActionId != 163 || it9.Read(145).ActionId != 164 || it9.Read(146).ActionId != 165
+        || it9.Read(132).ActionId != 160 || it9.Read(195).ActionId != 247)
+        throw new InvalidOperationException("Wave 10 battle item ROM ActionId mismatch.");
+    ness9.MaxHp = 350;
+    ness9.Hp = 12;
+    ness9.ApplyItem(it9.Read(109), new Random(1)); // Kraken soup
+    if (ness9.Hp != 350)
+        throw new InvalidOperationException($"Wave 10 Kraken soup left HP={ness9.Hp}, expected full 350.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

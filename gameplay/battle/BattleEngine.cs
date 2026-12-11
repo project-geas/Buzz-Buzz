@@ -880,7 +880,7 @@ public sealed class BattleEngine
                     case ItemTable.TypeBattleItem:
                     case ItemTable.TypeBattleItemAlt:
                         if (!IsReusableBattleTool(itemId)) actor.Inventory[subChoice] = 0;
-                        ApplyBattleItemEffect(item);
+                        ApplyBattleItemEffect(actor, charIdx, item);
                         actionLines = RetailMessage(UsedItemMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
@@ -1297,6 +1297,14 @@ public sealed class BattleEngine
             }
         }
 
+        // Retail Homesickness trigger on Ness after leaving Onett (Twoson flag 210, Lv 15-75).
+        var ness = _state.Characters[0];
+        if (ness.Hp > 0 && ness.Level is >= 15 and <= 75 && !ness.HasAilment(StatusAilment.Homesick) && _state.GetFlag(210))
+        {
+            int denom = ness.Level <= 30 ? 32 : ness.Level <= 45 ? 64 : 128;
+            if (_rng.Next(denom) == 0) ness.StatusGroups[5] = 1;
+        }
+
         string? deathMsg = _activeEnemies.Count > 0
             ? DecodeBattleScriptLine(_activeEnemies[^1].Config.DeathTextAddress, _activeEnemies[^1].Config.Name)
             : null;
@@ -1321,16 +1329,106 @@ public sealed class BattleEngine
     }
 
     /// <summary>
-    /// Damages an enemy with a battle item. The cartridge's own script for each item carries its damage and
-    /// its wording, so the damage the port uses is an approximation.
+    /// Applies a retail battle item ($D5:5000 type 0x34) dispatched by its ROM <see cref="ItemConfig.ActionId"/>
+    /// (bytes 29–30): bottle rockets, bombs/bazookas, Shield killer, Neutralizer, HP-suckers, and immobilizers.
     /// </summary>
-    private void ApplyBattleItemEffect(ItemConfig item)
+    private void ApplyBattleItemEffect(CharacterState actor, int charIdx, ItemConfig item)
     {
         var target = FirstAliveEnemy();
         if (target == null) return;
-        int damage = Math.Max(30, Math.Abs((int)item.Strength) * 15);
-        target.Hp = Math.Max(0, target.Hp - damage);
-        _enemyFlashFrames = 14;
+        switch (item.ActionId)
+        {
+            case 163: // Bottle rocket
+                target.Hp = Math.Max(0, target.Hp - _rng.Next(100, 141));
+                _enemyFlashFrames = 14;
+                break;
+            case 164: // Big bottle rocket
+                target.Hp = Math.Max(0, target.Hp - _rng.Next(500, 651));
+                _enemyFlashFrames = 18;
+                break;
+            case 165: // Multi bottle rocket (20 hits)
+            {
+                int total = 0;
+                for (int h = 0; h < 20; h++) total += _rng.Next(100, 131);
+                target.Hp = Math.Max(0, target.Hp - total);
+                _enemyFlashFrames = 24;
+                break;
+            }
+            case 310: // Bazooka (enemy row)
+                foreach (var e in PsiEnemyTargets(PsiTarget.SingleRow)) e.Hp = Math.Max(0, e.Hp - _rng.Next(150, 251));
+                _enemyFlashFrames = 18;
+                break;
+            case 311: // Heavy bazooka (enemy row)
+                foreach (var e in PsiEnemyTargets(PsiTarget.SingleRow)) e.Hp = Math.Max(0, e.Hp - _rng.Next(300, 451));
+                _enemyFlashFrames = 20;
+                break;
+            case 167: // Bomb (enemy row)
+                foreach (var e in PsiEnemyTargets(PsiTarget.SingleRow)) e.Hp = Math.Max(0, e.Hp - _rng.Next(70, 111));
+                _enemyFlashFrames = 16;
+                break;
+            case 168: // Super bomb (enemy row)
+                foreach (var e in PsiEnemyTargets(PsiTarget.SingleRow)) e.Hp = Math.Max(0, e.Hp - _rng.Next(250, 351));
+                _enemyFlashFrames = 20;
+                break;
+            case 160: // Shield killer
+                target.PsychicShieldHits = 0;
+                _enemyFlashFrames = 10;
+                break;
+            case 247: // Neutralizer (clears all shields and stat boosts on both sides)
+                foreach (var e in _activeEnemies) { e.PsychicShieldHits = 0; e.DefenseDown = false; }
+                for (int i = 0; i < 4; i++)
+                {
+                    _shield[i] = ShieldNone; _shieldHits[i] = 0;
+                    _psychicShield[i] = ShieldNone; _psychicShieldHits[i] = 0;
+                    _offenseBoost[i] = false;
+                }
+                break;
+            case 161: // HP-sucker (single enemy)
+            {
+                int drain = Math.Max(10, target.Hp / 6);
+                target.Hp = Math.Max(0, target.Hp - drain);
+                actor.Hp = (ushort)Math.Min(actor.MaxHp, actor.Hp + drain);
+                _rollingTargetHp[charIdx] = actor.Hp;
+                _enemyFlashFrames = 14;
+                break;
+            }
+            case 176: // Hungry HP-sucker (all enemies)
+            {
+                int drained = 0;
+                foreach (var e in AliveEnemies())
+                {
+                    int drain = Math.Max(10, e.Hp / 6);
+                    e.Hp = Math.Max(0, e.Hp - drain);
+                    drained += drain;
+                }
+                actor.Hp = (ushort)Math.Min(actor.MaxHp, actor.Hp + drained);
+                _rollingTargetHp[charIdx] = actor.Hp;
+                _enemyFlashFrames = 16;
+                break;
+            }
+            case 162: // Mummy wrap
+            case 166: // Handbag strap
+            case 169: // Slime generator
+            case 283: // Monkey's love
+                target.Paralyzed = true;
+                _enemyFlashFrames = 10;
+                break;
+            case 178: // Insecticide spray
+            case 179: // Xterminator spray
+            case 180: // Rust promoter
+            case 181: // Rust promoter DX
+            {
+                int dmg = item.ActionId is 179 or 181 ? _rng.Next(220, 321) : _rng.Next(120, 181);
+                foreach (var e in item.ActionId is 179 or 181 ? AliveEnemies() : new List<ActiveEnemyState> { target })
+                    e.Hp = Math.Max(0, e.Hp - dmg);
+                _enemyFlashFrames = 16;
+                break;
+            }
+            default:
+                target.Hp = Math.Max(0, target.Hp - Math.Max(30, Math.Abs((int)item.Strength) * 15));
+                _enemyFlashFrames = 14;
+                break;
+        }
     }
 
     private ActiveEnemyState? FirstAliveEnemy()

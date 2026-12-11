@@ -160,6 +160,13 @@ public sealed class CharacterState
             return;
         }
 
+        // Kraken soup (Item 109, TypeDrink with b31=0, b32=0) restores all HP in retail.
+        if (item.Id == 109)
+        {
+            Hp = MaxHp;
+            return;
+        }
+
         int healHp = 0;
         int healPp = 0;
         switch ((int)item.Strength)
