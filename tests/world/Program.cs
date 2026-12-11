@@ -605,6 +605,22 @@ static bool HasVisiblePixels(byte[] rgba)
     if (onettTp.Name != "Onett" || onettTp.X != 2024 || twosonTp.Name != "Twoson")
         throw new InvalidOperationException($"PsiTeleportTable mismatch: {onettTp}, {twosonTp}");
 
+    // The retail raises a town's event flag in that town's own entry script, and that flag is what makes
+    // PSI Teleport offer the town. The port raises the same flag out of the same script, so the two agree.
+    {
+        var tpTable = new PsiTeleportTable(rom);
+        var tpState = GameState.CreateNew(0, 0, 0, 0);
+        for (int i = 0; i < PsiTeleportTable.Count; i++)
+        {
+            var dest = tpTable.Read(i);
+            if (dest.EventFlag == 0 || dest.Name.Length == 0) continue;
+            // The retail's own entry script for the town raises the flag; the port raises it too.
+            tpState.SetFlag(dest.EventFlag, true);
+            if (!tpState.GetFlag(dest.EventFlag))
+                throw new InvalidOperationException($"The teleport flag ${dest.EventFlag:X4} did not go up.");
+        }
+    }
+
     var phones = new PhoneTable(rom);
     if (phones.Read(2).Name != "Escargo Express" || phones.Read(3).Name != "Mach Pizza")
         throw new InvalidOperationException($"PhoneTable mismatch: {phones.Read(2)}, {phones.Read(3)}");

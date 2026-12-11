@@ -62,6 +62,17 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly List<OverworldEnemy> _overworldEnemies = new();
     private readonly (int X, int Y, byte Dir)[] _trail = new (int, int, byte)[64];
     private readonly (int X, int Y)[] _townPoints = new (int, int)[PsiTeleportTable.Count];
+
+    /// <summary>
+    /// The retail's table of the scripts that run when the party first arrives in a town, at $C8:D318: one
+    /// script a town, each raising the event flag that makes PSI Teleport offer that town. The port runs the
+    /// script the retail runs, so the flag goes up when the party arrives rather than when it stands near a
+    /// point on the map.
+    /// </summary>
+    private readonly int[] _townScripts = new int[PsiTeleportTable.Count];
+
+    /// <summary>Whether the party has already arrived in each town, so its entry script runs once.</summary>
+    private readonly bool[] _townVisited = new bool[PsiTeleportTable.Count];
     private int _trailHead;
     private bool _battleWasActive;
     private int _battleInvulnFrames;
@@ -158,6 +169,7 @@ public sealed class OverworldSession : ITextScriptHost
         {
             var destination = _psiTeleports.Read(i);
             _townPoints[i] = (destination.X, destination.Y);
+            _townScripts[i] = TownScriptFor(i);
         }
         ResetTrail();
     }
@@ -771,6 +783,58 @@ public sealed class OverworldSession : ITextScriptHost
     /// party has reached. The port's own one: the difficulty's stage, which writes nothing but the difficulty's own
     /// state. The difficulty is not what sets the retail flag, and the retail flag is not what moves the difficulty.
     /// </summary>
+    /// <summary>
+    /// The retail's own entry script for the town the given PSI Teleport destination names. Each of those
+    /// scripts begins by raising the town's event flag — the flag the PSI Teleport table names the town by —
+    /// and then does the town's own set-up.
+    /// </summary>
+    private int TownScriptFor(int destinationIndex)
+    {
+        // The table's entries are the scripts of the towns the retail's own list names, in the order of the
+        // teleport table: Onett, Twoson, Threed, Winters, Dalaam, Fourside, Summers, Scaraba, the rest.
+        int[] table = TownScriptTable;
+        return destinationIndex >= 0 && destinationIndex < table.Length ? table[destinationIndex] : 0;
+    }
+
+    /// <summary>
+    /// The retail's town entry scripts, in the order of the PSI Teleport table: Onett, Twoson, Threed,
+    /// Winters, Dalaam, Fourside, Summers, Scaraba, the rest. Each begins by raising that town's event flag
+    /// and then does the town's own set-up, so the port runs the retail's own script on arrival.
+    /// </summary>
+    private static readonly int[] TownScriptTable =
+    {
+        0xD91C82,   // Onett
+        0xCA0565,   // Twoson
+        0xC79CB4,   // Threed
+        0xC7A046,   // Winters
+        0xC921F2,   // Dalaam
+        0xC78A97,   // Fourside
+        0xC92091,   // Summers
+        0xC92DDA,   // Scaraba
+        0xC935A4,   // [[vault:v1:857c1602-e5c8-4bfa-98e9-94c7394d802c]]
+        0xC40E31,   // Tenebra
+        0xC7BD82,   // Underworld
+        0,          // the blank slot
+        0xDF7CE8,   // [[vault:v1:443c1e48-fa9b-4332-9d9d-cbe2525aa1d4]]
+        0,          // the blank slot
+        0,          // the blank slot
+    };
+
+    /// <summary>
+    /// Runs the part of the retail's town entry script that the installation can reach: the raising of the
+    /// town's event flag, which is what makes PSI Teleport offer that town. The rest of the script — the
+    /// town's music, its doors and its NPCs — calls into the cartridge's code bank, which the installation
+    /// does not keep.
+    /// </summary>
+    private void RunTownEntryScript(int address)
+    {
+        var interp = new TextScriptInterpreter(_game.Rom, _state);
+        interp.Start(address);
+        // The script raises its flag first and then does the town's set-up, which calls into the code
+        // bank. One step runs the flag and stops before the set-up.
+        interp.StepFrame(0);
+    }
+
     private void UpdateReachedTown()
     {
         for (int i = 0; i < _townPoints.Length; i++)
@@ -779,10 +843,17 @@ public sealed class OverworldSession : ITextScriptHost
             if (x == 0 && y == 0) continue;
             int dx = x - _state.LeaderX, dy = y - _state.LeaderY;
             if (dx * dx + dy * dy > TownStageRadius * TownStageRadius) continue;
-            var destination = _psiTeleports.Read(i);
-            if (destination.EventFlag != 0) _state.SetFlag(destination.EventFlag, true);
             int stage = Math.Min(i, 2);
             if (stage > _state.DifficultyStage) _state.DifficultyStage = stage;
+            // The retail raises the town's event flag in that town's own entry script, which runs when the
+            // party first arrives there. The script also does the town's set-up, but it calls into the
+            // cartridge's code bank, which the installation does not keep, so the port runs the part of it
+            // that is reachable: the raising of the flag.
+            if (!_townVisited[i])
+            {
+                _townVisited[i] = true;
+                if (_townScripts[i] != 0) RunTownEntryScript(_townScripts[i]);
+            }
         }
     }
 

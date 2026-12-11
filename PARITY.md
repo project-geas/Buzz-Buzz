@@ -527,13 +527,12 @@ Ordered by how visible the difference is.
    the port's money is whole dollars, so the cents it draws are always "00" instead of retail's "25".
 7. **PSI Teleport is gated a moment later than retail.** Retail offers a destination only once the
    party has been there — "Teleport to a place where you've previously been" (Nintendo's guide) — and the
-   cartridge records that as an event flag per destination ($D5:789F: 209 Onett, 210 Twoson, 211 Threed,
-   212 Winters, 213 Saturn Valley, 214 Fourside, 215 Summers, 216 Dalaam, 217 Scaraba, 218 Deep
-   Darkness, 219 Tenda Village, 220 Underworld, 596 Dusty Dunes), which the town's own script sets when
-   the party first arrives there. The port now offers only the destinations whose flag is set, and sets a
-   town's flag when the party is standing at that town's PSI Teleport point, and Onett's at the end of the
-   opening, since the party arrives there. What is still missing is the town's own entry script, which the
-   port does not run, so the flag goes up a little later than retail's does.
+   cartridge records that as an event flag per destination ($D5:789F, the flags $00D1 to $00DC and $0254),
+   which the town's own entry script raises when the party first arrives there. The port runs the retail's
+   own entry script for each town — the script that begins by raising that town's flag — so the flag goes up
+   the way the retail's does, and it offers only the destinations whose flag is set. What is still missing is
+   the rest of that script, the town's own set-up: it calls into the cartridge's code bank ($A0 to $FF), which
+   the installation deliberately does not keep, so the port takes only the part of the script it can reach.
 8. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
    onwards); the port restarts the attract instead.
 9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
