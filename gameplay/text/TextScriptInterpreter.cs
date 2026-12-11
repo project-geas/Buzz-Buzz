@@ -30,6 +30,12 @@ public interface ITextScriptHost
     void OpenItemList(byte which) { }
 
     /// <summary>
+    /// The party member the running script named with $19 $10: the member whose items the list window
+    /// offers.
+    /// </summary>
+    void SetListMemberId(byte memberId) { }
+
+    /// <summary>
     /// Opens the retail's own window that picks the party member an item is used on ($1A $09). What the
     /// player picks is left in the working register, the way the retail's own scripts read it.
     /// </summary>
@@ -646,6 +652,9 @@ public sealed class TextScriptInterpreter
                 byte slot = ReadByte();
                 int idx = slot == 0 ? (int)_working - 1 : slot - 1;
                 _working = idx >= 0 && idx < _state.Party.Count ? _state.Party[idx] : 0u;
+                // The retail's own scripts name the member here, before they open the list window, and
+                // the window offers that member's items.
+                _host.SetListMemberId((byte)_working);
                 break;
             }
             case 0x11: ReadByte(); break;
@@ -668,14 +677,14 @@ public sealed class TextScriptInterpreter
             }
             case 0x19: // The retail's own list window: the list the player picks from.
             {
-                // The opcode takes two operand bytes. The first is the kind of list and the second
-                // says which list it is: the shared script for a gift ($C7:DD03) opens the list of the
-                // party (00) and the shop's sell list ($C5:E456) opens the list of the items to sell
-                // (01). What the player picks is left in the working register, the way the retail's
-                // own scripts read it.
+                // The opcode takes two operand bytes, and the list it shows is the one the working
+                // register names, not the operands: the shop's sell list ($C5:E1F9) leaves the register
+                // holding one and then opens the window, and the shared script for a gift ($C7:DD03)
+                // leaves it holding zero. One is the items to sell and zero the party's members. What the
+                // player picks is left in the working register, the way the retail's own scripts read it.
                 ReadByte();
-                byte which = ReadByte();
-                _host.OpenItemList(which);
+                ReadByte();
+                _host.OpenItemList((byte)(_working == 1 ? 1 : 0));
                 break;
             }
             case 0x1A: ReadByte(); break;
@@ -692,6 +701,7 @@ public sealed class TextScriptInterpreter
             case 0x28: ReadByte(); break;
         }
     }
+
 
     private void Execute1A()
     {
