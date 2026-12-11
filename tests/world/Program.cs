@@ -1752,6 +1752,90 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"Wave 5 field PSI ally targeting did not heal Paula (HP={w5State.Characters[1].Hp}).");
 }
 
+// Wave 6: ROM stat growth table ($D5:EA5B), retail field status scripts ($EF:7768-$EF:77DB),
+// retail Battle PSI menu capture, and retail two-column Goods window capture.
+{
+    var exp6 = new ExpTable(rom);
+    var gNess = exp6.ReadGrowthRates(1);
+    var gPaula = exp6.ReadGrowthRates(2);
+    var gJeff = exp6.ReadGrowthRates(3);
+    var gPoo = exp6.ReadGrowthRates(4);
+    if (gNess.Offense != 18 || gNess.Vitality != 5 || gPaula.Iq != 7 || gJeff.Iq != 9 || gPoo.Offense != 21 || gPoo.Defense != 18)
+        throw new InvalidOperationException($"Wave 6 ROM stat growth table $D5:EA5B mismatch: Ness={gNess}, Paula={gPaula}, Jeff={gJeff}, Poo={gPoo}.");
+
+    // Verify all 4 retail field status damage scripts decode with character name and damage number.
+    var st6 = GameState.CreateNew(0, 0, 0, 0);
+    var sc6 = new TextScriptInterpreter(rom, st6);
+    foreach (var (addr, needle) in new[]
+    {
+        (0xEF7768, "felt sick"),
+        (0xEF7787, "poison"),
+        (0xEF77B1, "dizzy"),
+        (0xEF77DB, "sneezed"),
+    })
+    {
+        sc6.Start(addr);
+        sc6.ActorName = "Ness";
+        sc6.SubjectName = "Ness";
+        sc6.WorkingRegister = 4;
+        var pages = new List<string>();
+        for (int i = 0; i < 128 && sc6.IsRunning; i++)
+        {
+            if (sc6.WaitingForButton)
+            {
+                pages.Add(string.Join(" ", sc6.CurrentText));
+                sc6.StepFrame(EarthBoundGame.ButtonA);
+            }
+            else
+            {
+                sc6.StepFrame(0);
+            }
+        }
+        pages.Add(string.Join(" ", sc6.CurrentText));
+        string txt = string.Join(" ", pages);
+        if (!txt.Contains("Ness") || !txt.Contains("4") || !txt.Contains(needle))
+            throw new InvalidOperationException($"Wave 6 field status script ${addr:X6} decoded unexpectedly: '{txt}'.");
+    }
+
+    // Visual captures of the retail two-column Goods window and Battle PSI menu.
+    if (capture != null)
+    {
+        var g6 = new EarthBoundGame(rom);
+        var s6 = GameState.CreateNew(0, 0, 0, 0);
+        s6.Party.Add(2);
+        byte[] sampleBag = { 17, 90, 88, 91, 92, 93, 94, 95, 177, 196 };
+        for (int i = 0; i < sampleBag.Length; i++) s6.Leader.Inventory[i] = sampleBag[i];
+        var w6 = new TextWindow(g6);
+        w6.ApplyFlavorPalette(0);
+        var items6 = new ItemTable(rom);
+        var psi6 = new PsiTable(rom);
+        var m6 = new OverworldMenu(s6, rom, items6, exp6, new PsiTeleportTable(rom), psi6, w6, new TextScriptInterpreter(rom, s6), _ => { });
+        m6.Open();
+        m6.Step(EarthBoundGame.ButtonRight); // Goods
+        m6.Step(EarthBoundGame.ButtonA);     // Page.Goods (2-column window)
+        g6.Display.SetMode(1);
+        g6.Display.SetBackground(0, 0, TextWindow.TilemapVram, TextWindow.TilesVram);
+        g6.Display.MainScreen = 0x01;
+        g6.Display.Brightness = 15;
+        g6.Display.VerticalBlank();
+        File.WriteAllBytes(Path.Combine(capture, "overworld-goods-2col.rgba"), g6.Display.Video.Render().Pixels);
+
+        // Battle PSI menu capture
+        s6.Leader.LearnedPsi.Add(1);  // Rockin alpha
+        s6.Leader.LearnedPsi.Add(23); // Lifeup alpha
+        s6.Leader.LearnedPsi.Add(27); // Healing alpha
+        var b6 = new BattleEngine(s6, new EnemyTable(rom), new EnemyGroupTable(rom), items6, psi6, exp6,
+            new BattleSprites(rom), new BattleBackgrounds(rom), w6, seed: 1);
+        b6.StartGroup(g6.Display, groupId: 3);
+        for (int i = 0; i < 40; i++) { b6.StepFrame(g6.Display, 0); g6.Display.VerticalBlank(); }
+        b6.StepFrame(g6.Display, EarthBoundGame.ButtonA); // dismiss intro -> ChooseCommand
+        b6.StepFrame(g6.Display, EarthBoundGame.ButtonDown); // Bash -> PSI
+        b6.StepFrame(g6.Display, EarthBoundGame.ButtonA); // open Battle PSI menu
+        g6.Display.VerticalBlank();
+        File.WriteAllBytes(Path.Combine(capture, "battle-psi-retail.rgba"), g6.Display.Video.Render().Pixels);
+    }
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 sealed class AmountHost : ITextScriptHost
 {
