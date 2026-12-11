@@ -158,7 +158,7 @@ public sealed class FileSelect
         for (int i = 0; i < entries; i++)
         {
             ushort entry = (ushort)(rawMap[i * 2] | (rawMap[i * 2 + 1] << 8));
-            entry = (ushort)((entry & 0xE3FF) | (2 << 10)); // BG2 sub-palette 2
+            entry = (ushort)((entry & 0xC3FF) | (2 << 10)); // BG2 sub-palette 2, low priority behind BG1 window
             cbMap[i * 2] = (byte)entry;
             cbMap[i * 2 + 1] = (byte)(entry >> 8);
         }

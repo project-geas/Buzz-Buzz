@@ -230,12 +230,12 @@ public sealed class NamingScreen
         // Mode 1: BG1 = TextWindow (CGRAM $00..$3F), BG2 = 4bpp retail checkerboard (CGRAM $40..$5F), OBJ = sprites ($100..$1FF).
         display.SetMode(1);
         display.SetBackground(0, 0, TextWindow.TilemapVram, TextWindow.TilesVram);
-        display.SetBackground(1, 0, 0x5800, 0x0000);
+        display.SetBackground(1, 0, 0x3800, 0x0000);
         display.SetObjects(3);
         display.MainScreen = 0x13; // BG1 + BG2 + OBJ
 
         _window.ApplyFlavorPalette(_state.WindowFlavor);
-        display.Palette.Write(0x40, _game.Read(NamingCheckerboardPalette)[..32]);
+        display.Palette.Write(0x40, _game.Read(FileSelect.CheckerboardPalette)[..32]);
         _sprites.LoadPalettes(display);
         _sprites.ClearTileCache();
         display.PaletteUpload = Display.UploadAll;
@@ -250,11 +250,11 @@ public sealed class NamingScreen
         for (int i = 0; i < mapEntries; i++)
         {
             ushort entry = (ushort)(rawMap[i * 2] | (rawMap[i * 2 + 1] << 8));
-            entry = (ushort)((entry & 0xE3FF) | (2 << 10)); // sub-palette 2, behind BG1 & OBJ
+            entry = (ushort)((entry & 0xC3FF) | (2 << 10)); // sub-palette 2, low priority behind BG1 & OBJ
             checkerMap[i * 2] = (byte)entry;
             checkerMap[i * 2 + 1] = (byte)(entry >> 8);
         }
-        display.Video.WriteVram(0x5800, 0x80, 0x01, false, checkerMap, checkerMap.Length);
+        display.Video.WriteVram(0x3800, 0x80, 0x01, false, checkerMap, checkerMap.Length);
 
         Redraw();
         DrawCharacterSprites(display);
