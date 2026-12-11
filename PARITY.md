@@ -535,7 +535,9 @@ Ordered by how visible the difference is.
    enemy death `FinalAction` ($D5:9589 bytes 78–79, e.g. Territorial Oak 65 & Nuclear Reactor Robot 64)
    and live Godot `RetailAudio.MonoMode`. Also verified in Wave 16: retail battle swirl color mapping
    (Green Swirl for player advantage, dark blue for normal, Red Swirl for ambush, Purple Swirl for bosses)
-   and live `SoundMode` (`MonoMode`) propagation in `FileSelectScene` and `OverworldScene`.
+   and live `SoundMode` (`MonoMode`) propagation in `FileSelectScene` and `OverworldScene`. Also verified
+   in Wave 17: ROM script opcodes `$1F $71` (teach special PSI Teleport/Starstorm at `$C6:2B0B`/`$C7:E37F`/`$C9:E753`)
+   and `$1F $D2`/`$1F $D3` (Your Sanctuary Sound Stone melody recording at `$C6:880E`+).
 4. **The confirmation summary's layout** now uses retail's multi-box structure (`TextWindow.DrawNamingConfirm`
    and `NamingScreen.DrawCharacterSprites`): four stacked name boxes on the left with each character's sprite
    walking beside its box, the pet name box at the top right beside King's sprite, the Favorite food and Coolest

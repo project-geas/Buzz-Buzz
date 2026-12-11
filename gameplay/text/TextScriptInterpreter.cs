@@ -1100,7 +1100,26 @@ public sealed class TextScriptInterpreter
             case 0x67: break;
             case 0x68: _host.SaveGame(); break;
             case 0x69: break;
-            case 0x71: { byte dest = ReadByte(); byte style = ReadByte(); _host.Teleport(dest, style); break; }
+            case 0x71: // Teach special event PSI ($C6:2B0B Teleport alpha, $C7:E37F Teleport beta, $C9:E753 Starstorm)
+            {
+                byte charId = ReadByte();
+                byte psiKind = ReadByte();
+                if (charId is >= 1 and <= 4)
+                {
+                    var ch = _state.Characters[charId - 1];
+                    int row = psiKind switch
+                    {
+                        1 => 51, // PSI Teleport alpha
+                        2 => 9,  // PSI Starstorm alpha
+                        3 => 10, // PSI Starstorm omega
+                        4 => 52, // PSI Teleport beta
+                        _ => 0,
+                    };
+                    if (row > 0 && !ch.LearnedPsi.Contains(row)) ch.LearnedPsi.Add(row);
+                    if (charId == 4 && psiKind == 2 && !ch.LearnedPsi.Contains(51)) ch.LearnedPsi.Add(51);
+                }
+                break;
+            }
             case 0x81: ReadByte(); ReadByte(); break;
             case 0x83: ReadByte(); ReadByte(); break;
             case 0xA0: case 0xA1: case 0xA2: break;
@@ -1126,8 +1145,17 @@ public sealed class TextScriptInterpreter
             }
             case 0xD0: ReadByte(); break;
             case 0xD1: break;
-            case 0xD2: ReadByte(); break;
-            case 0xD3: break;
+            case 0xD2: // Record Your Sanctuary melody (1..8) on the Sound Stone ($C6:880E..$C6:8836)
+            {
+                byte melody = ReadByte();
+                if (melody is >= 1 and <= 8)
+                    _state.SanctuaryMelodies |= (byte)(1 << (melody - 1));
+                break;
+            }
+            case 0xD3: // Check whether all 8 Your Sanctuary melodies have been recorded
+                _working = _state.SanctuaryMelodies == 0xFF ? 1u : 0u;
+                _secondary = _working;
+                break;
             case 0xE1: ReadByte(); ReadByte(); ReadByte(); break;
             case 0xE4: ReadWord(); ReadByte(); break;
             case 0xE5: ReadByte(); break;
