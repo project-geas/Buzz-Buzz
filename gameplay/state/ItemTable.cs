@@ -5,6 +5,15 @@ using Wol.Games.EarthBound.Installation;
 
 namespace Wol.Games.EarthBound.State;
 
+/// <summary>One row of EarthBound's retail Condiment Pairing Table ($D5:EA77, 7 bytes per row, 43 rows).</summary>
+public readonly record struct CondimentRule(
+    byte FoodId,
+    byte GoodCond1,
+    byte GoodCond2,
+    byte EffectType,
+    byte GoodAmount,
+    byte BadAmount);
+
 /// <summary>
 /// One entry from EarthBound's retail Item Configuration Table ($D5:5000, 39 bytes per entry).
 ///
@@ -50,6 +59,8 @@ public readonly record struct ItemConfig(
 public sealed class ItemTable
 {
     public const int TableBase = 0xD55000;
+    public const int CondimentTableBase = 0xD5EA77;
+    public const int CondimentStride = 7;
     public const int Stride = 39;
     public const int Count = 254;
 
@@ -234,5 +245,52 @@ public sealed class ItemTable
         ushort actionId = (ushort)(e[29] | (e[30] << 8));
         sbyte extraParam = (sbyte)e[34];
         return new ItemConfig(itemId, sb.ToString().TrimEnd(), type, price, strength, restoreHpUnits, restorePp, script, useMask, actionId, extraParam);
+    }
+
+    /// <summary>Reads the retail condiment pairing rule for <paramref name="foodId"/> from $D5:EA77, if any.</summary>
+    public CondimentRule? ReadCondimentRule(byte foodId)
+    {
+        for (int r = 0; r < 64; r++)
+        {
+            var row = _rom.From(CondimentTableBase + r * CondimentStride);
+            if (row[0] == 0) break;
+            if (row[0] == foodId)
+                return new CondimentRule(row[0], row[1], row[2], row[3], row[4], row[5]);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Applies eating <paramref name="food"/> to <paramref name="recipient"/>, pairing with the first condiment in
+    /// <paramref name="holder"/>'s inventory using the retail table at $D5:EA77 when present.
+    /// </summary>
+    public bool ApplyFoodWithCondiment(CharacterState holder, CharacterState recipient, ItemConfig food, Random rng)
+    {
+        var rule = ReadCondimentRule((byte)food.Id);
+        if (rule is { } r)
+        {
+            for (int i = 0; i < holder.Inventory.Length; i++)
+            {
+                byte condId = holder.Inventory[i];
+                if (condId == 0) continue;
+                if (Read(condId).Type != TypeCondiment) continue;
+                holder.Inventory[i] = 0;
+                bool good = condId == r.GoodCond1 || condId == r.GoodCond2;
+                int amt = good ? r.GoodAmount : r.BadAmount;
+                if (r.EffectType == 1)
+                {
+                    recipient.Pp = (ushort)Math.Min(recipient.MaxPp, recipient.Pp + amt);
+                }
+                else
+                {
+                    int hp = amt * 6;
+                    if (recipient.Id == 4 && food.Id is not (101 or 107 or 108 or 118)) hp = Math.Min(hp, 6);
+                    recipient.Hp = (ushort)Math.Min(recipient.MaxHp, recipient.Hp + hp);
+                }
+                return true;
+            }
+        }
+        recipient.ApplyItem(food, rng);
+        return false;
     }
 }
