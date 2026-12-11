@@ -1963,6 +1963,21 @@ static bool HasVisiblePixels(byte[] rgba)
     b15.StepFrame(g15.Display, EarthBoundGame.ButtonA); // Bash -> defeats Territorial Oak -> FinalAction burst!
     if (b15.Result != BattleEngine.Outcome.Victory || st15.Leader.Hp >= 300)
         throw new InvalidOperationException($"Wave 15 Territorial Oak FinalAction did not trigger on death (Result={b15.Result}, HP={st15.Leader.Hp}).");
+
+    // Wave 17: ROM script opcodes $1F $71 (teach special PSI, $C6:2B0B) & $1F $D2 (Sound Stone melodies, $C6:880E).
+    var st17 = GameState.CreateNew(0, 0, 0, 0);
+    var sc17 = new TextScriptInterpreter(rom, st17);
+    sc17.Start(0xC62B0B); // 1F 71 01 01 -> teach Ness PSI Teleport alpha (row 51)
+    for (int i = 0; i < 8 && sc17.IsRunning; i++) sc17.StepFrame(0);
+    if (!st17.Characters[0].LearnedPsi.Contains(51))
+        throw new InvalidOperationException("Wave 17 $1F $71 ($C6:2B0B) did not teach Ness PSI Teleport alpha (row 51).");
+
+    sc17.Start(0xC6880E); // 1F D2 01 -> melody 1
+    sc17.StepFrame(0);
+    sc17.Start(0xC68818); // 1F D2 02 -> melody 2
+    sc17.StepFrame(0);
+    if (st17.SanctuaryMelodies != 0x03 || st17.RecordedMelodyCount() != 2)
+        throw new InvalidOperationException($"Wave 17 $1F $D2 did not record melodies 1 & 2 (mask=0x{st17.SanctuaryMelodies:X2}).");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
