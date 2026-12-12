@@ -360,8 +360,6 @@ public sealed class GameState
     /// <summary>Bitmask of the 8 Your Sanctuary melodies recorded on the Sound Stone.</summary>
     public byte SanctuaryMelodies { get; set; }
 
-    /// <summary>Escargo Express item storage (up to 36 items).</summary>
-    public List<byte> StoredItems { get; } = new();
 
     public int RecordedMelodyCount() => System.Numerics.BitOperations.PopCount(SanctuaryMelodies);
 

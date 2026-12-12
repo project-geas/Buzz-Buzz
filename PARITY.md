@@ -551,8 +551,8 @@ Ordered by how visible the difference is.
    "Here you go!  Your [item]!", "Do you still want to buy it?"). The ATM and storage menus the port
    still has are the last of that kind, and the player never sees them: the ATM in the world is the
    cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
-   say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
-   cartridge ($D5:7AEC).
+   say. The port's own storage menu is gone: the retail has no item box at all, so the menu was a
+   feature the retail does not have and nothing in the game ever opened it.
 10. **The battle command window is drawn in the player's window flavour.** The window's
    interior is the border sub-palette's colour 15 and the port draws it that way; in the Plain
    flavour that is (16,16,16) black. The guide's battle window shows a dark maroon interior and

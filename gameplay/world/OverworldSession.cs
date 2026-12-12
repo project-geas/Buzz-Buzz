@@ -54,7 +54,6 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly ShopChatter _shopChatter;
     private readonly AmountPrompt _amountPrompt;
     private readonly PhoneMenu _phoneMenu;
-    private readonly StorageMenu _storageMenu;
     private readonly TownMap _townMap;
     private readonly EndingScene _ending;
     private readonly BattleEngine _battle;
@@ -120,7 +119,6 @@ public sealed class OverworldSession : ITextScriptHost
     public AtmMenu AtmMenu => _atmMenu;
     public PhoneMenu PhoneMenu => _phoneMenu;
     public ItemListMenu ItemListMenu => _itemList;
-    public StorageMenu StorageMenu => _storageMenu;
     public TownMap TownMap => _townMap;
     public BattleEngine Battle => _battle;
     public IReadOnlyList<PlacedNpc> VisibleNpcs => _visibleNpcs;
@@ -161,7 +159,6 @@ public sealed class OverworldSession : ITextScriptHost
         _shopChatter = new ShopChatter(game.Rom);
         _amountPrompt = new AmountPrompt(_window);
         _phoneMenu = new PhoneMenu(state, _phones, _expTable, _saves, _window, RunTextScript);
-        _storageMenu = new StorageMenu(state, _items, _window);
         _townMap = new TownMap(game.Rom);
         _ending = new EndingScene(state, _sprites, _window);
         _battle = new BattleEngine(state, _enemies, _enemyGroups, _items, _psi, _expTable, _battleSprites, _battleBackgrounds, _window);
@@ -485,10 +482,6 @@ public sealed class OverworldSession : ITextScriptHost
                 _townMapOpen = false;
                 _window.Clear();
             }
-        }
-        else if (_storageMenu.IsOpen)
-        {
-            _storageMenu.Step(pressed);
         }
         else if (_phoneMenu.IsOpen)
         {
@@ -1158,7 +1151,7 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>True while a host-owned window is open, so the running script waits for the player.</summary>
-    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _itemList.IsOpen || _townMapOpen;
+    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _itemList.IsOpen || _townMapOpen;
 
     public void OpenAtm() => _atmMenu.Open();
 
@@ -1218,8 +1211,6 @@ public sealed class OverworldSession : ITextScriptHost
     public void OpenAmountPrompt() => _amountPrompt.Open();
 
     public void OpenPhone() => _phoneMenu.Open();
-
-    public void OpenStorage() => _storageMenu.Open();
 
     /// <summary>
     /// Handles retail special events ($1F $41): 1 = Saturn Valley Coffee Break (BG 228+229, text $E1:0000),

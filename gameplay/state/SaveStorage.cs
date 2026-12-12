@@ -86,8 +86,7 @@ public sealed class SaveStorage
             w.Write(state.WearingPajamas);
             w.Write(state.RidingBicycle);
             w.Write(state.SanctuaryMelodies);
-            w.Write((byte)state.StoredItems.Count);
-            foreach (byte stored in state.StoredItems) w.Write(stored);
+            w.Write((byte)0); // the retail's save has no stored items: the game has no item box
             w.Write((byte)state.Party.Count);
             foreach (byte member in state.Party) w.Write(member);
             w.Write((byte)state.Characters.Length);
@@ -165,9 +164,7 @@ public sealed class SaveStorage
                 state.RidingBicycle = r.ReadBoolean();
             }
             state.SanctuaryMelodies = r.ReadByte();
-            state.StoredItems.Clear();
-            int storedCount = r.ReadByte();
-            for (int i = 0; i < storedCount; i++) state.StoredItems.Add(r.ReadByte());
+            r.ReadByte(); // the retail's save has no stored items: the field is always zero
             state.Party.Clear();
             int partyCount = r.ReadByte();
             for (int i = 0; i < partyCount; i++) state.Party.Add(r.ReadByte());

@@ -1184,21 +1184,6 @@ static bool HasVisiblePixels(byte[] rgba)
     for (int f = 0; f < 600 && session.TextScripts.IsRunning; f++)
         Step(1, pressed: (f % 8 == 0) ? EarthBoundGame.ButtonA : (ushort)0);
 
-    // Test Escargo Express StorageMenu (store Hamburger -> verify StoredItems -> retrieve back -> close).
-    session.OpenStorage();
-    Step(1, pressed: EarthBoundGame.ButtonA); // Store
-    Step(1, pressed: EarthBoundGame.ButtonA); // Store first held item
-    Step(1, pressed: EarthBoundGame.ButtonA); // dismiss feedback
-    if (state.StoredItems.Count != 1) throw new InvalidOperationException($"Expected 1 stored item, got {state.StoredItems.Count}.");
-    Step(1, pressed: EarthBoundGame.ButtonB); // back to root
-    Step(1, pressed: EarthBoundGame.ButtonDown); // Retrieve
-    Step(1, pressed: EarthBoundGame.ButtonA); // open Retrieve
-    Step(1, pressed: EarthBoundGame.ButtonA); // retrieve item
-    Step(1, pressed: EarthBoundGame.ButtonA); // dismiss feedback
-    Step(1, pressed: EarthBoundGame.ButtonB); // back to root
-    Step(1, pressed: EarthBoundGame.ButtonB); // close storage
-    if (state.StoredItems.Count != 0 || session.StorageMenu.IsOpen)
-        throw new InvalidOperationException("Escargo Express retrieve/close failed.");
 
     // Run a multi-party battle (Ness + Paula vs EnemyGroup 3: Coil Snake) with retail battle background 261!
     int expBefore = state.Leader.Experience;
