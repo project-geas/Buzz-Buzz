@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-[[vault:v1:9379a168-c95f-4c21-8903-d7fc1bd3559e]]: AGPL-3.0-only
 name: Probe
 
 on:
@@ -12,8 +12,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Say hello
         run: echo "probe works"
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Show the SDK
-        run: dotnet --version
+      - name: List the tree
+        run: ls
