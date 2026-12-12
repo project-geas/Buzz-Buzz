@@ -690,6 +690,7 @@ static bool HasVisiblePixels(byte[] rgba)
     state.Leader.Inventory[1] = 90; // Hamburger
     state.Leader.Inventory[2] = 28; // Fry pan (Paula's weapon)
     state.Leader.Inventory[3] = 127; // Wet towel
+    state.Leader.Inventory[4] = 5;  // Broken gadget
     var session = new OverworldSession(game, state, saves);
     var run = session.Run(playOpening: true).GetEnumerator();
 
@@ -928,6 +929,22 @@ static bool HasVisiblePixels(byte[] rgba)
             $"Eating the Hamburger left {state.Leader.Hp} hit points, expected 49.");
     Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cartridge's line
     Step(2);                                     // let the cartridge's script finish
+
+    // The "Broken" items have a line of their own in the retail's own table of the script each item runs
+    // when it is used ($D5:80FC): the Broken gadget's is $EF:812B, "@<name> started laughing hysterically!".
+    Step(1, pressed: EarthBoundGame.ButtonX);    // open the overworld command
+    Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods (cursor on the first item)
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Wet towel (the bat and the Hamburger are used up)
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Broken gadget
+    Step(1, pressed: EarthBoundGame.ButtonA);    // the retail's menu of the item's commands
+    Step(1, pressed: EarthBoundGame.ButtonA);    // use the Broken gadget
+    Step(14);                                    // let the cartridge's line print
+    if (!OneLine(session.TextScripts.CurrentText).Contains("started laughing hysterically"))
+        throw new InvalidOperationException(
+            $"The cartridge's own line for the Broken gadget did not show: {OneLine(session.TextScripts.CurrentText)}");
+    Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cartridge's line
+    Step(2);
 
     // The retail's item rows say which of the party members may wear an item (byte 28 of the row), and the
     // cartridge checks that mask before it equips anything ($C3:EE14). The Fry pan is Paula's, so the

@@ -533,20 +533,18 @@ Ordered by how visible the difference is.
    the way the retail's does, and it offers only the destinations whose flag is set. What is still missing is
    the rest of that script, the town's own set-up: it calls into the cartridge's code bank ($A0 to $FF), which
    the installation deliberately does not keep, so the port takes only the part of the script it can reach.
-8. **The attract sequence loops.** Retail's attract continues into the demos; the port restarts the attract
-   instead. The demos' own text is now read: the attract's state table ($C4:DB31, ten records of
-   `D0 03 4C <address>`) points at the handlers in **bank $C9** — $C9:DBCA, $C9:DC2D, $C9:DC40,
-   $C9:DC53, $C9:DC5F, $C9:DC6B, $C9:DC77, $C9:DC83, $C9:DC8F and $C9:DC9B — and their lines are the
-   retail's own plain English: "Only one of us is like you and I'm the only one who's not shy. It's me,
-   bubby!", "You know what? There's something scary that comes from the underground.", "So, we covered up
-   the hole. There are lots of dinosaurs there." What is still missing is the demo itself: each handler runs
-   an entity script ($C7:DD74, $C9:DD87 and the rest) and a battle, and the port has no battle screen to
-   show it in.
+8. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
+   onwards); the port restarts the attract instead.
 9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
    rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
-   ($C8:FAAA) when a power has too few points. What is left of the port's own wording is: "Your bag is
+   ($C8:FAAA) when a power has too few points. The items that have a line of their own now say it too: the
+   retail's own table of the script each item runs when it is used (**$D5:80FC**, twelve-byte records of
+   `01 <flag> <key> 00 <script> 00 <return> 00`, one record per item from the "Broken machine" onwards) gives
+   the "Broken" items their lines — the Broken gadget's is $EF:812B, "@<name> started laughing hysterically!",
+   the Broken machine's $EF:8109, "@<name> flashed a menacing smile!" — and the rest go through the retail's
+   battle item-use dispatcher, which picks a line by the item's type. What is left of the port's own wording is: "Your bag is
    full!", "Nothing equipped there.", "Unequipped <item>.", "Sound
    Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
@@ -558,8 +556,8 @@ Ordered by how visible the difference is.
    "Here you go!  Your [item]!", "Do you still want to buy it?"). The ATM and storage menus the port
    still has are the last of that kind, and the player never sees them: the ATM in the world is the
    cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
-   say. The port's own storage menu is gone: the retail has no item box at all, so the menu was a
-   feature the retail does not have and nothing in the game ever opened it.
+   say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
+   cartridge ($D5:7AEC).
 10. **The battle command window is drawn in the player's window flavour.** The window's
    interior is the border sub-palette's colour 15 and the port draws it that way; in the Plain
    flavour that is (16,16,16) black. The guide's battle window shows a dark maroon interior and
@@ -618,57 +616,39 @@ Ordered by how visible the difference is.
    equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
-   Neither line is pointed at by any call or jump anywhere in the cartridge, so the choice is not
-   made by an address in a table; the two scripts are reached by falling through from the script
-   above them, and the code that starts them is native 65816 code that builds the address.
 15. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
    single-ally field PSI and `UseOnOthers` field items through ally target pickers).
-   The dispatcher's own branches are now read. It opens a choice menu (`$19 $1F`), swaps the registers
-   (`$1B $04`), and then picks one of four scripts by testing the working register: `$C9:7C30` ("@<name>
-   took the <item> and <name> drank it."), `$C9:7BC4` ("@<name> took the <item>, used it on <target> and
-   <name> ate it."), `$C9:7BAB` ("@<name> ate the <item>.") and the fall-through at `$C9:7B8B` ("@<name>
-   took the <item> out and …"). The tests are `$0B $02` (the working register equals 2), `$19 $25 $00` and
-   `$1D $20` — the last two are `$19` sub-opcodes the port does not implement, so **which** branch the retail
-   takes, and therefore which of the four lines it says, is not yet known.
-   The table that sends each item to the dispatcher is now read as well: **`$D5:80FC`**, twelve-byte records of
-   `01 <flag> <key> 00 <script> 00 <return> 00`. Sixteen records carry flag 0, key 5, and name the "Broken"
-   items' own scripts (`$EF:8109`…`$EF:82BC`); the seventeenth carries flag 1, key 4, and names the dispatcher
-   `$C9:7B6B` itself. So every item that is not a "Broken" item goes through the dispatcher, and the port's
-   per-type lines are the retail's own scripts (`$C9:7BAB` "ate the", `$C9:7C5F` "drank the", `$C9:7C06`
-   "took the … and used it on …").
 16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
    `CommandSpy` elemental weakness and held-present reporting.
-17. **The shopkeeper's chatter is the cartridge's own; the department store's stock list is the retail's
-   own too.** The lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
+17. **The department store's stock list is still missing.** The shop's chatter is the cartridge's own now:
+   the lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
    flag and the address of the script that says it — "Hello. May I help you?", "Hello there!", "Hey dudes!
    It's summer!", "Hello, may I take your order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's
    your mom and dad?", "We've got some really spectacular things!", "We serve water, rice gruel and those
    sorts of things.", "Welcome, welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the
    flags as the player goes about, and the port says the line of the first entry whose flag is set, so the
    shopkeeper greets the player differently depending on where they are. The shop's own script ($C5:E3BC)
-   hands the Lucky sandwich over and the port says the line then. The department store is **shop 54** — the
-   retail's own shop dispatcher opens it with $1A $06 36 ($C5:D76E) — and its seven groceries are the
-   retail's own items 118 to 124, whose names the item table holds in plain text: Ketchup packet, Sugar
-   packet, Tin of Cocoa, Carton of cream, Sprig of parsley, Jar of hot sauce and Salt packet. Shops 30 and 63
-   sell the same stock. The port reads them from the retail's shop table ($D5:76B2) and shows those names.
-   *What the region at $C5:8000 is, is not this shop:* it is a 13-entry choice menu whose labels read
-   "P-TiNStTI", "GtZStTI", "TKSyZyUTI" — not the retail's usual text encoding — and it sits beside the
-   options menu's plainly-encoded "BGM" ($C5:8D14) and "EFFECT" ($C5:8D1F). The encoding of those labels has
-   not been read, so the port cannot show that menu. Two things are now known about it. The encoding is
-   applied **per string**, not per byte: the bytes `70 72 77 7D` are the plainly-encoded label "BGM" at
-   $C5:8D14 and the first four bytes of the unreadable string "@BGMWSNTKSTKDSI." at $C5:8D47. And the
-   region is **unreachable**: nothing outside bank $C5 calls into it (the only four pointers to it from
-   other banks are byte coincidences in data tables), and no native code in the cartridge's own banks
-   $C0–$C4 calls it either — so the retail game never runs it, and the port is not behind the retail
-   there. What the region is for is still open.
-18. **The ATM's amount window is the port's own.** The shop's sell list is the retail's own: the shop's
-   script ($C5:E1F9) sets the working register and opens the retail's list window ($19 $19), and the
-   register says the window is the items to sell rather than the party, so the port opens the retail's own
-   window with the member's items in it. What is still the port's own is the shape of the amount window the
-   engine draws ($18 $05): the engine's own code draws it, and the port draws its own window with the
-   amount in it and the up and down buttons changing it by one and the left and right buttons by ten. The
-   storage's dialogue is not in the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
+   hands the Lucky sandwich over and the port says the line then. The department store's stock list is the
+   script at $C5:8000: it opens a window and then adds the stock as a choice menu, one entry per thing, but
+   the names are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI",
+   "TKSyZyUTI" where the retail's words would be — and the encoding has not been found, so the port
+   cannot show the stock names.
+18. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
+   the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
+   player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.
+   The script's registers are the retail's own as well — the item id comes back in the argument
+   register, the price of an item is the current amount, and the condition a branch reads is the
+   secondary register — so what the script trades is carried in the registers now, not in the
+   interpreter. What the port does not do is ask the player to confirm the purchase: the retail's own
+   prompt ($1D $19) is answered with "yes", which is part of the simplified confirm/action button the
+   port was asked to keep. The selling half is the retail's own too: the shop's script ($C5:E1F9) opens
+   the retail's list window with $19 $19, and the working register says which list it is — one is the
+   items to sell and zero the party's members, which is how the gift script ($C7:DD03) opens the party.
+   The port reads that register, so the sell list offers the items the member the script named with
+   $19 $10, and the retail's own line for the sale says what it says. The ATM's amount window is the
+   port's own drawing of retail's number-entry window ($18 $05), and the storage's dialogue is not in
+   the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).

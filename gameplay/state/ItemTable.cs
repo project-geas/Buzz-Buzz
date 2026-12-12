@@ -98,6 +98,38 @@ public sealed class ItemTable
     // ($C7:7E86): "@Ness tried to equip the <item>. But <item> wasn't meant for Ness."
     public const int NotMeantForMessageAddress = 0xC77E86;
 
+    /// <summary>
+    /// The retail's own table of the script each item runs when it is used ($D5:80FC): twelve-byte records of
+    /// <c>01 &lt;flag&gt; &lt;key&gt; 00 &lt;script&gt; 00 &lt;return&gt; 00</c>, one record for each item from the
+    /// "Broken machine" (item 4) onwards. A record that names a script of its own gives that item its own line —
+    /// the "Broken" items have theirs ("@Ness flashed a menacing smile!", "@Ness started laughing hysterically!")
+    /// and the items whose script is <see cref="UsedItemMessageAddress"/> say "@Ness used the &lt;item&gt;!".
+    /// A record that names the battle item-use dispatcher (<see cref="BattleItemUseDispatcherAddress"/>) leaves
+    /// the line to that script, which picks one by the item's own type.
+    /// </summary>
+    public const int UseScriptTableBase = 0xD580FC;
+    public const int UseScriptStride = 12;
+
+    /// <summary>The item the table's first record is for (the "Broken machine").</summary>
+    public const int UseScriptFirstItem = 4;
+
+    /// <summary>The retail's battle item-use dispatcher, which the table names for most items.</summary>
+    public const int BattleItemUseDispatcherAddress = 0xC97B6B;
+
+    /// <summary>
+    /// The script the retail runs when <paramref name="itemId"/> is used, or 0 when the item has none of its own
+    /// and the retail runs <see cref="BattleItemUseDispatcherAddress"/> instead.
+    /// </summary>
+    public int UseScriptFor(int itemId)
+    {
+        int index = itemId - UseScriptFirstItem;
+        if (index < 0) return 0;
+        var entry = _rom.From(UseScriptTableBase + index * UseScriptStride);
+        if (entry[0] != 0x01) return 0;
+        int script = entry[4] | (entry[5] << 8) | (entry[6] << 16);
+        return script == BattleItemUseDispatcherAddress ? 0 : script;
+    }
+
     // The retail's own label for a list with nothing in it, at $C4:5C78: "(Nothing)". The string the cartridge
     // holds there runs on into the word "None" that follows it, so the label is the first nine bytes of it.
     public const int EmptyListText = 0xC45C78, EmptyListLength = 9;

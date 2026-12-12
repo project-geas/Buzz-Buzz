@@ -911,6 +911,20 @@ public sealed class OverworldMenu
             return;
         }
 
+        // The retail's own table of the script each item runs when it is USED ($D5:80FC): the "Broken" items and
+        // a few others have a line of their own ("@Ness flashed a menacing smile!", "@Ness started laughing
+        // hysterically!", "@Ness is saying <tick-tock.>"), and the rest go through the retail's battle
+        // item-use dispatcher, which picks a line by the item's type. The table is the table of what an item
+        // does when the player uses it, so it does not apply to wearing one: the retail equips a weapon and
+        // says "$C7:7E12" ("@Ness equipped the Cracked bat instead.") instead.
+        int ownScript = _items.UseScriptFor(id);
+        if (ownScript != 0 && item.Type is not (ItemTable.TypeWeapon or ItemTable.TypeBeamWeapon
+            or ItemTable.TypeBody or ItemTable.TypeCharm or ItemTable.TypeArms or ItemTable.TypeOther))
+        {
+            ShowItemMessage(leader, id, ownScript, recipient);
+            return;
+        }
+
         int message;
         switch (item.Type)
         {
