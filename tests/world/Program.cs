@@ -429,6 +429,16 @@ static bool HasVisiblePixels(byte[] rgba)
     if (items.Read(1).Name != "Franklin badge" || items.Read(17).Name != "Cracked bat" || items.Read(90).Name != "Hamburger")
         throw new InvalidOperationException("Retail ItemTable names mismatch.");
 
+    // The cartridge's prices are in cents, the way Nintendo's guide lists them: the Cracked bat is 18, which
+    // is the $0.18 of the guide, and the Stun gun is 150, which is the $1.50. The money is in cents too, so
+    // the shop can compare the two.
+    if (new ItemTable(rom).Read(17).Price != 18)
+        throw new InvalidOperationException("The Cracked bat's price was not the guide's $0.18 (18 cents).");
+    if (new ItemTable(rom).Read(37).Price != 150)
+        throw new InvalidOperationException("The Stun gun's price was not the guide's $1.50 (150 cents).");
+    if (GameState.MoneyText(18) != "$0.18" || GameState.MoneyText(150) != "$1.50" || GameState.MoneyText(0) != "$0.00")
+        throw new InvalidOperationException($"The money's text was wrong: {GameState.MoneyText(18)}, {GameState.MoneyText(150)}, {GameState.MoneyText(0)}.");
+
     // The retail's own table of each item's kind ($D7:B200) is what the battle item-use dispatcher
     // reads: the native code keeps three of the word's bits and compares the result with 2, so the
     // wearables are kind 2, the charms kind 1 and the "Broken" items kind 0.
@@ -1242,16 +1252,17 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!state.Leader.Inventory.Contains((byte)shopItem))
         throw new InvalidOperationException($"The shop script did not put item {shopItem} in the bag.");
 
-    // Test AtmMenu: withdraw $10 from $200 bank balance, then close.
-    state.BankMoney = 200;
-    state.Money = 100;
+    // Test AtmMenu: withdraw $10 from a $200 bank balance, then close. The money is in cents, the way the
+    // cartridge holds it, so the amounts here are cents too.
+    state.BankMoney = 20_000;
+    state.Money = 10_000;
     session.OpenAtm();
     Step(1, pressed: EarthBoundGame.ButtonA); // Withdraw
     Step(1, pressed: EarthBoundGame.ButtonA); // $10
     Step(1, pressed: EarthBoundGame.ButtonA); // dismiss feedback
     Step(1, pressed: EarthBoundGame.ButtonB); // back to root
     Step(1, pressed: EarthBoundGame.ButtonB); // close ATM
-    if (state.BankMoney != 190 || state.Money != 110 || session.AtmMenu.IsOpen)
+    if (state.BankMoney != 19_000 || state.Money != 11_000 || session.AtmMenu.IsOpen)
         throw new InvalidOperationException($"ATM withdraw failed: bank={state.BankMoney}, cash={state.Money}");
 
     // Test PhoneMenu (calling Dad saves to slot 0 and runs Dad's retail phone script $C6:3229).

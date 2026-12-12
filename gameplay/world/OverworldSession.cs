@@ -963,7 +963,7 @@ public sealed class OverworldSession : ITextScriptHost
             if (pid is >= 1 and <= 4 && _state.Characters[pid - 1].Hp > 0) livingCount++;
         uint expPerMember = livingCount > 0 ? Math.Max(1u, totalExp / (uint)livingCount) : totalExp;
 
-        var banner = new List<string> { "YOU WON!", $"+{totalExp} EXP  +${totalMoney}" };
+        var banner = new List<string> { "YOU WON!", $"+{totalExp} EXP  +{GameState.MoneyText(totalMoney)}" };
         foreach (byte pid in _state.Party)
         {
             if (pid is not (>= 1 and <= 4)) continue;

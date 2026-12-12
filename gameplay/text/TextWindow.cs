@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Wol.Games.EarthBound.Fileselect;
+using Wol.Games.EarthBound.State;
 using Wol.Games.EarthBound.Video;
 
 namespace Wol.Games.EarthBound.Text;
@@ -364,11 +365,19 @@ public sealed class TextWindow
 
         // The cash window sits under the command box, on the left.
         DrawFrame(CashWindowLeft, CashWindowTop, CashWindowRight, CashWindowBottom, ref tile);
-        string cash = $"${money}";
-        DrawString(cash, CashTextRight - Measure(cash), CashTextTop, palette: 0, ref tile);
-        DrawTinyString("00", CashTextRight, CashTextTop + 1, ref tile);
+        // The retail's cash window shows the dollars in the main font and the cents as smaller, raised
+        // digits beside them, the way it divides the money at $C3:EC40.
+        string dollars = $"${money / 100}";
+        DrawString(dollars, CashTextRight - Measure(dollars), CashTextTop, palette: 0, ref tile);
+        DrawTinyString(Cents(money), CashTextRight, CashTextTop + 1, ref tile);
         for (int x = CashTextRight; x <= CashTextRight + 7; x++) SetPixel(x, CashTextTop + 10, TextWhite, palette: 0, ref tile);
     }
+
+    /// <summary>
+    /// The cents of a sum of money, as the two digits the retail's cash window writes with its tiny font.
+    /// The money is in cents, the way the cartridge holds it.
+    /// </summary>
+    private static string Cents(int money) => State.GameState.MoneyText(money).Split('.')[1];
 
     /// <summary>
     /// Draws the retail party cards: a pink panel inside a black, cream and white frame, the character's name
@@ -490,8 +499,9 @@ public sealed class TextWindow
 
         // Top-right cash box ($).
         DrawFrame(160, 8, 247, 36, ref tile);
-        string cashStr = $"${cash}";
+        string cashStr = $"${cash / 100}";
         DrawString(cashStr, Math.Max(168, 240 - Measure(cashStr)), 15, palette: 0, ref tile);
+        DrawTinyString(Cents(cash), 240, 16, ref tile);
 
         // Main item + price list window below.
         int count = Math.Clamp(itemNames.Length, 1, 4);
@@ -503,8 +513,11 @@ public sealed class TextWindow
             int y = top + 8 + i * 16;
             if (i == cursorLine) DrawCursor(24, y + 3, ref tile);
             DrawString(itemNames[i], 32, y, palette: 0, ref tile);
-            string priceStr = $"${prices[i]}";
+            // The prices are in cents, the way the cartridge holds them, and the retail's shop list shows the
+            // dollars with the cents as smaller, raised digits.
+            string priceStr = $"${prices[i] / 100}";
             DrawString(priceStr, Math.Max(140, 230 - Measure(priceStr)), y, palette: 0, ref tile);
+            DrawTinyString(Cents(prices[i]), 230, y + 1, ref tile);
         }
 
         Upload();

@@ -525,6 +525,12 @@ Ordered by how visible the difference is.
 6. **The money is whole dollars.** Retail's cash window shows the dollars in the main font and the
    cents as smaller, raised digits beside them ("$1002" and a raised "00"), which the port now draws too — but
    the port's money is whole dollars, so the cents it draws are always "00" instead of retail's "25".
+   **The scale is now the cartridge's: the money is in cents.** The retail's money is a 32-bit value at
+   `$99D4` (its high word at `$99D8`) that the cash window divides by 100 to draw the dollars and the cents
+   (`$C3:EC40`), and the item prices and the enemies' prizes are in cents too — the Cracked bat is 18, which
+   is the $0.18 of Nintendo's guide, and the Stun gun is 150, which is the $1.50. So the port's money, the
+   prices and the prizes are all in cents, the cash window and the shop list draw the dollars with the cents
+   as smaller raised digits, and the save format's version 7 is the one in which the money is in cents.
 7. **PSI Teleport is gated a moment later than retail.** Retail offers a destination only once the
    party has been there — "Teleport to a place where you've previously been" (Nintendo's guide) — and the
    cartridge records that as an event flag per destination ($D5:789F, the flags $00D1 to $00DC and $0254),
