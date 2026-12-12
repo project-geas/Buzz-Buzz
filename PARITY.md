@@ -642,7 +642,13 @@ Ordered by how visible the difference is.
    *What the region at $C5:8000 is, is not this shop:* it is a 13-entry choice menu whose labels read
    "P-TiNStTI", "GtZStTI", "TKSyZyUTI" — not the retail's usual text encoding — and it sits beside the
    options menu's plainly-encoded "BGM" ($C5:8D14) and "EFFECT" ($C5:8D1F). The encoding of those labels has
-   not been read, so the port cannot show that menu; what it is for is still open.
+   not been read, so the port cannot show that menu. Two things are now known about it. The encoding is
+   applied **per string**, not per byte: the bytes `70 72 77 7D` are the plainly-encoded label "BGM" at
+   $C5:8D14 and the first four bytes of the unreadable string "@BGMWSNTKSTKDSI." at $C5:8D47. And the
+   region is **unreachable**: nothing outside bank $C5 calls into it (the only four pointers to it from
+   other banks are byte coincidences in data tables), and no native code in the cartridge's own banks
+   $C0–$C4 calls it either — so the retail game never runs it, and the port is not behind the retail
+   there. What the region is for is still open.
 18. **The ATM's amount window is the port's own.** The shop's sell list is the retail's own: the shop's
    script ($C5:E1F9) sets the working register and opens the retail's list window ($19 $19), and the
    register says the window is the items to sell rather than the party, so the port opens the retail's own
