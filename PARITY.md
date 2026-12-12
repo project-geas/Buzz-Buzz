@@ -625,6 +625,13 @@ Ordered by how visible the difference is.
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
    single-ally field PSI and `UseOnOthers` field items through ally target pickers).
+   The dispatcher's own branches are now read. It opens a choice menu (`$19 $1F`), swaps the registers
+   (`$1B $04`), and then picks one of four scripts by testing the working register: `$C9:7C30` ("@<name>
+   took the <item> and <name> drank it."), `$C9:7BC4` ("@<name> took the <item>, used it on <target> and
+   <name> ate it."), `$C9:7BAB` ("@<name> ate the <item>.") and the fall-through at `$C9:7B8B` ("@<name>
+   took the <item> out and …"). The tests are `$0B $02` (the working register equals 2), `$19 $25 $00` and
+   `$1D $20` — the last two are `$19` sub-opcodes the port does not implement, so **which** branch the retail
+   takes, and therefore which of the four lines it says, is not yet known.
 16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
