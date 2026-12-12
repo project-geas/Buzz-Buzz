@@ -632,6 +632,12 @@ Ordered by how visible the difference is.
    took the <item> out and …"). The tests are `$0B $02` (the working register equals 2), `$19 $25 $00` and
    `$1D $20` — the last two are `$19` sub-opcodes the port does not implement, so **which** branch the retail
    takes, and therefore which of the four lines it says, is not yet known.
+   The table that sends each item to the dispatcher is now read as well: **`$D5:80FC`**, twelve-byte records of
+   `01 <flag> <key> 00 <script> 00 <return> 00`. Sixteen records carry flag 0, key 5, and name the "Broken"
+   items' own scripts (`$EF:8109`…`$EF:82BC`); the seventeenth carries flag 1, key 4, and names the dispatcher
+   `$C9:7B6B` itself. So every item that is not a "Broken" item goes through the dispatcher, and the port's
+   per-type lines are the retail's own scripts (`$C9:7BAB` "ate the", `$C9:7C5F` "drank the", `$C9:7C06`
+   "took the … and used it on …").
 16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
