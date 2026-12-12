@@ -619,19 +619,23 @@ Ordered by how visible the difference is.
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
    `CommandSpy` elemental weakness and held-present reporting.
-17. **The department store's stock list is still missing.** The shop's chatter is the cartridge's own now:
-   the lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
+17. **The shopkeeper's chatter is the cartridge's own; the department store's stock list is the retail's
+   own too.** The lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
    flag and the address of the script that says it — "Hello. May I help you?", "Hello there!", "Hey dudes!
    It's summer!", "Hello, may I take your order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's
    your mom and dad?", "We've got some really spectacular things!", "We serve water, rice gruel and those
    sorts of things.", "Welcome, welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the
    flags as the player goes about, and the port says the line of the first entry whose flag is set, so the
    shopkeeper greets the player differently depending on where they are. The shop's own script ($C5:E3BC)
-   hands the Lucky sandwich over and the port says the line then. The department store's stock list is the
-   script at $C5:8000: it opens a window and then adds the stock as a choice menu, one entry per thing, but
-   the names are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI",
-   "TKSyZyUTI" where the retail's words would be — and the encoding has not been found, so the port
-   cannot show the stock names.
+   hands the Lucky sandwich over and the port says the line then. The department store is **shop 54** — the
+   retail's own shop dispatcher opens it with $1A $06 36 ($C5:D76E) — and its seven groceries are the
+   retail's own items 118 to 124, whose names the item table holds in plain text: Ketchup packet, Sugar
+   packet, Tin of Cocoa, Carton of cream, Sprig of parsley, Jar of hot sauce and Salt packet. Shops 30 and 63
+   sell the same stock. The port reads them from the retail's shop table ($D5:76B2) and shows those names.
+   *What the region at $C5:8000 is, is not this shop:* it is a 13-entry choice menu whose labels read
+   "P-TiNStTI", "GtZStTI", "TKSyZyUTI" — not the retail's usual text encoding — and it sits beside the
+   options menu's plainly-encoded "BGM" ($C5:8D14) and "EFFECT" ($C5:8D1F). The encoding of those labels has
+   not been read, so the port cannot show that menu; what it is for is still open.
 18. **The ATM's amount window is the port's own.** The shop's sell list is the retail's own: the shop's
    script ($C5:E1F9) sets the working register and opens the retail's list window ($19 $19), and the
    register says the window is the items to sell rather than the party, so the port opens the retail's own

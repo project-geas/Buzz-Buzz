@@ -552,6 +552,16 @@ static bool HasVisiblePixels(byte[] rgba)
     if (drugstore.Length == 0 || drugstore[0] != 17)
         throw new InvalidOperationException($"Shop[1] Onett Drugstore mismatch: len={drugstore.Length}");
 
+    // The department store is shop 54 (also 30 and 63, which sell the same stock): the retail's own shop
+    // dispatcher opens it with $1A $06 36 ($C5:D76E), and its seven groceries are the retail's own items
+    // 118 to 124, whose names the item table holds in plain text.
+    var departmentStore = shops.ReadItems(54);
+    var departmentStoreNames = departmentStore.Select(i => items.Read(i).Name).ToList();
+    var expectedDepartmentStore = new[] { "Ketchup packet", "Sugar packet", "Tin of Cocoa", "Carton of cream",
+        "Sprig of parsley", "Jar of hot sauce", "Salt packet" };
+    if (!departmentStoreNames.SequenceEqual(expectedDepartmentStore))
+        throw new InvalidOperationException($"Shop[54] (the department store) mismatch: {string.Join(", ", departmentStoreNames)}");
+
     var groups = new EnemyGroupTable(rom);
     var group3 = groups.Read(3);
     if (group3.EnemyIds.Length != 1 || group3.EnemyIds[0] != 55 || group3.BackgroundLayer != 261)
