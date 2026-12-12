@@ -1257,6 +1257,7 @@ static bool HasVisiblePixels(byte[] rgba)
 
     // The command cursor moves over the retail three-column, two-row grid.
     Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner -> command menu
+
     if (session.Battle.CommandCursor != 0)
         throw new InvalidOperationException("The command cursor did not start on the first command.");
     Step(1, pressed: EarthBoundGame.ButtonDown);   // Bash -> PSI, the row below it
@@ -1392,6 +1393,23 @@ static bool HasVisiblePixels(byte[] rgba)
     state.Characters[1].LearnedPsi.Clear();
     battlePsi.TeachPowers(state.Characters[1]);
     Console.WriteLine("status powers: Paralysis, Hypnosis, Shield, the power shield, Offense Up, Defense Down and PSI Magnet OK");
+
+    // The items that have a line of their own say it in a battle too: the retail's own table of the script
+    // each item runs when it is used ($D5:80FC) names the "Broken" items' own scripts.
+    session.StartBattleGroup(3);
+    Step(2);
+    Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner
+    state.Leader.Inventory[0] = 5; // Broken gadget
+    Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // use the Broken gadget
+    Step(14);                                    // let the cartridge's line print
+    string battleItemLine = string.Join(" ", session.Battle.Message);
+    if (!battleItemLine.Contains("started laughing hysterically"))
+        throw new InvalidOperationException(
+            $"The cartridge's own line for the Broken gadget did not show in the battle: '{battleItemLine}'");
+    state.Leader.Inventory[0] = 0;
+    Step(2);
     // Capture daytime Onett (flag 422 + 73 set, fixed traffic light TPT[168]) and early-game boss battles
     // (Starman Junior, Frank, Titanic Ant) using true layer-separated HDMA battle compositing!
     if (capture != null)

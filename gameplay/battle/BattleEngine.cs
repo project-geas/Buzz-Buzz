@@ -871,6 +871,18 @@ public sealed class BattleEngine
                         workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                     break;
                 }
+                // The retail's own table of the script each item runs when it is used ($D5:80FC) gives a few
+                // items a line of their own - the "Broken" items say what they do ("@Ness started laughing
+                // hysterically!") and the rest are left to the retail's battle item-use dispatcher, which
+                // picks a line by the item's type.
+                int itemScript = _items.UseScriptFor(itemId);
+                if (itemScript != 0)
+                {
+                    actor.Inventory[subChoice] = 0;
+                    actionLines = RetailMessage(itemScript, actor.Name,
+                        workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
+                    break;
+                }
                 // Only consume the item if it is actually usable and not a reusable Jeff tool.
                 switch (item.Type)
                 {
@@ -1706,9 +1718,11 @@ public sealed class BattleEngine
         _window.DrawBattleScreen(new[] { label }, -1, false, ActivePartyMembers(), _activePartyIndex);
     }
 
+    /// <summary>The lines the battle is showing, for the checks.</summary>
+    public IReadOnlyList<string> Message => _message;
+
     /// <summary>Display names of currently active enemies (with retail A/B/C suffixes for duplicate species).</summary>
-    public IReadOnlyList<string> ActiveEnemyDisplayNames()
-    {
+    public IReadOnlyList<string> ActiveEnemyDisplayNames()    {
         var names = new List<string>(_activeEnemies.Count);
         foreach (var e in _activeEnemies) names.Add(e.DisplayName);
         return names;
