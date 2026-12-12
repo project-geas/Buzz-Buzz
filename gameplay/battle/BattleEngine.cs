@@ -1463,7 +1463,7 @@ public sealed class BattleEngine
         var lines = new List<string>();
         if (finalActionLines is { Count: > 0 }) lines.AddRange(finalActionLines);
         lines.Add(deathMsg ?? finalBlow);
-        lines.Add($"YOU WON! +{totalExp} EXP, ${totalMoney}");
+        lines.Add($"YOU WON! +{totalExp} EXP, {GameState.MoneyText(totalMoney)}");
         if (leveledUp) lines.Add($"{levelName} reached Level {newLevel}!");
         if (dropMsg != null) lines.Add(dropMsg);
         ShowMessage(lines.ToArray(), Phase.Ended);

@@ -16,7 +16,12 @@ public sealed class SaveStorage
 {
     public const int SlotCount = 3;
     private const uint Magic = 0x53424557; // "WEBS"
-    private const ushort FormatVersion = 6;
+    /// <summary>
+    /// The save format's version. Version 7 is the one in which the money is in cents, the way the
+    /// cartridge holds it; before it the money was in whole dollars, so an older save's money is scaled
+    /// up when it is read.
+    /// </summary>
+    private const ushort FormatVersion = 7;
 
     private readonly string? _directory;
     private readonly byte[]?[] _memory = new byte[SlotCount][];
@@ -131,7 +136,7 @@ public sealed class SaveStorage
             using var r = new BinaryReader(stream, Encoding.UTF8);
             if (r.ReadUInt32() != Magic) return null;
             ushort version = r.ReadUInt16();
-            if (version != FormatVersion && version != 5 && version != 4 && version != 3) return null;
+            if (version != FormatVersion && version != 6 && version != 5 && version != 4 && version != 3) return null;
             var state = new GameState
             {
                 Slot = slot,
@@ -150,6 +155,12 @@ public sealed class SaveStorage
             state.FavoriteThing = r.ReadString();
             state.Money = r.ReadInt32();
             state.BankMoney = r.ReadInt32();
+            // Before version 7 the money was held in whole dollars; the cartridge holds it in cents.
+            if (version < 7)
+            {
+                state.Money *= 100;
+                state.BankMoney *= 100;
+            }
             state.LeaderX = r.ReadUInt16();
             state.LeaderY = r.ReadUInt16();
             if (version >= 6)

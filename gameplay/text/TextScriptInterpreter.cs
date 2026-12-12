@@ -784,8 +784,9 @@ public sealed class TextScriptInterpreter
                 if (which == 7)
                 {
                     // The account balance: the ATM prints it after a dollar sign ($C6:2FC1 "@Balance: $<balance>"
-                    // and $C6:3320 "@$<balance> in the bank.").
-                    string balance = _state.BankMoney.ToString();
+                    // and $C6:3320 "@$<balance> in the bank."). The balance is in cents, the way the
+                    // cartridge holds it, and the ATM shows the dollars.
+                    string balance = (_state.BankMoney / 100).ToString();
                     PrintString(balance);
                     charsPrinted += balance.Length;
                     break;
