@@ -572,30 +572,20 @@ Ordered by how visible the difference is.
    ally targeting (`ChooseAllyTarget`), miss/dodge (`$EF:76C8`/`$EF:76D8`), Poo `Mirror` transformation,
    3-hit Shield/Psychic Shield, rolling PP, `BattleBackgrounds` `cfg[13]` & vertical HDMA distortion,
    and 4-point Gaussian S-DSP / GAIN / 8-tap FIR echo / Pack 0 SFX audio.
-12. **The Goods command opens the retail's menu of the item's own commands, but the lines the Give and
-   the Drop commands show are the port's own.** The cartridge builds a menu of four commands — Use, Give,
-   Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of the Goods window
-   ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get Help! about
-   them"). The port reads those four names from the cartridge and opens the same menu. Use is the item's own
-   path, and Help runs the item's own script, the one the item's row points at, exactly as the cartridge
-   does ($C1:3777). Give and Drop are the two the port cannot run the cartridge's way: the retail's Give
-   asks the engine for a window of the party's members, the retail's Drop runs a script that leaves the item
-   on the ground, and the scripts for both read the character and the item out of the registers the retail's
-   engine fills in ($1B, $1C and $1D) in a way the port has not resolved. So the port moves the item and
-   says the line the cartridge's own scripts spell out, splicing the words out of the cartridge's own
-   compressed tables: the drop script ($C7:C639) says "@<name> got rid of the <item>." and the shared
-   script ($C7:DD03) says "@(<giver> added the <item> to <receiver>'s stuff.)". The item a drop removes
-   does not stay on the ground for the player to pick up again, the window the Give command shows is the
-   port's own, and so is the window that lists the member's items: Nintendo's picture of the retail Goods
-   screen draws that list as a window of its own with the member's name at the top left and the items in
-   two columns, while the port shows a line of names in a plain dialogue box. That picture is cut off at
-   the bottom of the page, so whether the party cards stay on the screen while the list is open is not
-   known.
-   The window the *engine* opens for the retail's scripts is the retail's own, though: it is the list
-   window, the one $19 $19 opens, and the working register says which list it is — one is the items to
-   sell and zero the party's members. The port reads that register, so the shop's sell list offers the
-   items the member the script named with $19 $10, and the party list the gift script opens offers the
-   party.
+12. **[[vault:v1:e8d9ea00-fe34-4096-b983-dcdc0c051fef]] command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
+   four commands — Use, Give, Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of
+   the Goods window ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get
+   Help! about them"). The port reads those four names from the cartridge and opens the same menu. Use is the
+   item's own path, and Help runs the item's own script, the one the item's row points at, exactly as the
+   cartridge does ($C1:3777). Give opens the retail's own list window ($19 $19), which shows the party's
+   members and hands back the one the player picks, and the port opens that same window. Drop runs the
+   cartridge's own script ($C7:C63B), which says "@<name> got rid of the <item>.", and the port says what
+   the cartridge says. What is still the port's own: the item a drop removes does not stay on the ground for
+   the player to pick up again, and the window that lists the member's items — Nintendo's picture of the
+   retail Goods screen draws that list as a window of its own with the member's name at the top left and the
+   items in two columns, while the port shows a line of names in a plain dialogue box. That picture is cut
+   off at the bottom of the page, so whether the party cards stay on the screen while the list is open is
+   not known.
 13. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
    the port can hold.** The cartridge's words for the conditions are "colds, sunstroke, falling asleep,
    uncontrollable crying, and feeling strange", "being diamondized and paralysis" and the unconsciousness a

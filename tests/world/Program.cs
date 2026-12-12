@@ -1034,12 +1034,17 @@ static bool HasVisiblePixels(byte[] rgba)
     state.Party.Add(2);                          // Paula joins, to be given the Hamburger
     Step(1, pressed: EarthBoundGame.ButtonA);    // pick the Hamburger
     Step(1, pressed: EarthBoundGame.ButtonDown); // Use -> Give
-    Step(1, pressed: EarthBoundGame.ButtonA);    // Give: the list of the party's members
+    Step(1, pressed: EarthBoundGame.ButtonA);    // Give: the retail's own list window of the party
     Step(2);
     if (capture != null)
         File.WriteAllBytes(Path.Combine(capture, "overworld-goods-give.rgba"), game.Display.Video.Render().Pixels);
+    if (!session.ItemListMenu.IsOpen)
+        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command did not open the retail's own list window.");
+    if (!session.ItemListMenu.IsPartyList)
+        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command opened the wrong list.");
     Step(1, pressed: EarthBoundGame.ButtonDown); // Ness -> Paula
     Step(1, pressed: EarthBoundGame.ButtonA);    // give it to Paula
+    Step(1);                                    // the menu acts on the pick
     if (state.Leader.Inventory[1] != 0 || state.Characters[1].Inventory[0] != 90)
         throw new InvalidOperationException("The Give command did not move the item to the other member.");
     if (session.Menu.Feedback != "@(Ness added the Hamburger\n  to Paula's stuff.)")
@@ -1849,7 +1854,7 @@ static bool HasVisiblePixels(byte[] rgba)
     var w5Psi = new PsiTable(rom);
     var w5Scripts = new TextScriptInterpreter(rom, w5State);
     var w5Menu = new OverworldMenu(w5State, rom, w5Items, new ExpTable(rom), new PsiTeleportTable(rom), w5Psi,
-        new TextWindow(w5Game), w5Scripts, _ => { });
+        new TextWindow(w5Game), w5Scripts, _ => { }, (_, _) => { });
 
     // Equip Cracked bat via Equip -> Weapons -> Cracked bat, then unequip via Equip -> Weapons -> None.
     w5Menu.Open();
@@ -1938,7 +1943,7 @@ static bool HasVisiblePixels(byte[] rgba)
         w6.ApplyFlavorPalette(0);
         var items6 = new ItemTable(rom);
         var psi6 = new PsiTable(rom);
-        var m6 = new OverworldMenu(s6, rom, items6, exp6, new PsiTeleportTable(rom), psi6, w6, new TextScriptInterpreter(rom, s6), _ => { });
+        var m6 = new OverworldMenu(s6, rom, items6, exp6, new PsiTeleportTable(rom), psi6, w6, new TextScriptInterpreter(rom, s6), _ => { }, (_, _) => { });
         m6.Open();
         m6.Step(EarthBoundGame.ButtonRight); // Goods
         m6.Step(EarthBoundGame.ButtonA);     // Page.Goods (2-column window)

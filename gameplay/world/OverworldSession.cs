@@ -154,7 +154,7 @@ public sealed class OverworldSession : ITextScriptHost
         _battleBackgrounds = new BattleBackgrounds(game.Rom);
         _window = new TextWindow(game);
         _textScripts = new TextScriptInterpreter(game.Rom, state, this);
-        _menu = new OverworldMenu(state, game.Rom, _items, _expTable, _psiTeleports, _psi, _window, _textScripts, PsiTeleportTo);
+        _menu = new OverworldMenu(state, game.Rom, _items, _expTable, _psiTeleports, _psi, _window, _textScripts, PsiTeleportTo, OpenListWindow);
         _shopMenu = new ShopMenu(state, _shops, _items, _window);
         _atmMenu = new AtmMenu(state, _window);
         _itemList = new ItemListMenu(state, _items, _window);
@@ -511,8 +511,13 @@ public sealed class OverworldSession : ITextScriptHost
         else if (_itemList.IsOpen)
         {
             _itemList.Step(pressed);
-            // The retail's list window leaves what the player picked in the working register.
-            if (!_itemList.IsOpen) _textScripts.SetWindowResult((uint)_itemList.Result);
+            // The retail's list window leaves what the player picked in the working register. When the
+            // overworld's own Give command opened the window, the pick goes back to the menu instead.
+            if (!_itemList.IsOpen)
+            {
+                if (_menu.IsOpen) _menu.PickedMember = _itemList.Result;
+                else _textScripts.SetWindowResult((uint)_itemList.Result);
+            }
         }
         else if (_textScripts.IsRunning)
         {
@@ -1184,6 +1189,12 @@ public sealed class OverworldSession : ITextScriptHost
         get => _listMemberId;
         set => _listMemberId = value;
     }
+
+    /// <summary>
+    /// Opens the retail's own list window: the party's members (0) or the items to sell (1), the way the
+    /// retail's own scripts ask for it with $19 $19.
+    /// </summary>
+    public void OpenListWindow(byte which, byte memberId) => _itemList.Open(which, memberId);
 
     /// <summary>
     /// Opens the retail's own window that picks the party member an item is used on ($1A $09): the list

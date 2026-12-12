@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Wol.Games.EarthBound.Battle;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.State;
@@ -60,6 +61,18 @@ public sealed class OverworldMenu
     private readonly TextScriptInterpreter _scripts;
     private readonly Action<int> _onPsiTeleport;
 
+    /// <summary>
+    /// Opens the retail's own list window: the party's members (0) or the items to sell (1), the way the
+    /// retail's own scripts ask for it.
+    /// </summary>
+    private readonly Action<byte, byte> _openListWindow;
+
+    /// <summary>
+    /// The member the player picked in the retail's own list window, when the window has closed. The
+    /// overworld's Give command opens that window, and the window hands the member back.
+    /// </summary>
+    public int? PickedMember { get; set; }
+
     private bool _open;
     private Page _page = Page.Commands;
     private int _cursor;
@@ -74,7 +87,6 @@ public sealed class OverworldMenu
     private int _chosenFieldPower;
     private int _goodsSlot;
     private int _goodsActionCursor;
-    private int _giveCursor;
     private int _targetCursor;
     private int _equipSlot;
     private int _equipPickCursor;
@@ -97,6 +109,7 @@ public sealed class OverworldMenu
     /// <summary>The Command Window's cursor: the command it is on, in the window's own order.</summary>
     public int Cursor => _cursor;
 
+
     /// <summary>The retail's four commands for an item: Use, Give, Drop and Help, read from the cartridge.</summary>
     public IReadOnlyList<string> GoodsActions => _goodsActions;
 
@@ -112,7 +125,8 @@ public sealed class OverworldMenu
         PsiTable psi,
         TextWindow window,
         TextScriptInterpreter scripts,
-        Action<int> onPsiTeleport)
+        Action<int> onPsiTeleport,
+        Action<byte, byte> openListWindow)
     {
         _state = state;
         _items = items;
@@ -122,6 +136,7 @@ public sealed class OverworldMenu
         _window = window;
         _scripts = scripts;
         _onPsiTeleport = onPsiTeleport;
+        _openListWindow = openListWindow;
         _commands = new[]
         {
             RetailName(rom, TalkToName, TalkToNameLength),
@@ -285,8 +300,12 @@ public sealed class OverworldMenu
                             break;
                         }
                         case 1: // Give
-                            _giveCursor = 0;
+                            // The retail's own script for a gift ($C7:DD03) opens the party's members in
+                            // the retail's list window ($19 $19), and the window hands back the member
+                            // the player picked.
                             _page = Page.GoodsGive;
+                            _feedback = null;
+                            _openListWindow(0, ViewedMember().Id);
                             break;
                         case 2: // Drop
                             DropGoods(member, _goodsSlot);
@@ -308,14 +327,15 @@ public sealed class OverworldMenu
 
             case Page.GoodsGive:
             {
-                var members = PartyMembers();
-                if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.GoodsAction; _dirty = true; }
-                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _giveCursor = (_giveCursor + members.Count - 1) % members.Count; _dirty = true; }
-                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _giveCursor = (_giveCursor + 1) % members.Count; _dirty = true; }
-                else if (members.Count > 0 && (pressed & EarthBoundGame.ButtonA) != 0)
+                // The retail opens the party's members in its own list window, and the window hands
+                // back the member the player picked. The port shows the same window and reads the
+                // pick out of it.
+                if (PickedMember is int picked)
                 {
+                    PickedMember = null;
                     var holder = ViewedMember();
-                    GiveGoods(holder, _goodsSlot, members[_giveCursor]);
+                    var receiver = PartyMembers().FirstOrDefault(m => m.Id == picked) ?? holder;
+                    GiveGoods(holder, _goodsSlot, receiver);
                     if (!_open) return ActionResult.None;
                     _page = Page.Goods;
                     _subCursor = Math.Clamp(_subCursor, 0, Math.Max(0, HeldSlots(holder).Count - 1));
@@ -738,13 +758,8 @@ public sealed class OverworldMenu
                 break;
             }
             case Page.GoodsGive:
-            {
-                var members = PartyMembers();
-                var names = new string[members.Count];
-                for (int i = 0; i < members.Count; i++) names[i] = members[i].Name;
-                _window.DrawDialogue(names, cursorLine: members.Count > 0 ? _giveCursor : -1);
+                // The retail's own list window draws this, so the menu draws nothing over it.
                 break;
-            }
             case Page.GoodsTarget:
             case Page.PsiTarget:
             {
