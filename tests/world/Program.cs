@@ -946,6 +946,26 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cartridge's line
     Step(2);
 
+    // The condiments that go with a food have a line of their own in the retail's own table of the script
+    // each item runs when it is used ($D5:80FC): the Tin of Cocoa's is $EF:8CAC, "@<name> knitted its brow!".
+    state.Leader.Inventory[1] = 120; // Tin of Cocoa (the slot the Hamburger emptied)
+    Step(1, pressed: EarthBoundGame.ButtonX);    // open the overworld command
+    Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods (cursor on the first item)
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Fry pan
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Wet towel
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Broken gadget
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Tin of Cocoa
+    Step(1, pressed: EarthBoundGame.ButtonA);    // the retail's menu of the item's commands
+    Step(1, pressed: EarthBoundGame.ButtonA);    // use the Tin of Cocoa
+    Step(14);                                    // let the cartridge's line print
+    if (!OneLine(session.TextScripts.CurrentText).Contains("knitted its brow"))
+        throw new InvalidOperationException(
+            $"The cartridge's own line for the Tin of Cocoa did not show: {OneLine(session.TextScripts.CurrentText)}");
+    Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cartridge's line
+    Step(2);
+    state.Leader.Inventory[1] = 0;                // the Tin of Cocoa is used up
+
     // The retail's item rows say which of the party members may wear an item (byte 28 of the row), and the
     // cartridge checks that mask before it equips anything ($C3:EE14). The Fry pan is Paula's, so the
     // cartridge's own line ($C7:7E86) says it was not meant for Ness, and nothing is equipped.

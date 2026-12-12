@@ -974,8 +974,15 @@ public sealed class OverworldMenu
                 break;
             }
             case ItemTable.TypeCondiment:
-                message = ItemTable.NothingHappenedMessageAddress;
+            {
+                // The retail's own table of the script each item runs when it is used ($D5:80FC) gives the
+                // condiments that go with a food a line of their own: the Tin of Cocoa's is $EF:8CAC,
+                // "@<name> knitted its brow!", and the Carton of cream's $EF:8CC7, "@<name> re-applied a
+                // bandage!". The other condiments have no script of their own and say nothing happened.
+                int condimentScript = _items.UseScriptFor(id);
+                message = condimentScript != 0 ? condimentScript : ItemTable.NothingHappenedMessageAddress;
                 break;
+            }
             default:
             {
                 // The retail's own table of the script each item runs when it is used ($D5:80FC) gives the

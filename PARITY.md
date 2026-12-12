@@ -544,7 +544,9 @@ Ordered by how visible the difference is.
    `01 <flag> <key> 00 <script> 00 <return> 00`, one record per item from the "Broken machine" onwards) gives
    the "Broken" items their lines — the Broken gadget's is $EF:812B, "@<name> started laughing hysterically!",
    the Broken machine's $EF:8109, "@<name> flashed a menacing smile!" — in the field and in a battle alike, and
-   the rest go through the retail's battle item-use dispatcher, which picks a line by the item's type. What is left of the port's own wording is: "Your bag is
+   the condiments that go with a food have theirs (the Tin of Cocoa's is $EF:8CAC and the Carton of cream's
+   $EF:8CC7); the rest go through the retail's battle item-use dispatcher, which picks a line by the item's
+   type. What is left of the port's own wording is: "Your bag is
    full!", "Nothing equipped there.", "Unequipped <item>.", "Sound
    Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
