@@ -13,6 +13,8 @@ public sealed class AtmMenu
 {
     private enum Page { Root, Withdraw, Deposit }
 
+    /// <summary>The amounts the player may choose, in dollars; the money is in cents, so each is scaled
+    /// by 100 when it is taken out or put in.</summary>
     private static readonly int[] Amounts = { 10, 50, 100, 500 };
 
     private readonly GameState _state;
@@ -69,7 +71,7 @@ public sealed class AtmMenu
             {
                 if (_cursor == 0) { _page = Page.Withdraw; _cursor = 0; }
                 else if (_cursor == 1) { _page = Page.Deposit; _cursor = 0; }
-                else _feedback = $"Bank: ${_state.BankMoney}  Cash: ${_state.Money}";
+                else _feedback = $"Bank: {GameState.MoneyText(_state.BankMoney)}  Cash: {GameState.MoneyText(_state.Money)}";
                 Redraw();
             }
         }
@@ -80,18 +82,18 @@ public sealed class AtmMenu
             else if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.Root; _cursor = 0; Redraw(); }
             else if ((pressed & EarthBoundGame.ButtonA) != 0)
             {
-                int amt = Amounts[_cursor];
+                int amt = Amounts[_cursor] * 100;
                 if (_page == Page.Withdraw)
                 {
                     int actual = Math.Min(amt, _state.BankMoney);
                     if (actual <= 0) _feedback = "Your account is empty!";
-                    else { _state.BankMoney -= actual; _state.Money += actual; _feedback = $"Withdrew ${actual}!"; }
+                    else { _state.BankMoney -= actual; _state.Money += actual; _feedback = $"Withdrew {GameState.MoneyText(actual)}!"; }
                 }
                 else
                 {
                     int actual = Math.Min(amt, _state.Money);
                     if (actual <= 0) _feedback = "No cash on hand!";
-                    else { _state.Money -= actual; _state.BankMoney += actual; _feedback = $"Deposited ${actual}!"; }
+                    else { _state.Money -= actual; _state.BankMoney += actual; _feedback = $"Deposited {GameState.MoneyText(actual)}!"; }
                 }
                 Redraw();
             }
@@ -102,7 +104,7 @@ public sealed class AtmMenu
     {
         if (_feedback != null)
         {
-            _window.DrawDialogue(new[] { _feedback, $"Bank: ${_state.BankMoney}  Cash: ${_state.Money}" }, showPrompt: true);
+            _window.DrawDialogue(new[] { _feedback, $"Bank: {GameState.MoneyText(_state.BankMoney)}  Cash: {GameState.MoneyText(_state.Money)}" }, showPrompt: true);
             return;
         }
         if (_page == Page.Root)

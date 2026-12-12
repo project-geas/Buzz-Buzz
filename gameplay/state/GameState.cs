@@ -339,11 +339,29 @@ public sealed class GameState
     public string FavoriteFood { get; set; } = "Steak";
     public string FavoriteThing { get; set; } = "Rockin";
 
-    public const int MaxMoney = 99_999;
-    public const int MaxBankMoney = 9_999_999;
+    /// <summary>
+    /// The player's cash and the bank balance, in **cents**, the way the cartridge holds them: the retail's
+    /// money is a 32-bit value at $99D4 (with its high word at $99D8) that the cash window divides by 100
+    /// to draw the dollars and the cents ($C3:EC40), and the item prices and the enemies' prizes are in
+    /// cents too — the Cracked bat is 18, which is the $0.18 of Nintendo's guide.
+    /// </summary>
+    public const int MaxMoney = 9_999_999;
+    public const int MaxBankMoney = 99_999_999;
 
     public int Money { get; set; }
     public int BankMoney { get; set; }
+
+    /// <summary>
+    /// A sum of money as the retail writes it: the dollars, then the cents as two digits. The money is in
+    /// cents, the way the cartridge holds it.
+    /// </summary>
+    public static string MoneyText(int cents)
+    {
+        int dollars = cents / 100;
+        int remainder = cents % 100;
+        if (remainder < 0) remainder += 100;
+        return $"${dollars}.{remainder:00}";
+    }
 
     public ushort LeaderX { get; set; } = StartX;
     public ushort LeaderY { get; set; } = StartY;
