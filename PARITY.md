@@ -533,8 +533,15 @@ Ordered by how visible the difference is.
    the way the retail's does, and it offers only the destinations whose flag is set. What is still missing is
    the rest of that script, the town's own set-up: it calls into the cartridge's code bank ($A0 to $FF), which
    the installation deliberately does not keep, so the port takes only the part of the script it can reach.
-8. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
-   onwards); the port restarts the attract instead.
+8. **The attract sequence loops.** Retail's attract continues into the demos; the port restarts the attract
+   instead. The demos' own text is now read: the attract's state table ($C4:DB31, ten records of
+   `D0 03 4C <address>`) points at the handlers in **bank $C9** — $C9:DBCA, $C9:DC2D, $C9:DC40,
+   $C9:DC53, $C9:DC5F, $C9:DC6B, $C9:DC77, $C9:DC83, $C9:DC8F and $C9:DC9B — and their lines are the
+   retail's own plain English: "Only one of us is like you and I'm the only one who's not shy. It's me,
+   bubby!", "You know what? There's something scary that comes from the underground.", "So, we covered up
+   the hole. There are lots of dinosaurs there." What is still missing is the demo itself: each handler runs
+   an entity script ($C7:DD74, $C9:DD87 and the rest) and a battle, and the port has no battle screen to
+   show it in.
 9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
    rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
