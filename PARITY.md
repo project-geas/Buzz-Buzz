@@ -607,7 +607,13 @@ Ordered by how visible the difference is.
    conditions", and the cartridge's own text does not say it. The PSI powers' own text names the same
    conditions, and the port's Heal follows it: alpha cures the cold and the sunstroke, beta also the
    poisonings and the nausea, gamma also the diamondizing and the paralysis. Bytes 29 and 30 of the item
-   row, which the cartridge's code never reads, are still unread: the port cannot tell them from the rows.
+   row are the item's **action id**, the cartridge's own identifier for what the item does: the native code
+   reads them through the row accessor at `$C2:337C` (which sets the row's offset in `$A97E` and its stride in
+   `$A97F`, and reads the row at `$D5:5000 + id * 39`; the family has one accessor for each offset, `$C2:3271`
+   for the type at 25, `$C2:3400` for the use mask at 28 and `$C2:333C` for 30). The ids group the items by
+   behaviour — `$EF` for the wearable items, `$F0` for the charms, `$F9` for the food, `$01` for the key items,
+   and one each for the medicines and the battle items, the Wet towel's being `$95` and the Bottle rocket's
+   `$A3` — so the port can tell them apart, but the port does not use them yet.
 14. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
    of the member the player is looking at, and the left and right buttons cycle the party, as Nintendo's
    guide says ("you are able to cycle through the characters in your party"), so any member may wear what
