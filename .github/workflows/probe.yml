@@ -9,5 +9,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Say hello with no checkout
-        run: echo "probe works without a checkout"
+      - name: The only thing this job does
+        run: |
+          echo "probe works"
+          echo "second line"
