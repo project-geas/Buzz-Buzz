@@ -875,14 +875,6 @@ public sealed class BattleEngine
                 // items a line of their own - the "Broken" items say what they do ("@Ness started laughing
                 // hysterically!") and the rest are left to the retail's battle item-use dispatcher, which
                 // picks a line by the item's type.
-                int itemScript = _items.UseScriptFor(itemId);
-                if (itemScript != 0)
-                {
-                    actor.Inventory[subChoice] = 0;
-                    actionLines = RetailMessage(itemScript, actor.Name,
-                        workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
-                    break;
-                }
                 // Only consume the item if it is actually usable and not a reusable Jeff tool.
                 switch (item.Type)
                 {
@@ -932,9 +924,20 @@ public sealed class BattleEngine
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     default:
-                        actionLines = RetailMessage(ItemTable.CannotUseMessageAddress, actor.Name,
-                            workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
+                    {
+                        // The retail's own table of the script each item runs when it is used ($D5:80FC) gives
+                        // the items the port has no other use for a line of their own - the "Broken" items say
+                        // what they do ("@Ness started laughing hysterically!") - and the rest are left to the
+                        // retail's battle item-use dispatcher, which picks a line by the item's type.
+                        int itemScript = _items.UseScriptFor(itemId);
+                        actor.Inventory[subChoice] = 0;
+                        actionLines = itemScript != 0
+                            ? RetailMessage(itemScript, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId)
+                            : RetailMessage(ItemTable.CannotUseMessageAddress, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
+                    }
                 }
                 break;
             }

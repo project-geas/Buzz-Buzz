@@ -917,14 +917,6 @@ public sealed class OverworldMenu
         // item-use dispatcher, which picks a line by the item's type. The table is the table of what an item
         // does when the player uses it, so it does not apply to wearing one: the retail equips a weapon and
         // says "$C7:7E12" ("@Ness equipped the Cracked bat instead.") instead.
-        int ownScript = _items.UseScriptFor(id);
-        if (ownScript != 0 && item.Type is not (ItemTable.TypeWeapon or ItemTable.TypeBeamWeapon
-            or ItemTable.TypeBody or ItemTable.TypeCharm or ItemTable.TypeArms or ItemTable.TypeOther))
-        {
-            ShowItemMessage(leader, id, ownScript, recipient);
-            return;
-        }
-
         int message;
         switch (item.Type)
         {
@@ -985,8 +977,15 @@ public sealed class OverworldMenu
                 message = ItemTable.NothingHappenedMessageAddress;
                 break;
             default:
-                message = ItemTable.CannotUseMessageAddress;
+            {
+                // The retail's own table of the script each item runs when it is used ($D5:80FC) gives the
+                // items the port has no other use for a line of their own - the "Broken" items say what they
+                // do ("@Ness flashed a menacing smile!", "@Ness started laughing hysterically!") - and the
+                // rest are left to the retail's battle item-use dispatcher, which picks a line by the type.
+                int ownScript = _items.UseScriptFor(id);
+                message = ownScript != 0 ? ownScript : ItemTable.CannotUseMessageAddress;
                 break;
+            }
         }
 
         ShowItemMessage(leader, id, message, recipient);
