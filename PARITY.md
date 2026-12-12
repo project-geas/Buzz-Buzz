@@ -641,6 +641,13 @@ Ordered by how visible the difference is.
    family is handled at `$C1:7AB6`, which compares the sub-opcode against a table of handlers at `$C1:800C`
    (entries `$00` to `$18`), then `$C1:7DF0` for `$19` to `$1F`, then `$C1:7E47`; `$19 $21` and `$19 $25`
    reach the last of those.
+   The dispatcher's first test is now read in full: `$19 $21` reads the item's **kind** from the retail's own
+   table at `$D7:B200` (one word per item; the native code keeps three of the word's bits — `$C0:0AA1` ends
+   `LDA $D7B200,X : AND #$0007` — and `$C1:80D7` compares the result with 2), and the dispatcher compares the
+   working register with 2 to decide whether the item is drunk. The kinds group the items the way the retail
+   does: the wearables (the bats, the fry pans, the beams, the teddy bears) are kind 2, the charms and the
+   pendants kind 1, the "Broken" items kind 0. The port reads this table now (`ItemTable.KindFor`), but the
+   dispatcher's own choice of branch is still the port's own.
 16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:

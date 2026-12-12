@@ -117,6 +117,30 @@ public sealed class ItemTable
     public const int BattleItemUseDispatcherAddress = 0xC97B6B;
 
     /// <summary>
+    /// The retail's own table of what each item <em>is</em> for the sake of the battle item-use dispatcher
+    /// ($D7:B200, one word per item): the retail's native code reads the word and keeps three of its bits
+    /// (<c>$C0:0AA1</c> ends <c>LDA $D7B200,X : AND #$0007</c>, and <c>$C1:80D7</c> compares the result with
+    /// 2 to set the working register), and the dispatcher compares that register with 2 to decide whether the
+    /// item is eaten (<c>$C9:7BAB</c>) rather than treated some other way. So the number is the item's
+    /// <em>kind</em>, not its type: the wearables (the bats, the fry pans, the beams, the teddy bears) are
+    /// kind 2, the charms and the pendants kind 1, the "Broken" items and the beams kind 0.
+    /// </summary>
+    public const int KindTableBase = 0xD7B200;
+
+    /// <summary>The item the table's first word is for (the Franklin badge).</summary>
+    public const int KindFirstItem = 1;
+
+    /// <summary>
+    /// The kind the retail's dispatcher gives <paramref name="itemId"/>, read from the cartridge's own table.
+    /// </summary>
+    public byte KindFor(int itemId)
+    {
+        int index = itemId - KindFirstItem;
+        if (index < 0) return 0;
+        return (byte)(_rom.From(KindTableBase + index * 2)[0] & 0x07);
+    }
+
+    /// <summary>
     /// The script the retail runs when <paramref name="itemId"/> is used, or 0 when the item has none of its own
     /// and the retail runs <see cref="BattleItemUseDispatcherAddress"/> instead.
     /// </summary>

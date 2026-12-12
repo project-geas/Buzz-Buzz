@@ -429,6 +429,16 @@ static bool HasVisiblePixels(byte[] rgba)
     if (items.Read(1).Name != "Franklin badge" || items.Read(17).Name != "Cracked bat" || items.Read(90).Name != "Hamburger")
         throw new InvalidOperationException("Retail ItemTable names mismatch.");
 
+    // The retail's own table of each item's kind ($D7:B200) is what the battle item-use dispatcher
+    // reads: the native code keeps three of the word's bits and compares the result with 2, so the
+    // wearables are kind 2, the charms kind 1 and the "Broken" items kind 0.
+    if (items.KindFor(4) != 0)
+        throw new InvalidOperationException($"The Broken machine's kind was {items.KindFor(4)}, expected 0.");
+    if (items.KindFor(20) != 2)
+        throw new InvalidOperationException($"The Minor league bat's kind was {items.KindFor(20)}, expected 2.");
+    if (items.KindFor(28) != 1)
+        throw new InvalidOperationException($"The Fry pan's kind was {items.KindFor(28)}, expected 1.");
+
     var enemies = new EnemyTable(rom);
     var dog = enemies.Read(121);
     var crow = enemies.Read(159);
