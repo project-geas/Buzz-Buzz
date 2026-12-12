@@ -9,8 +9,5 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Say hello
-        run: echo "probe works"
-      - name: List the tree
-        run: ls
+      - name: Say hello with no checkout
+        run: echo "probe works without a checkout"
