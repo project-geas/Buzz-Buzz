@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Probe
+
+on:
+  push:
+    branches: [aimee/session/92a385a1-10491a0748505213]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Say hello
+        run: echo "probe works"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Show the SDK
+        run: dotnet --version
