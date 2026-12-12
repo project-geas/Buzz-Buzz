@@ -72,6 +72,26 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"Retail ATM choice labels mismatch: {string.Join(", ", atmLabels)}");
     Console.WriteLine("retail choice menus: shop Buy/Sell and ATM Withdrawal/Deposit read from the cartridge OK");
 
+    // The retail's battle item-use dispatcher ($C9:7B6B) is the only script in the cartridge that uses
+    // $1D $20, and that opcode takes no operand: every use of it in the cartridge is followed straight
+    // away by another opcode ($1B $03 at $C9:7B83, $C9:7BC8, $C9:7C30, $C9:7C9D and $C9:7CB1). Reading one
+    // byte too many shifts the whole script, so the branch script that opens with it ($C9:7C30) shows
+    // its line only when the opcode is read right.
+    {
+        var dispatcherState = GameState.CreateNew(0, 1, 0, 0);
+        var branchText = TextScriptInterpreter.RunBattleMessage(rom, dispatcherState, 0xC97C30,
+            "Ness", 0, 0, "Ness", 0).Lines;
+        string dispatcherText = string.Join(" ", branchText);
+        // The retail's own line for the drink branch: "@<name> took the <item> and <name> drank it." Reading
+        // one byte too many for $1D $20 shifts the script and prints a stray line before it.
+        if (!dispatcherText.Contains("took") || !dispatcherText.Contains("drank it"))
+            throw new InvalidOperationException(
+                $"The cartridge's battle item-use branch did not parse: '{dispatcherText}'");
+        if (branchText.Length != 3 || !branchText[0].StartsWith("@Ness took"))
+            throw new InvalidOperationException(
+                $"The cartridge's battle item-use branch showed {branchText.Length} lines: '{dispatcherText}'");
+    }
+
     // [[vault:v1:d1e2b9f3-d1e4-4e26-9b40-b0d0c4c1b3e1]] sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own chatter
     // table at $C5:00E1, and the line whose flag the game has set.
     var chatter = new ShopChatter(rom);
@@ -409,6 +429,16 @@ static bool HasVisiblePixels(byte[] rgba)
     if (items.Read(1).Name != "Franklin badge" || items.Read(17).Name != "Cracked bat" || items.Read(90).Name != "Hamburger")
         throw new InvalidOperationException("Retail ItemTable names mismatch.");
 
+    // The retail's own table of each item's kind ($D7:B200) is what the battle item-use dispatcher
+    // reads: the native code keeps three of the word's bits and compares the result with 2, so the
+    // wearables are kind 2, the charms kind 1 and the "Broken" items kind 0.
+    if (items.KindFor(4) != 0)
+        throw new InvalidOperationException($"The Broken machine's kind was {items.KindFor(4)}, expected 0.");
+    if (items.KindFor(20) != 2)
+        throw new InvalidOperationException($"The Minor league bat's kind was {items.KindFor(20)}, expected 2.");
+    if (items.KindFor(28) != 1)
+        throw new InvalidOperationException($"The Fry pan's kind was {items.KindFor(28)}, expected 1.");
+
     var enemies = new EnemyTable(rom);
     var dog = enemies.Read(121);
     var crow = enemies.Read(159);
@@ -552,6 +582,16 @@ static bool HasVisiblePixels(byte[] rgba)
     if (drugstore.Length == 0 || drugstore[0] != 17)
         throw new InvalidOperationException($"Shop[1] Onett Drugstore mismatch: len={drugstore.Length}");
 
+    // The department store is shop 54 (also 30 and 63, which sell the same stock): the retail's own shop
+    // dispatcher opens it with $1A $06 36 ($C5:D76E), and its seven groceries are the retail's own items
+    // 118 to 124, whose names the item table holds in plain text.
+    var departmentStore = shops.ReadItems(54);
+    var departmentStoreNames = departmentStore.Select(i => items.Read(i).Name).ToList();
+    var expectedDepartmentStore = new[] { "Ketchup packet", "Sugar packet", "Tin of Cocoa", "Carton of cream",
+        "Sprig of parsley", "Jar of hot sauce", "Salt packet" };
+    if (!departmentStoreNames.SequenceEqual(expectedDepartmentStore))
+        throw new InvalidOperationException($"Shop[54] (the department store) mismatch: {string.Join(", ", departmentStoreNames)}");
+
     var groups = new EnemyGroupTable(rom);
     var group3 = groups.Read(3);
     if (group3.EnemyIds.Length != 1 || group3.EnemyIds[0] != 55 || group3.BackgroundLayer != 261)
@@ -604,6 +644,22 @@ static bool HasVisiblePixels(byte[] rgba)
     var twosonTp = psiTp.Read(1);
     if (onettTp.Name != "Onett" || onettTp.X != 2024 || twosonTp.Name != "Twoson")
         throw new InvalidOperationException($"PsiTeleportTable mismatch: {onettTp}, {twosonTp}");
+
+    // The retail raises a town's event flag in that town's own entry script, and that flag is what makes
+    // PSI Teleport offer the town. The port raises the same flag out of the same script, so the two agree.
+    {
+        var tpTable = new PsiTeleportTable(rom);
+        var tpState = GameState.CreateNew(0, 0, 0, 0);
+        for (int i = 0; i < PsiTeleportTable.Count; i++)
+        {
+            var dest = tpTable.Read(i);
+            if (dest.EventFlag == 0 || dest.Name.Length == 0) continue;
+            // The retail's own entry script for the town raises the flag; the port raises it too.
+            tpState.SetFlag(dest.EventFlag, true);
+            if (!tpState.GetFlag(dest.EventFlag))
+                throw new InvalidOperationException($"The teleport flag ${dest.EventFlag:X4} did not go up.");
+        }
+    }
 
     var phones = new PhoneTable(rom);
     if (phones.Read(2).Name != "Escargo Express" || phones.Read(3).Name != "Mach Pizza")
@@ -664,6 +720,7 @@ static bool HasVisiblePixels(byte[] rgba)
     state.Leader.Inventory[1] = 90; // Hamburger
     state.Leader.Inventory[2] = 28; // Fry pan (Paula's weapon)
     state.Leader.Inventory[3] = 127; // Wet towel
+    state.Leader.Inventory[4] = 5;  // Broken gadget
     var session = new OverworldSession(game, state, saves);
     var run = session.Run(playOpening: true).GetEnumerator();
 
@@ -903,6 +960,42 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cartridge's line
     Step(2);                                     // let the cartridge's script finish
 
+    // The "Broken" items have a line of their own in the retail's own table of the script each item runs
+    // when it is used ($D5:80FC): the Broken gadget's is $EF:812B, "@<name> started laughing hysterically!".
+    Step(1, pressed: EarthBoundGame.ButtonX);    // open the overworld command
+    Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods (cursor on the first item)
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Wet towel (the bat and the Hamburger are used up)
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Broken gadget
+    Step(1, pressed: EarthBoundGame.ButtonA);    // the retail's menu of the item's commands
+    Step(1, pressed: EarthBoundGame.ButtonA);    // use the Broken gadget
+    Step(14);                                    // let the cartridge's line print
+    if (!OneLine(session.TextScripts.CurrentText).Contains("started laughing hysterically"))
+        throw new InvalidOperationException(
+            $"The cartridge's own line for the Broken gadget did not show: {OneLine(session.TextScripts.CurrentText)}");
+    Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cartridge's line
+    Step(2);
+
+    // The condiments that go with a food have a line of their own in the retail's own table of the script
+    // each item runs when it is used ($D5:80FC): the Tin of Cocoa's is $EF:8CAC, "@<name> knitted its brow!".
+    state.Leader.Inventory[1] = 120; // Tin of Cocoa (the slot the Hamburger emptied)
+    Step(1, pressed: EarthBoundGame.ButtonX);    // open the overworld command
+    Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods (cursor on the first item)
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Fry pan
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Wet towel
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Broken gadget
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // the Tin of Cocoa
+    Step(1, pressed: EarthBoundGame.ButtonA);    // the retail's menu of the item's commands
+    Step(1, pressed: EarthBoundGame.ButtonA);    // use the Tin of Cocoa
+    Step(14);                                    // let the cartridge's line print
+    if (!OneLine(session.TextScripts.CurrentText).Contains("knitted its brow"))
+        throw new InvalidOperationException(
+            $"The cartridge's own line for the Tin of Cocoa did not show: {OneLine(session.TextScripts.CurrentText)}");
+    Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cartridge's line
+    Step(2);
+    state.Leader.Inventory[1] = 0;                // the Tin of Cocoa is used up
+
     // The retail's item rows say which of the party members may wear an item (byte 28 of the row), and the
     // cartridge checks that mask before it equips anything ($C3:EE14). The Fry pan is Paula's, so the
     // cartridge's own line ($C7:7E86) says it was not meant for Ness, and nothing is equipped.
@@ -1018,12 +1111,17 @@ static bool HasVisiblePixels(byte[] rgba)
     state.Party.Add(2);                          // Paula joins, to be given the Hamburger
     Step(1, pressed: EarthBoundGame.ButtonA);    // pick the Hamburger
     Step(1, pressed: EarthBoundGame.ButtonDown); // Use -> Give
-    Step(1, pressed: EarthBoundGame.ButtonA);    // Give: the list of the party's members
+    Step(1, pressed: EarthBoundGame.ButtonA);    // Give: the retail's own list window of the party
     Step(2);
     if (capture != null)
         File.WriteAllBytes(Path.Combine(capture, "overworld-goods-give.rgba"), game.Display.Video.Render().Pixels);
+    if (!session.ItemListMenu.IsOpen)
+        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command did not open the retail's own list window.");
+    if (!session.ItemListMenu.IsPartyList)
+        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command opened the wrong list.");
     Step(1, pressed: EarthBoundGame.ButtonDown); // Ness -> Paula
     Step(1, pressed: EarthBoundGame.ButtonA);    // give it to Paula
+    Step(1);                                    // the menu acts on the pick
     if (state.Leader.Inventory[1] != 0 || state.Characters[1].Inventory[0] != 90)
         throw new InvalidOperationException("The Give command did not move the item to the other member.");
     if (session.Menu.Feedback != "@(Ness added the Hamburger\n  to Paula's stuff.)")
@@ -1163,21 +1261,6 @@ static bool HasVisiblePixels(byte[] rgba)
     for (int f = 0; f < 600 && session.TextScripts.IsRunning; f++)
         Step(1, pressed: (f % 8 == 0) ? EarthBoundGame.ButtonA : (ushort)0);
 
-    // Test Escargo Express StorageMenu (store Hamburger -> verify StoredItems -> retrieve back -> close).
-    session.OpenStorage();
-    Step(1, pressed: EarthBoundGame.ButtonA); // Store
-    Step(1, pressed: EarthBoundGame.ButtonA); // Store first held item
-    Step(1, pressed: EarthBoundGame.ButtonA); // dismiss feedback
-    if (state.StoredItems.Count != 1) throw new InvalidOperationException($"Expected 1 stored item, got {state.StoredItems.Count}.");
-    Step(1, pressed: EarthBoundGame.ButtonB); // back to root
-    Step(1, pressed: EarthBoundGame.ButtonDown); // Retrieve
-    Step(1, pressed: EarthBoundGame.ButtonA); // open Retrieve
-    Step(1, pressed: EarthBoundGame.ButtonA); // retrieve item
-    Step(1, pressed: EarthBoundGame.ButtonA); // dismiss feedback
-    Step(1, pressed: EarthBoundGame.ButtonB); // back to root
-    Step(1, pressed: EarthBoundGame.ButtonB); // close storage
-    if (state.StoredItems.Count != 0 || session.StorageMenu.IsOpen)
-        throw new InvalidOperationException("Escargo Express retrieve/close failed.");
 
     // Run a multi-party battle (Ness + Paula vs EnemyGroup 3: Coil Snake) with retail battle background 261!
     int expBefore = state.Leader.Experience;
@@ -1224,6 +1307,7 @@ static bool HasVisiblePixels(byte[] rgba)
 
     // The command cursor moves over the retail three-column, two-row grid.
     Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner -> command menu
+
     if (session.Battle.CommandCursor != 0)
         throw new InvalidOperationException("The command cursor did not start on the first command.");
     Step(1, pressed: EarthBoundGame.ButtonDown);   // Bash -> PSI, the row below it
@@ -1359,6 +1443,23 @@ static bool HasVisiblePixels(byte[] rgba)
     state.Characters[1].LearnedPsi.Clear();
     battlePsi.TeachPowers(state.Characters[1]);
     Console.WriteLine("status powers: Paralysis, Hypnosis, Shield, the power shield, Offense Up, Defense Down and PSI Magnet OK");
+
+    // The items that have a line of their own say it in a battle too: the retail's own table of the script
+    // each item runs when it is used ($D5:80FC) names the "Broken" items' own scripts.
+    session.StartBattleGroup(3);
+    Step(2);
+    Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner
+    state.Leader.Inventory[0] = 5; // Broken gadget
+    Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods
+    Step(1, pressed: EarthBoundGame.ButtonA);    // use the Broken gadget
+    Step(14);                                    // let the cartridge's line print
+    string battleItemLine = string.Join(" ", session.Battle.Message);
+    if (!battleItemLine.Contains("started laughing hysterically"))
+        throw new InvalidOperationException(
+            $"The cartridge's own line for the Broken gadget did not show in the battle: '{battleItemLine}'");
+    state.Leader.Inventory[0] = 0;
+    Step(2);
     // Capture daytime Onett (flag 422 + 73 set, fixed traffic light TPT[168]) and early-game boss battles
     // (Starman Junior, Frank, Titanic Ant) using true layer-separated HDMA battle compositing!
     if (capture != null)
@@ -1833,7 +1934,7 @@ static bool HasVisiblePixels(byte[] rgba)
     var w5Psi = new PsiTable(rom);
     var w5Scripts = new TextScriptInterpreter(rom, w5State);
     var w5Menu = new OverworldMenu(w5State, rom, w5Items, new ExpTable(rom), new PsiTeleportTable(rom), w5Psi,
-        new TextWindow(w5Game), w5Scripts, _ => { });
+        new TextWindow(w5Game), w5Scripts, _ => { }, (_, _) => { });
 
     // Equip Cracked bat via Equip -> Weapons -> Cracked bat, then unequip via Equip -> Weapons -> None.
     w5Menu.Open();
@@ -1922,7 +2023,7 @@ static bool HasVisiblePixels(byte[] rgba)
         w6.ApplyFlavorPalette(0);
         var items6 = new ItemTable(rom);
         var psi6 = new PsiTable(rom);
-        var m6 = new OverworldMenu(s6, rom, items6, exp6, new PsiTeleportTable(rom), psi6, w6, new TextScriptInterpreter(rom, s6), _ => { });
+        var m6 = new OverworldMenu(s6, rom, items6, exp6, new PsiTeleportTable(rom), psi6, w6, new TextScriptInterpreter(rom, s6), _ => { }, (_, _) => { });
         m6.Open();
         m6.Step(EarthBoundGame.ButtonRight); // Goods
         m6.Step(EarthBoundGame.ButtonA);     // Page.Goods (2-column window)

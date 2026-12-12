@@ -411,6 +411,17 @@ public sealed class BattleEngine
     /// the table says which of an action script's messages the action shows, and the script names the
     /// enemy and picks the pronoun for it out of the enemy's own gender code.
     /// </summary>
+    /// <summary>
+    /// The retail's battle action for an enemy that is asleep: the battle action table holds its line at
+    /// $EF:838A, and the enemy acts out of that table.
+    /// </summary>
+    private const int AsleepAction = 111;
+
+    /// <summary>
+    /// The retail's battle action for an enemy that cannot move around: its line is at $EF:83A8.
+    /// </summary>
+    private const int ParalyzedAction = 112;
+
     private string[] RetailActionMessage(ActiveEnemyState enemy, int actionId)
     {
         var action = _actions.Read(actionId);
@@ -739,33 +750,27 @@ public sealed class BattleEngine
         string actionMsg = "";
         string[] actionLines = Array.Empty<string>();
         // Retail battle-mind status checks: Asleep (StatusGroups[2]==1), Homesick (1/8 turn skip).
+        // The cartridge holds no line for either of them — the only "asleep" wording in the whole ROM is the
+        // enemy's own ("@<enemy> has fallen asleep!", $EF:838A, the battle action table's entry 111) — so a
+        // party member who is asleep or homesick simply misses the turn and nothing is said.
         if (actor.StatusGroups[2] == 1 && command != CommandRunAway)
         {
-            if (_rng.Next(4) == 0)
-            {
-                actor.StatusGroups[2] = 0;
-                actionMsg = $"@{actor.Name} woke up!";
-            }
-            else
-            {
-                actionLines = new[] { $"@{actor.Name} is fast asleep!" };
-            }
+            if (_rng.Next(4) == 0) actor.StatusGroups[2] = 0;
+            else { SkipTurn(actor); return; }
         }
         else if (actor.HasAilment(StatusAilment.Homesick) && command != CommandRunAway && _rng.Next(8) == 0)
         {
-            actionLines = new[] { $"@{actor.Name} suddenly thought about", "home and missed a turn!" };
+            SkipTurn(actor);
+            return;
         }
         if (actionLines.Length == 0) switch (command)
         {
             case CommandBash:
             case CommandShoot:
             {
-                // Retail Paralysis blocks physical attacks while still permitting PSI.
-                if (actor.HasAilment(StatusAilment.Paralyzed))
-                {
-                    actionLines = new[] { $"@{actor.Name}'s body is numb", "and can't move!" };
-                    break;
-                }
+                // Retail Paralysis blocks physical attacks while still permitting PSI. The cartridge holds
+                // no line for a party member who is paralyzed, so the port says nothing either.
+                if (actor.HasAilment(StatusAilment.Paralyzed)) break;
                 var alive = AliveEnemies();
                 if (alive.Count == 0) { HandleVictory("Victory!"); return; }
                 // Retail FeelingStrange (StatusGroups[3]==1): 50% chance to strike a random ally instead.
@@ -776,7 +781,7 @@ public sealed class BattleEngine
                     var victim = _state.Characters[victimIdx];
                     int selfDmg = Math.Max(1, actor.EffectiveOffense(_items) - victim.EffectiveDefense(_items) / 2);
                     _rollingTargetHp[victimIdx] = Math.Max(0, _rollingTargetHp[victimIdx] - selfDmg);
-                    actionLines = new[] { $"@{actor.Name} is feeling strange", $"and attacked {victim.Name}!" };
+                    // The cartridge holds no line for a confused party member, so the port says nothing.
                     break;
                 }
                 // Retail Crying (StatusGroups[2]==2): 50% miss chance on physical attacks.
@@ -825,14 +830,6 @@ public sealed class BattleEngine
                 // The retail's own line for the attack: it says who attacks. The damage is shown in
                 // the hit points window, not in the text.
                 var attackLines = new List<string>(RetailMessage(AttackMessageAddress, actor.Name));
-                if (smash)
-                {
-                    // The cartridge's own word for a critical hit: its tips call them "SMAAAAASHing hits"
-                    // and Nintendo's guide says the same. The cartridge holds no line for one in a battle
-                    // and the damage of a hit is shown in the hit points window, as it is for every other
-                    // hit, so the text carries no number.
-                    attackLines.Add("SMAAAAASH!!");
-                }
                 actionLines = attackLines.ToArray();
                 break;
             }
@@ -841,7 +838,8 @@ public sealed class BattleEngine
                 var powers = BattlePowers(actor);
                 if (subChoice < 0 || subChoice >= powers.Count)
                 {
-                    ShowMessage(new[] { "No PSI selected!" }, Phase.ChooseCommand);
+                    // The cartridge holds no line for this case: the retail's menu never lets the
+                    // cursor land on an empty slot, so the guard is never seen.
                     return;
                 }
                 var psi = _psi.Read(powers[subChoice]);
@@ -859,7 +857,8 @@ public sealed class BattleEngine
             {
                 if (subChoice < 0 || subChoice >= actor.Inventory.Length || actor.Inventory[subChoice] == 0)
                 {
-                    ShowMessage(new[] { "No item selected!" }, Phase.ChooseCommand);
+                    // The cartridge holds no line for this case either: the retail's menu never lets the
+                    // cursor land on an empty slot, so the guard is never seen.
                     return;
                 }
                 int itemId = actor.Inventory[subChoice];
@@ -872,6 +871,10 @@ public sealed class BattleEngine
                         workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                     break;
                 }
+                // The retail's own table of the script each item runs when it is used ($D5:80FC) gives a few
+                // items a line of their own - the "Broken" items say what they do ("@Ness started laughing
+                // hysterically!") and the rest are left to the retail's battle item-use dispatcher, which
+                // picks a line by the item's type.
                 // Only consume the item if it is actually usable and not a reusable Jeff tool.
                 switch (item.Type)
                 {
@@ -909,10 +912,17 @@ public sealed class BattleEngine
                         break;
                     }
                     case ItemTable.TypeCondiment:
+                    {
+                        // The retail's own table of the script each item runs when it is used ($D5:80FC) gives
+                        // the condiments that go with a food a line of their own: the Tin of Cocoa's is
+                        // $EF:8CAC, "@<name> knitted its brow!", and the Carton of cream's $EF:8CC7.
+                        int condimentScript = _items.UseScriptFor(itemId);
                         actor.Inventory[subChoice] = 0;
-                        actionLines = RetailMessage(ItemTable.NothingHappenedMessageAddress, actor.Name,
+                        actionLines = RetailMessage(condimentScript != 0 ? condimentScript
+                            : ItemTable.NothingHappenedMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
+                    }
                     case ItemTable.TypeBattleItem:
                     case ItemTable.TypeBattleItemAlt:
                         if (!ItemTable.IsReusableBattleItem(item)) actor.Inventory[subChoice] = 0;
@@ -921,9 +931,20 @@ public sealed class BattleEngine
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     default:
-                        actionLines = RetailMessage(ItemTable.CannotUseMessageAddress, actor.Name,
-                            workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
+                    {
+                        // The retail's own table of the script each item runs when it is used ($D5:80FC) gives
+                        // the items the port has no other use for a line of their own - the "Broken" items say
+                        // what they do ("@Ness started laughing hysterically!") - and the rest are left to the
+                        // retail's battle item-use dispatcher, which picks a line by the item's type.
+                        int itemScript = _items.UseScriptFor(itemId);
+                        actor.Inventory[subChoice] = 0;
+                        actionLines = itemScript != 0
+                            ? RetailMessage(itemScript, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId)
+                            : RetailMessage(ItemTable.CannotUseMessageAddress, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
+                    }
                 }
                 break;
             }
@@ -1085,6 +1106,25 @@ public sealed class BattleEngine
         }
     }
 
+    /// <summary>
+    /// A party member who is asleep or homesick misses the turn. The cartridge holds no line for either of
+    /// them, so nothing is said and the turn passes on.
+    /// </summary>
+    private void SkipTurn(CharacterState actor)
+    {
+        int nextMember = NextAlivePartyIndex(_activePartyIndex);
+        if (nextMember >= 0)
+        {
+            _activePartyIndex = nextMember;
+            _cursor = 0;
+            ShowMessage(Array.Empty<string>(), Phase.ChooseCommand);
+            return;
+        }
+        _activePartyIndex = FirstAlivePartyIndex();
+        if (_skipFirstEnemyTurn) _skipFirstEnemyTurn = false;
+        ShowMessage(ExecuteEnemyTurns(), Phase.ChooseCommand);
+    }
+
     private string[] ExecuteEnemyTurns()
     {
         var aliveParty = new List<int>();
@@ -1099,11 +1139,17 @@ public sealed class BattleEngine
             if (enemy.Asleep)
             {
                 if (_rng.Next(4) == 0) enemy.Asleep = false;
-                else { lines.Add($"{enemy.Config.Name} is fast asleep!"); continue; }
+                else
+                {
+                    // The retail's own line for it, from the battle action table ($EF:838A).
+                    lines.AddRange(RetailActionMessage(enemy, AsleepAction));
+                    continue;
+                }
             }
             if (enemy.Paralyzed)
             {
-                lines.Add($"{enemy.Config.Name} can't move!");
+                // The retail's own line for it, from the battle action table ($EF:83A8).
+                lines.AddRange(RetailActionMessage(enemy, ParalyzedAction));
                 continue;
             }
             int slot = enemy.Config.ActionOrder switch
@@ -1121,10 +1167,12 @@ public sealed class BattleEngine
                 _ => enemy.Config.Action3,
             };
 
-            // Retail idle/taunt actions (e.g. 62, 66, 242 = waste turn / guard / bark).
-            if (action is 62 or 66 or 242)
+            // The retail's idle actions: the battle action table holds them at 25 to 28, and each one says
+            // what the enemy does instead of attacking — "fell down!", "is being absentminded.", "is
+            // reeling.", "is wobbly." The enemy acts out of the table like any other action.
+            if (action is >= 25 and <= 28)
             {
-                lines.Add($"{enemy.Config.Name} is sizing up the situation!");
+                lines.AddRange(RetailActionMessage(enemy, action));
                 continue;
             }
 
@@ -1680,9 +1728,11 @@ public sealed class BattleEngine
         _window.DrawBattleScreen(new[] { label }, -1, false, ActivePartyMembers(), _activePartyIndex);
     }
 
+    /// <summary>The lines the battle is showing, for the checks.</summary>
+    public IReadOnlyList<string> Message => _message;
+
     /// <summary>Display names of currently active enemies (with retail A/B/C suffixes for duplicate species).</summary>
-    public IReadOnlyList<string> ActiveEnemyDisplayNames()
-    {
+    public IReadOnlyList<string> ActiveEnemyDisplayNames()    {
         var names = new List<string>(_activeEnemies.Count);
         foreach (var e in _activeEnemies) names.Add(e.DisplayName);
         return names;

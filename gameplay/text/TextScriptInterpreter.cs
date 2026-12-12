@@ -1079,7 +1079,7 @@ public sealed class TextScriptInterpreter
                 _secondary = 1;
                 break;
             }
-            case 0x20: ReadByte(); break;
+            case 0x20: break;
             case 0x21: _working = (uint)Random.Shared.Next(ReadByte() + 1); break;
             case 0x22: break;
             case 0x23: ReadByte(); break;

@@ -54,7 +54,6 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly ShopChatter _shopChatter;
     private readonly AmountPrompt _amountPrompt;
     private readonly PhoneMenu _phoneMenu;
-    private readonly StorageMenu _storageMenu;
     private readonly TownMap _townMap;
     private readonly EndingScene _ending;
     private readonly BattleEngine _battle;
@@ -62,6 +61,17 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly List<OverworldEnemy> _overworldEnemies = new();
     private readonly (int X, int Y, byte Dir)[] _trail = new (int, int, byte)[64];
     private readonly (int X, int Y)[] _townPoints = new (int, int)[PsiTeleportTable.Count];
+
+    /// <summary>
+    /// The retail's table of the scripts that run when the party first arrives in a town, at $C8:D318: one
+    /// script a town, each raising the event flag that makes PSI Teleport offer that town. The port runs the
+    /// script the retail runs, so the flag goes up when the party arrives rather than when it stands near a
+    /// point on the map.
+    /// </summary>
+    private readonly int[] _townScripts = new int[PsiTeleportTable.Count];
+
+    /// <summary>Whether the party has already arrived in each town, so its entry script runs once.</summary>
+    private readonly bool[] _townVisited = new bool[PsiTeleportTable.Count];
     private int _trailHead;
     private bool _battleWasActive;
     private int _battleInvulnFrames;
@@ -109,7 +119,6 @@ public sealed class OverworldSession : ITextScriptHost
     public AtmMenu AtmMenu => _atmMenu;
     public PhoneMenu PhoneMenu => _phoneMenu;
     public ItemListMenu ItemListMenu => _itemList;
-    public StorageMenu StorageMenu => _storageMenu;
     public TownMap TownMap => _townMap;
     public BattleEngine Battle => _battle;
     public IReadOnlyList<PlacedNpc> VisibleNpcs => _visibleNpcs;
@@ -143,14 +152,13 @@ public sealed class OverworldSession : ITextScriptHost
         _battleBackgrounds = new BattleBackgrounds(game.Rom);
         _window = new TextWindow(game);
         _textScripts = new TextScriptInterpreter(game.Rom, state, this);
-        _menu = new OverworldMenu(state, game.Rom, _items, _expTable, _psiTeleports, _psi, _window, _textScripts, PsiTeleportTo);
+        _menu = new OverworldMenu(state, game.Rom, _items, _expTable, _psiTeleports, _psi, _window, _textScripts, PsiTeleportTo, OpenListWindow);
         _shopMenu = new ShopMenu(state, _shops, _items, _window);
         _atmMenu = new AtmMenu(state, _window);
         _itemList = new ItemListMenu(state, _items, _window);
         _shopChatter = new ShopChatter(game.Rom);
         _amountPrompt = new AmountPrompt(_window);
         _phoneMenu = new PhoneMenu(state, _phones, _expTable, _saves, _window, RunTextScript);
-        _storageMenu = new StorageMenu(state, _items, _window);
         _townMap = new TownMap(game.Rom);
         _ending = new EndingScene(state, _sprites, _window);
         _battle = new BattleEngine(state, _enemies, _enemyGroups, _items, _psi, _expTable, _battleSprites, _battleBackgrounds, _window);
@@ -158,6 +166,7 @@ public sealed class OverworldSession : ITextScriptHost
         {
             var destination = _psiTeleports.Read(i);
             _townPoints[i] = (destination.X, destination.Y);
+            _townScripts[i] = TownScriptFor(i);
         }
         ResetTrail();
     }
@@ -474,10 +483,6 @@ public sealed class OverworldSession : ITextScriptHost
                 _window.Clear();
             }
         }
-        else if (_storageMenu.IsOpen)
-        {
-            _storageMenu.Step(pressed);
-        }
         else if (_phoneMenu.IsOpen)
         {
             _phoneMenu.Step(pressed);
@@ -499,8 +504,13 @@ public sealed class OverworldSession : ITextScriptHost
         else if (_itemList.IsOpen)
         {
             _itemList.Step(pressed);
-            // The retail's list window leaves what the player picked in the working register.
-            if (!_itemList.IsOpen) _textScripts.SetWindowResult((uint)_itemList.Result);
+            // The retail's list window leaves what the player picked in the working register. When the
+            // overworld's own Give command opened the window, the pick goes back to the menu instead.
+            if (!_itemList.IsOpen)
+            {
+                if (_menu.IsOpen) _menu.PickedMember = _itemList.Result;
+                else _textScripts.SetWindowResult((uint)_itemList.Result);
+            }
         }
         else if (_textScripts.IsRunning)
         {
@@ -771,6 +781,58 @@ public sealed class OverworldSession : ITextScriptHost
     /// party has reached. The port's own one: the difficulty's stage, which writes nothing but the difficulty's own
     /// state. The difficulty is not what sets the retail flag, and the retail flag is not what moves the difficulty.
     /// </summary>
+    /// <summary>
+    /// The retail's own entry script for the town the given PSI Teleport destination names. Each of those
+    /// scripts begins by raising the town's event flag — the flag the PSI Teleport table names the town by —
+    /// and then does the town's own set-up.
+    /// </summary>
+    private int TownScriptFor(int destinationIndex)
+    {
+        // The table's entries are the scripts of the towns the retail's own list names, in the order of the
+        // teleport table: Onett, Twoson, Threed, Winters, Dalaam, Fourside, Summers, Scaraba, the rest.
+        int[] table = TownScriptTable;
+        return destinationIndex >= 0 && destinationIndex < table.Length ? table[destinationIndex] : 0;
+    }
+
+    /// <summary>
+    /// The retail's town entry scripts, in the order of the PSI Teleport table: Onett, Twoson, Threed,
+    /// Winters, Dalaam, Fourside, Summers, Scaraba, the rest. Each begins by raising that town's event flag
+    /// and then does the town's own set-up, so the port runs the retail's own script on arrival.
+    /// </summary>
+    private static readonly int[] TownScriptTable =
+    {
+        0xD91C82,   // Onett
+        0xCA0565,   // Twoson
+        0xC79CB4,   // Threed
+        0xC7A046,   // Winters
+        0xC921F2,   // Dalaam
+        0xC78A97,   // Fourside
+        0xC92091,   // Summers
+        0xC92DDA,   // Scaraba
+        0xC935A4,   // [[vault:v1:857c1602-e5c8-4bfa-98e9-94c7394d802c]]
+        0xC40E31,   // Tenebra
+        0xC7BD82,   // Underworld
+        0,          // the blank slot
+        0xDF7CE8,   // [[vault:v1:443c1e48-fa9b-4332-9d9d-cbe2525aa1d4]]
+        0,          // the blank slot
+        0,          // the blank slot
+    };
+
+    /// <summary>
+    /// Runs the part of the retail's town entry script that the installation can reach: the raising of the
+    /// town's event flag, which is what makes PSI Teleport offer that town. The rest of the script — the
+    /// town's music, its doors and its NPCs — calls into the cartridge's code bank, which the installation
+    /// does not keep.
+    /// </summary>
+    private void RunTownEntryScript(int address)
+    {
+        var interp = new TextScriptInterpreter(_game.Rom, _state);
+        interp.Start(address);
+        // The script raises its flag first and then does the town's set-up, which calls into the code
+        // bank. One step runs the flag and stops before the set-up.
+        interp.StepFrame(0);
+    }
+
     private void UpdateReachedTown()
     {
         for (int i = 0; i < _townPoints.Length; i++)
@@ -779,10 +841,17 @@ public sealed class OverworldSession : ITextScriptHost
             if (x == 0 && y == 0) continue;
             int dx = x - _state.LeaderX, dy = y - _state.LeaderY;
             if (dx * dx + dy * dy > TownStageRadius * TownStageRadius) continue;
-            var destination = _psiTeleports.Read(i);
-            if (destination.EventFlag != 0) _state.SetFlag(destination.EventFlag, true);
             int stage = Math.Min(i, 2);
             if (stage > _state.DifficultyStage) _state.DifficultyStage = stage;
+            // The retail raises the town's event flag in that town's own entry script, which runs when the
+            // party first arrives there. The script also does the town's set-up, but it calls into the
+            // cartridge's code bank, which the installation does not keep, so the port runs the part of it
+            // that is reachable: the raising of the flag.
+            if (!_townVisited[i])
+            {
+                _townVisited[i] = true;
+                if (_townScripts[i] != 0) RunTownEntryScript(_townScripts[i]);
+            }
         }
     }
 
@@ -1082,7 +1151,7 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>True while a host-owned window is open, so the running script waits for the player.</summary>
-    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _storageMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _itemList.IsOpen || _townMapOpen;
+    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _itemList.IsOpen || _townMapOpen;
 
     public void OpenAtm() => _atmMenu.Open();
 
@@ -1115,6 +1184,12 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>
+    /// Opens the retail's own list window: the party's members (0) or the items to sell (1), the way the
+    /// retail's own scripts ask for it with $19 $19.
+    /// </summary>
+    public void OpenListWindow(byte which, byte memberId) => _itemList.Open(which, memberId);
+
+    /// <summary>
     /// Opens the retail's own window that picks the party member an item is used on ($1A $09): the list
     /// of the party's members.
     /// </summary>
@@ -1136,8 +1211,6 @@ public sealed class OverworldSession : ITextScriptHost
     public void OpenAmountPrompt() => _amountPrompt.Open();
 
     public void OpenPhone() => _phoneMenu.Open();
-
-    public void OpenStorage() => _storageMenu.Open();
 
     /// <summary>
     /// Handles retail special events ($1F $41): 1 = Saturn Valley Coffee Break (BG 228+229, text $E1:0000),

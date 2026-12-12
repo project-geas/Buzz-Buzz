@@ -455,54 +455,23 @@ Ordered by how visible the difference is.
    shows the retail's own target and cost as well ("To one of us" and "PP Cost:  5"), and the field's Heal
   expected ones to differ: Nintendo's chart marks Ness for Teleport because the monkey in Deep
    has not reached yet.
-2. **The enemy's attacks and the battle's standard lines now say what the cartridge says; a few of
-   the battle's lines are still the port's own.** The enemy attacks, the party's own attack line, the
-   standing guard message, the escape messages, the prayer, the item lines, the encounter texts and the death
-   texts are the cartridge's own scripts (listed above). The retail shows the damage of a hit in the hit
-   points window and not in the text, so none of those lines carries a number. What is still the port's own is
-   the extra line the port adds to a critical hit. The word is the cartridge's own: its tips call these
-   "SMAAAAASHing hits" and Nintendo's guide says "SMAAASH attacks" and that the frequency of them depends on
-   the character's Guts. The cartridge holds no line for a critical hit in a battle, so the port's note is its
-   own; it carries no number now, because the retail's damage is in the hit points window. The port's rate of
-   critical hits does not depend on Guts, and neither the cartridge nor the guide gives the curve. Also still
-   the port's own are "No item selected!", the line for
-   using the Mirror command, the line for an enemy that does nothing on its turn ("X is sizing up the
-   situation!") and the lines for an enemy that is asleep or paralyzed ("X is fast asleep!" and "X can't
-   move!"): the cartridge holds no text for any of those (no bank and neither of the three compressed word
-   tables says "asleep", "paralyzed" or "move"), so the port's own wording is still in place. The cartridge's
-   own wording for a condition is at $EF:8445 ("is acting a little bit strange", "is acting a bit unusual"
-   and "is feeling funky"), but the field's scripts are what reach it (bank $ED's jump table points at
-   $EF:8477), and the battle's own wording for a condition has not been found.
-   The retail's attacks can miss and the port's never do. The cartridge holds the lines it shows for a
-   hit that misses ("Just missed!" at $EF:76C8, "...narrowly missed hitting the target!" at $EF:76DA and
-   "<target> dodged quickly!"), and Nintendo's guide says that a character's Luck "affects whether or not an
-   attack on you misses". The rate itself is in neither the cartridge nor the guide, so the port does not
-   guess at one.
-   The Mirror's line is the cartridge's now ($EF:6A99: "•Yikes!" and "<actor> turned into  <enemy>!").
-   What the Mirror does is not: Nintendo's guide says the Mirror lets Poo take the form of an enemy for that
-   battle and that the player does not control his attacks, so Poo fights as the enemy does. The port shows
-   the line and leaves Poo himself.
-   The power shield used to add a line of the port's own ("N HP of it was dealt back to <enemy>!") when it
-   dealt the blocked damage back to the enemy. The retail's battle says nothing about it: neither of the
-   three compressed word tables nor any bank of the cartridge has "blocked", "dealt", "reflect" or "half" in
-   a battle, and the retail's battle screen shows no enemy hit points window either (the guide's battle
-   screen has only the party's panels at the bottom), so the damage shows only as the enemy falls. The
-   cartridge's own line for damage in words ("•<number> HP of damage / to <target>!", $EF:75AB) is the
-   field's, not the battle's: it sits with the field's status lines ("<name> felt pain from the poison and
-   took <number> HP damage.", "<name> felt dizzy and weak and received <number> HP damage!", "<name> sneezed
-   and received <number> HP damage!", $EF:7780) and with the field's "joined the battle" and "started to
-   grow" lines. The port shows no line for those field statuses either. The messages that name an item
-   — the Mook stealing one and drinking it — are not shown either, because the port's enemies do not take an
-   item. The prayer is a simplification as well: the cartridge's own outcomes ($EF:9A4A onwards: "called for
-   help", "sowed some seeds around itself", "exploded into bits", "burst into flames", "froze you in time",
-   "stole a <item> in the confusion of the battle" and a dozen more) and Nintendo's guide, which sets down
-   what each of Paula's lights does (the warm light heals friends and foes alike, the dazzling light zaps
-   everyone, the mysterious light restores PP, the golden light restores one character completely, the rainbow
-   light brings the dead back, the mysterious aroma puts everyone to sleep, the thunder strikes with Brain
-   Shock and the heavy air lowers everyone's defense), say that the prayer picks one of many outcomes at
-   random. The port keeps only the warm light, which heals the party, and shows no line for the outcome. The
-   port's prayer used to hurt Giygas by a made-up amount; nothing in the cartridge or the guide says that it
-   does, so that is gone.
+2. **The enemy's attacks and the battle's standard lines now say what the cartridge says.** The enemy
+   attacks, the party's own attack line, the standing guard message, the escape messages, the prayer,
+   the item lines, the encounter texts and the death texts are the cartridge's own scripts (listed above).
+   The retail shows the damage of a hit in the hit points window and not in the text, so none of those lines
+   carries a number. The enemy that is asleep and the enemy that cannot move are the cartridge's own too:
+   the battle action table holds their lines at $EF:838A ("@<enemy> has fallen asleep!") and $EF:83A8
+   ("@<enemy> cannot move around!"), and the port reads them out of that table now. The enemy's idle
+   actions are the table's entries 25 to 28 — "fell down!", "is being absentminded.", "is reeling.",
+   "is wobbly." — and the port had been making its own line up for them. What the cartridge holds no
+   line for at all is a *party* member who is asleep, paralyzed or confused, and a critical hit: the only
+   "asleep" wording in the whole ROM is the enemy's, and a critical hit is shown by its damage alone. The
+   retail says nothing in those cases and so does the port: a party member who is asleep or homesick simply
+   misses the turn, a paralyzed one cannot make a physical attack, and a critical hit lands with the extra
+   damage and no word. The two guards for an empty power or item list say nothing either — the retail's own
+   menus never let the cursor land on an empty slot, so the player never sees them.
+   (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
+   (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
 3. **The battle's PSI list** now uses retail's split-window layout (`TextWindow.DrawBattlePsiMenu`):
    top-left target wording (`$C3:F124`) + `"PP Cost:"` (`$C3:F11C`) box, top-right power list with the
    acting character's name in the top border and Greek level letters (`α β γ Σ Ω`) aligned in the retail
@@ -558,20 +527,26 @@ Ordered by how visible the difference is.
    the port's money is whole dollars, so the cents it draws are always "00" instead of retail's "25".
 7. **PSI Teleport is gated a moment later than retail.** Retail offers a destination only once the
    party has been there — "Teleport to a place where you've previously been" (Nintendo's guide) — and the
-   cartridge records that as an event flag per destination ($D5:789F: 209 Onett, 210 Twoson, 211 Threed,
-   212 Winters, 213 Saturn Valley, 214 Fourside, 215 Summers, 216 Dalaam, 217 Scaraba, 218 Deep
-   Darkness, 219 Tenda Village, 220 Underworld, 596 Dusty Dunes), which the town's own script sets when
-   the party first arrives there. The port now offers only the destinations whose flag is set, and sets a
-   town's flag when the party is standing at that town's PSI Teleport point, and Onett's at the end of the
-   opening, since the party arrives there. What is still missing is the town's own entry script, which the
-   port does not run, so the flag goes up a little later than retail's does.
+   cartridge records that as an event flag per destination ($D5:789F, the flags $00D1 to $00DC and $0254),
+   which the town's own entry script raises when the party first arrives there. The port runs the retail's
+   own entry script for each town — the script that begins by raising that town's flag — so the flag goes up
+   the way the retail's does, and it offers only the destinations whose flag is set. What is still missing is
+   the rest of that script, the town's own set-up: it calls into the cartridge's code bank ($A0 to $FF), which
+   the installation deliberately does not keep, so the port takes only the part of the script it can reach.
 8. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
    onwards); the port restarts the attract instead.
 9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
    rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
-   ($C8:FAAA) when a power has too few points. What is left of the port's own wording is: "Your bag is
+   ($C8:FAAA) when a power has too few points. The items that have a line of their own now say it too: the
+   retail's own table of the script each item runs when it is used (**$D5:80FC**, twelve-byte records of
+   `01 <flag> <key> 00 <script> 00 <return> 00`, one record per item from the "Broken machine" onwards) gives
+   the "Broken" items their lines — the Broken gadget's is $EF:812B, "@<name> started laughing hysterically!",
+   the Broken machine's $EF:8109, "@<name> flashed a menacing smile!" — in the field and in a battle alike, and
+   the condiments that go with a food have theirs (the Tin of Cocoa's is $EF:8CAC and the Carton of cream's
+   $EF:8CC7); the rest go through the retail's battle item-use dispatcher, which picks a line by the item's
+   type. What is left of the port's own wording is: "Your bag is
    full!", "Nothing equipped there.", "Unequipped <item>.", "Sound
    Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
@@ -604,30 +579,20 @@ Ordered by how visible the difference is.
    ally targeting (`ChooseAllyTarget`), miss/dodge (`$EF:76C8`/`$EF:76D8`), Poo `Mirror` transformation,
    3-hit Shield/Psychic Shield, rolling PP, `BattleBackgrounds` `cfg[13]` & vertical HDMA distortion,
    and 4-point Gaussian S-DSP / GAIN / 8-tap FIR echo / Pack 0 SFX audio.
-12. **The Goods command opens the retail's menu of the item's own commands, but the lines the Give and
-   the Drop commands show are the port's own.** The cartridge builds a menu of four commands — Use, Give,
-   Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of the Goods window
-   ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get Help! about
-   them"). The port reads those four names from the cartridge and opens the same menu. Use is the item's own
-   path, and Help runs the item's own script, the one the item's row points at, exactly as the cartridge
-   does ($C1:3777). Give and Drop are the two the port cannot run the cartridge's way: the retail's Give
-   asks the engine for a window of the party's members, the retail's Drop runs a script that leaves the item
-   on the ground, and the scripts for both read the character and the item out of the registers the retail's
-   engine fills in ($1B, $1C and $1D) in a way the port has not resolved. So the port moves the item and
-   says the line the cartridge's own scripts spell out, splicing the words out of the cartridge's own
-   compressed tables: the drop script ($C7:C639) says "@<name> got rid of the <item>." and the shared
-   script ($C7:DD03) says "@(<giver> added the <item> to <receiver>'s stuff.)". The item a drop removes
-   does not stay on the ground for the player to pick up again, the window the Give command shows is the
-   port's own, and so is the window that lists the member's items: Nintendo's picture of the retail Goods
-   screen draws that list as a window of its own with the member's name at the top left and the items in
-   two columns, while the port shows a line of names in a plain dialogue box. That picture is cut off at
-   the bottom of the page, so whether the party cards stay on the screen while the list is open is not
-   known.
-   The window the *engine* opens for the retail's scripts is the retail's own, though: it is the list
-   window, the one $19 $19 opens, and the working register says which list it is — one is the items to
-   sell and zero the party's members. The port reads that register, so the shop's sell list offers the
-   items the member the script named with $19 $10, and the party list the gift script opens offers the
-   party.
+12. **[[vault:v1:e8d9ea00-fe34-4096-b983-dcdc0c051fef]] command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
+   four commands — Use, Give, Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of
+   the Goods window ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get
+   Help! about them"). The port reads those four names from the cartridge and opens the same menu. Use is the
+   item's own path, and Help runs the item's own script, the one the item's row points at, exactly as the
+   cartridge does ($C1:3777). Give opens the retail's own list window ($19 $19), which shows the party's
+   members and hands back the one the player picks, and the port opens that same window. Drop runs the
+   cartridge's own script ($C7:C63B), which says "@<name> got rid of the <item>.", and the port says what
+   the cartridge says. What is still the port's own: the item a drop removes does not stay on the ground for
+   the player to pick up again, and the window that lists the member's items — Nintendo's picture of the
+   retail Goods screen draws that list as a window of its own with the member's name at the top left and the
+   items in two columns, while the port shows a line of names in a plain dialogue box. That picture is cut
+   off at the bottom of the page, so whether the party cards stay on the screen while the list is open is
+   not known.
 13. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
    the port can hold.** The cartridge's words for the conditions are "colds, sunstroke, falling asleep,
    uncontrollable crying, and feeling strange", "being diamondized and paralysis" and the unconsciousness a
@@ -642,7 +607,13 @@ Ordered by how visible the difference is.
    conditions", and the cartridge's own text does not say it. The PSI powers' own text names the same
    conditions, and the port's Heal follows it: alpha cures the cold and the sunstroke, beta also the
    poisonings and the nausea, gamma also the diamondizing and the paralysis. Bytes 29 and 30 of the item
-   row, which the cartridge's code never reads, are still unread: the port cannot tell them from the rows.
+   row are the item's **action id**, the cartridge's own identifier for what the item does: the native code
+   reads them through the row accessor at `$C2:337C` (which sets the row's offset in `$A97E` and its stride in
+   `$A97F`, and reads the row at `$D5:5000 + id * 39`; the family has one accessor for each offset, `$C2:3271`
+   for the type at 25, `$C2:3400` for the use mask at 28 and `$C2:333C` for 30). The ids group the items by
+   behaviour — `$EF` for the wearable items, `$F0` for the charms, `$F9` for the food, `$01` for the key items,
+   and one each for the medicines and the battle items, the Wet towel's being `$95` and the Bottle rocket's
+   `$A3` — and the port already keys the battle item effects by them, so this part of the gap is closed.
 14. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
    of the member the player is looking at, and the left and right buttons cycle the party, as Nintendo's
    guide says ("you are able to cycle through the characters in your party"), so any member may wear what
@@ -657,6 +628,26 @@ Ordered by how visible the difference is.
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
    single-ally field PSI and `UseOnOthers` field items through ally target pickers).
+   The dispatcher's own branches are read: it opens a choice menu (`$19 $1F`), swaps the registers
+   (`$1B $04`), and then picks one of four scripts by testing the working register — `$C9:7C30` ("@<name>
+   took the <item> and <name> drank it."), `$C9:7BC4` ("@<name> took the <item>, used it on <target> and
+   <name> ate it."), `$C9:7BAB` ("@<name> ate the <item>.") and the fall-through at `$C9:7B8B` ("@<name>
+   took the <item> out and …"). The tests it makes are `$0B $02` (the working register equals 2), `$19 $25 $00`
+   and `$1D $20`, so **which** branch the retail takes, and therefore which of the four lines it says, is still
+   open. The `$1D $20` opcode takes **no** operand — the cartridge's five uses of it (`$C9:7B83`, `$C9:7BC8`,
+   `$C9:7C30`, `$C9:7C9D` and `$C9:7CB1`) are each followed straight away by another opcode — and the port was
+   reading one byte too many, which shifted every script that used it; the branch at `$C9:7C30` now prints its
+   three lines and no stray one. The two `$19` sub-opcodes are in the retail's own dispatch chain: the `$19`
+   family is handled at `$C1:7AB6`, which compares the sub-opcode against a table of handlers at `$C1:800C`
+   (entries `$00` to `$18`), then `$C1:7DF0` for `$19` to `$1F`, then `$C1:7E47`; `$19 $21` and `$19 $25`
+   reach the last of those.
+   The dispatcher's first test is now read in full: `$19 $21` reads the item's **kind** from the retail's own
+   table at `$D7:B200` (one word per item; the native code keeps three of the word's bits — `$C0:0AA1` ends
+   `LDA $D7B200,X : AND #$0007` — and `$C1:80D7` compares the result with 2), and the dispatcher compares the
+   working register with 2 to decide whether the item is drunk. The kinds group the items the way the retail
+   does: the wearables (the bats, the fry pans, the beams, the teddy bears) are kind 2, the charms and the
+   pendants kind 1, the "Broken" items kind 0. The port reads this table now (`ItemTable.KindFor`), but the
+   dispatcher's own choice of branch is still the port's own.
 16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
