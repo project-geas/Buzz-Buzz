@@ -618,6 +618,9 @@ Ordered by how visible the difference is.
    equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
+   Neither line is pointed at by any call or jump anywhere in the cartridge, so the choice is not
+   made by an address in a table; the two scripts are reached by falling through from the script
+   above them, and the code that starts them is native 65816 code that builds the address.
 15. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
