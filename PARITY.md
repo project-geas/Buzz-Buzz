@@ -613,7 +613,7 @@ Ordered by how visible the difference is.
    for the type at 25, `$C2:3400` for the use mask at 28 and `$C2:333C` for 30). The ids group the items by
    behaviour — `$EF` for the wearable items, `$F0` for the charms, `$F9` for the food, `$01` for the key items,
    and one each for the medicines and the battle items, the Wet towel's being `$95` and the Bottle rocket's
-   `$A3` — so the port can tell them apart, but the port does not use them yet.
+   `$A3` — and the port already keys the battle item effects by them, so this part of the gap is closed.
 14. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
    of the member the player is looking at, and the left and right buttons cycle the party, as Nintendo's
    guide says ("you are able to cycle through the characters in your party"), so any member may wear what
