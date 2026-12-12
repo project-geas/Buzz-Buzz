@@ -632,18 +632,10 @@ Ordered by how visible the difference is.
    the names are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI",
    "TKSyZyUTI" where the retail's words would be — and the encoding has not been found, so the port
    cannot show the stock names.
-18. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
-   the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
-   player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.
-   The script's registers are the retail's own as well — the item id comes back in the argument
-   register, the price of an item is the current amount, and the condition a branch reads is the
-   secondary register — so what the script trades is carried in the registers now, not in the
-   interpreter. What the port does not do is ask the player to confirm the purchase: the retail's own
-   prompt ($1D $19) is answered with "yes", which is part of the simplified confirm/action button the
-   port was asked to keep. The selling half is the retail's own too: the shop's script ($C5:E1F9) opens
-   the retail's list window with $19 $19, and the working register says which list it is — one is the
-   items to sell and zero the party's members, which is how the gift script ($C7:DD03) opens the party.
-   The port reads that register, so the sell list offers the items the member the script named with
-   $19 $10, and the retail's own line for the sale says what it says. The ATM's amount window is the
-   port's own drawing of retail's number-entry window ($18 $05), and the storage's dialogue is not in
-   the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
+18. **The ATM's amount window is the port's own.** The shop's sell list is the retail's own: the shop's
+   script ($C5:E1F9) sets the working register and opens the retail's list window ($19 $19), and the
+   register says the window is the items to sell rather than the party, so the port opens the retail's own
+   window with the member's items in it. What is still the port's own is the shape of the amount window the
+   engine draws ($18 $05): the engine's own code draws it, and the port draws its own window with the
+   amount in it and the up and down buttons changing it by one and the left and right buttons by ten. The
+   storage's dialogue is not in the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
