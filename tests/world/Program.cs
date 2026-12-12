@@ -72,6 +72,26 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"Retail ATM choice labels mismatch: {string.Join(", ", atmLabels)}");
     Console.WriteLine("retail choice menus: shop Buy/Sell and ATM Withdrawal/Deposit read from the cartridge OK");
 
+    // The retail's battle item-use dispatcher ($C9:7B6B) is the only script in the cartridge that uses
+    // $1D $20, and that opcode takes no operand: every use of it in the cartridge is followed straight
+    // away by another opcode ($1B $03 at $C9:7B83, $C9:7BC8, $C9:7C30, $C9:7C9D and $C9:7CB1). Reading one
+    // byte too many shifts the whole script, so the branch script that opens with it ($C9:7C30) shows
+    // its line only when the opcode is read right.
+    {
+        var dispatcherState = GameState.CreateNew(0, 1, 0, 0);
+        var branchText = TextScriptInterpreter.RunBattleMessage(rom, dispatcherState, 0xC97C30,
+            "Ness", 0, 0, "Ness", 0).Lines;
+        string dispatcherText = string.Join(" ", branchText);
+        // The retail's own line for the drink branch: "@<name> took the <item> and <name> drank it." Reading
+        // one byte too many for $1D $20 shifts the script and prints a stray line before it.
+        if (!dispatcherText.Contains("took") || !dispatcherText.Contains("drank it"))
+            throw new InvalidOperationException(
+                $"The cartridge's battle item-use branch did not parse: '{dispatcherText}'");
+        if (branchText.Length != 3 || !branchText[0].StartsWith("@Ness took"))
+            throw new InvalidOperationException(
+                $"The cartridge's battle item-use branch showed {branchText.Length} lines: '{dispatcherText}'");
+    }
+
     // [[vault:v1:d1e2b9f3-d1e4-4e26-9b40-b0d0c4c1b3e1]] sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own chatter
     // table at $C5:00E1, and the line whose flag the game has set.
     var chatter = new ShopChatter(rom);
