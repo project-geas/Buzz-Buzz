@@ -843,3 +843,17 @@ Ordered by how visible the difference is.
    $19 $10, and the retail's own line for the sale says what it says. The ATM's amount window is the
    port's own drawing of retail's number-entry window ($18 $05), and the storage's dialogue is not in
    the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
+
+
+20. **The retail's battle PSI menu is a kind menu beside the power list; the port draws a box of the
+   target wording and the PP cost where the retail puts the kinds.** Measured in a recording of the retail game
+   at the game's own resolution: picking PSI opens two windows side by side, both with their top at row 7 and
+   their bottom at row 70. The left one runs x=32..95 and lists the three kinds a battle can use - Offense,
+   Recover and Assist - at x=48, in rows sixteen pixels apart from y=15, with the retail's arrow at x=42, six
+   pixels to the left of the kind it is on, and the window wipes away when a kind is chosen. The right one runs
+   x=96..247 and lists the powers of that kind at x=104 with their level marks at x=184, in three rows sixteen
+   pixels apart from y=15; it has no name in its border. Choosing a power opens the retail's own target window
+   under the two. The port's battle PSI menu opens the list of every power the character has, with a box of the
+   target wording and the PP cost on the left, and its windows are the overworld PSI screen's. The overworld's
+   own PSI screen still has to be measured before the two are told apart, and the retail's way of moving the
+   cursor between the kind menu and the power list is in no frame of the recording.
