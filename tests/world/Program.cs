@@ -1470,6 +1470,11 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException(
             $"The cartridge's own line for the Broken gadget did not show in the battle: '{battleItemLine}'");
     state.Leader.Inventory[0] = 0;
+    // The battle the item was used in is still going: the item's line is said inside it, so the battle has
+    // to be won before the overworld below can be reached.
+    for (int turn = 0; turn < 80 && session.Battle.IsActive; turn++) Step(12, pressed: EarthBoundGame.ButtonA);
+    if (session.Battle.IsActive)
+        throw new InvalidOperationException("The battle the Broken gadget was used in did not end.");
     Step(2);
     // Capture daytime Onett (flag 422 + 73 set, fixed traffic light TPT[168]) and early-game boss battles
     // (Starman Junior, Frank, Titanic Ant) using true layer-separated HDMA battle compositing!
