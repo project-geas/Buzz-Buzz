@@ -918,10 +918,14 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonDown); // Equip
     Step(1, pressed: EarthBoundGame.ButtonDown); // Status
     Step(1, pressed: EarthBoundGame.ButtonA);    // open the Status sheet
-    Step(1, pressed: EarthBoundGame.ButtonA);    // open the PSI info screen
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open the PSI info screen: the cursor is on the kinds
+    Step(2);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "psi-info-kinds.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonA);    // into the powers of the kind that is chosen
     Step(1, pressed: EarthBoundGame.ButtonDown); // the second power
     Step(2);
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "psi-info.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonB);    // back to the kinds
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the Status sheet
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the Command Window
     Step(1, pressed: EarthBoundGame.ButtonLeft); // Check
@@ -1458,8 +1462,13 @@ static bool HasVisiblePixels(byte[] rgba)
         var powers = session.Battle.BattlePowers(state.Characters[actor]);
         if (!powers.Contains(abilityId)) throw new InvalidOperationException($"Ability {abilityId} is not in the battle power list.");
         int kind = session.Battle.PsiKindOf(abilityId);
-        var kindPowers = session.Battle.BattlePowersOfKind(state.Characters[actor], kind);
-        int index = kindPowers.IndexOf(abilityId);
+        var kindPowers = session.Battle.BattlePowerList(state.Characters[actor], kind);
+        // The retail's list writes a power once with a mark for every level of it the character has learned,
+        // so the powers of a kind are found by the name the cartridge gives them.
+        string wanted = battlePsi.Read(abilityId).Name;
+        int index = -1;
+        for (int i = 0; i < kindPowers.Count; i++)
+            if (kindPowers[i].Name == wanted) { index = i; break; }
         if (index < 0) throw new InvalidOperationException($"Ability {abilityId} is not in the list of the kind {kind}.");
         if (session.Battle.CommandCursor != 4) Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
         Step(1, pressed: EarthBoundGame.ButtonA);     // the window of the kinds of power
@@ -1499,6 +1508,10 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!session.Battle.HasPowerShield(0))
         throw new InvalidOperationException("Shield beta must be the power shield.");
     UsePower(1, 41); // Paula: Defense Down again, so that the turn comes back to Ness
+    // The retail's list writes a power once with a mark for every level of it the character has learned, and
+    // the level that is used is the highest of them, so Ness's shield is the beta while he knows it. A
+    // character who knows the alpha alone has the shield of light, and that is what cancels the power shield.
+    state.Leader.LearnedPsi.Remove(33);
     UsePower(0, 31); // Ness: Shield alpha, which cancels the power shield
     if (session.Battle.HasPowerShield(0))
         throw new InvalidOperationException("Using a different shield must cancel the power shield.");

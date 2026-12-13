@@ -107,6 +107,29 @@ public readonly record struct PsiConfig(
     PsiEffect Effect);
 
 /// <summary>
+/// One power of the retail's PSI lists: the name the cartridge gives it, the marks of the levels of it the
+/// character has learned, and the ability row of the highest level of it they have learned — the level the
+/// retail uses when the power is used.
+/// </summary>
+public sealed class PsiPower
+{
+    /// <summary>The name of the power, as the retail's lists write it.</summary>
+    public string Name { get; }
+
+    /// <summary>The marks of the levels of the power the character has learned, in the order of the levels.</summary>
+    public string Marks { get; }
+
+    /// <summary>The ability row of the highest level of the power the character has learned.</summary>
+    public int Row { get; }
+
+    public PsiPower(string name, string marks, int row)
+    {
+        Name = name;
+        Marks = marks;
+        Row = row;
+    }
+}
+/// <summary>
 /// Reads EarthBound's 52 retail PSI ability definitions, their names, their PP costs and the levels at
 /// which each of the party members learns them directly from the installed cartridge.
 /// </summary>
@@ -417,6 +440,44 @@ public sealed class PsiTable
         return ReadName(cfg.NameIndex) + TierMark(cfg.Tier);
     }
 
+    /// <summary>
+    /// The powers of one kind the character has learned, one entry for each power: the retail's list writes the
+    /// name of a power once and a mark for each level of it the character has learned after it, so a power the
+    /// character has learned at two levels is one row with two marks and not two rows. The "Special" power is the
+    /// one the cartridge names for the player's favourite thing, so its name is given here.
+    /// </summary>
+    public List<PsiPower> LearnedPowers(CharacterState ch, int kind, string specialName)
+    {
+        var names = new List<string>();
+        var levels = new List<List<(byte Tier, int Row)>>();
+        foreach (int row in ch.LearnedPsi)
+        {
+            if (CategoryOf(row) != kind) continue;
+            var cfg = Read(row);
+            int existing = -1;
+            for (int i = 0; i < names.Count; i++)
+                if (Read(levels[i][0].Row).NameIndex == cfg.NameIndex) { existing = i; break; }
+            if (existing < 0)
+            {
+                names.Add(cfg.NameIndex == SpecialPowerNameIndex ? $"PSI {specialName}" : ReadName(cfg.NameIndex));
+                levels.Add(new List<(byte, int)> { (cfg.Tier, row) });
+                continue;
+            }
+            levels[existing].Add((cfg.Tier, row));
+        }
+
+        var powers = new List<PsiPower>(names.Count);
+        for (int i = 0; i < names.Count; i++)
+        {
+            levels[i].Sort((a, b) => a.Tier.CompareTo(b.Tier));
+            string marks = "";
+            foreach (var level in levels[i]) marks += TierMark(level.Tier);
+            var best = levels[i][^1];
+            powers.Add(new PsiPower(names[i], marks, best.Row));
+        }
+        return powers;
+    }
+
     /// <summary>Reads one of the cartridge's own null-terminated words.</summary>
     private string RetailString(int address, int maxLength)
     {
@@ -554,7 +615,7 @@ public sealed class PsiTable
                 var address = _rom.From(at);
                 int target = Normalize(address[0] | (address[1] << 8) | (address[2] << 16));
                 at += 4;                                            // the pointer's fourth byte is unused
-                AppendText(line, target, actorName);
+                ReadPiece(target, actorName, line, lines);
                 continue;
             }
             if (b is 0x15 or 0x16 or 0x17)                          // a compressed word
@@ -577,10 +638,12 @@ public sealed class PsiTable
     }
 
     /// <summary>
-    /// Appends the text the cartridge keeps at an address: the piece runs to the byte that ends it, and a
-    /// control code in the middle of a piece is followed by the piece's end and then its operand.
+    /// Reads the text the cartridge keeps at an address into the line being read. The piece runs to the byte
+    /// that ends it, and it holds line breaks of its own: the null byte is one of them, so the words that
+    /// follow it stand on the next line. What follows the piece in the script carries on the piece's last
+    /// line, the way the retail's own screen shows it.
     /// </summary>
-    private void AppendText(StringBuilder line, int address, string actorName)
+    private void ReadPiece(int address, string actorName, StringBuilder line, List<string> lines)
     {
         if (address == 0) return;
         int at = address;
@@ -588,7 +651,13 @@ public sealed class PsiTable
         {
             byte b = _rom.From(at)[0];
             at++;
-            if (b == 0x00 || b == 0x02) break;                      // the end of the piece
+            if (b == 0x02) break;                                   // the end of the piece
+            if (b == 0x00)                                          // a line break of the piece's own
+            {
+                if (line.Length > 0) lines.Add(line.ToString());
+                line.Clear();
+                continue;
+            }
             if (b is 0x15 or 0x16 or 0x17)
             {
                 byte index = _rom.From(at)[0];
@@ -598,8 +667,7 @@ public sealed class PsiTable
             }
             if (b == 0x1C)
             {
-                if (_rom.From(at)[0] == 0x02) at++;                 // the piece's end, then the operand
-                at++;
+                at++;                                               // the operand of the code
                 line.Append(actorName);
                 continue;
             }

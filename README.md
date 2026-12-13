@@ -133,9 +133,20 @@ the cartridge's tiny font, its ink in rows 8..13, with the border's line interru
 cursor stands six pixels to the left of its command, as an arrow four pixels wide and seven tall
 that the retail blinks into a small dot, changing every tenth frame.
 
-The retail's battle PSI menu is two windows side by side, both with their top at row 7 and their
+The retail's PSI screens are two windows side by side, both with their top at row 7 and their
 bottom at row 70: the window of the kinds of power runs x=32..95 and lists Offense, Recover and
 Assist at x=48 in rows sixteen pixels apart from y=15, and the window of the powers runs x=96..247
 and lists the powers of the kind that is chosen at x=104, in three rows sixteen pixels apart from
-y=15, with the mark of the level of each power at x=184. The arrow of the menu stands six pixels to
-the left of the line it points at and the retail blinks it into a small dot.
+y=15. The list is one row for each power, and that row carries the mark of every level the character
+has learned of it, the marks sixteen pixels apart in a column at x=184, so a power learned at two
+levels shows both of them. The arrow of the menu stands six pixels to the left of the line it points
+at — x=42 before a kind, x=178 before the marks — and the retail blinks it into a small dot.
+
+The menu has two states. With the cursor on a kind the window of the kinds is full height; with the
+cursor on a power it is cut down to y=25 and a box opens over it, x=8..95 and y=23..70, that says what
+the power aims at and what it costs ("PP Cost: 5"). The PSI info screen the status sheet opens is the
+same pair of windows standing in a window of their own, x=8..247 and y=7..150, with the window of the
+kinds a row deeper for the fourth kind ("Other"), and with the cartridge's own description of the power
+in a window below them, x=8..247 and y=71..150, its text at x=16 in lines sixteen pixels apart from row
+79, broken between words, with the continuation of a bulleted line hanging six pixels under the text
+after the bullet.

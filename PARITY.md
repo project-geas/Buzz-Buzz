@@ -128,6 +128,24 @@ with the differing pixels marked. What it has settled so far:
   x=105 before its text at x=109. The box is the same size however many lines it holds and shows the
   last three of them, so a longer message scrolls. The port drew one fixed width, x=16..239, at the
   top of the screen; it is now the retail's.
+- **The retail's PSI info screen is the port's, in the retail's place, and its list is one row for each
+  power.** The screen the status sheet's own last line opens — "Press the -A- Button for PSI info." — was
+  measured in the recording of the retail game at its own resolution. It stands in a window of its own that
+  runs x=8..247 and y=7..150, and inside it stand the two windows the battle's PSI menu uses: the window
+  of the kinds at x=32..95 and the window of the powers at x=96..247. The kinds are the cartridge's four
+  — Offense, Recover, Assist and Other — written at x=48, sixteen pixels apart from row 15, and the window
+  of the kinds reaches down to row 86 because the fourth kind needs it. The powers of the kind that is
+  chosen are written at x=104, and the marks of the levels the character has learned of each power stand in
+  a column of their own at x=184, sixteen pixels apart — which is what the round mark at x=199 was: the β
+  tier's own mark, the cartridge's main font's '\' glyph. Under the two windows the screen opens a window
+  of the cartridge's own description of the power the cursor is on, running x=8..247 and y=71..150, its
+  text written at x=16 with its lines sixteen pixels apart from row 79 and at most four of them, broken
+  between words, and the continuation of a bulleted line hanging six pixels under the text after the bullet.
+  The screen has two states and the recording shows both: with the cursor on a kind the window of the kinds
+  is full height and there is no description window at all, and with the cursor on a power the window of
+  the kinds is cut down to row 25, a box opens over it — x=8..95, y=23..70 — saying what the power aims
+  at and what it costs, and the description window is there. The recording shows the cursor moving out of
+  the kinds into the list of the powers and back again, though it does not show which button does it.
 - **The console's first visible line is its line 1.** A background layer's line N is shown on the
   visible line N - 1, so a pixel that belongs on the visible line y goes in the layer's line y + 1.
   The retail's own code writes its windows that way; the port's windows are the port's own drawing
@@ -297,12 +315,17 @@ between two things on the same screen); no absolute colour and no glyph shape is
   retail's arrow six pixels to the left of the kind it is on. The window of the powers runs x=96..247
   and y=7..70, and lists the powers of the kind that is chosen at x=104, in three rows sixteen pixels
   apart from y=15, with the mark of the level of each power at x=184 and the arrow in front of that
-  mark; it has no name in its border. The kinds are the cartridge's four ($C3:F090 — "Offense",
-  "Recover", "Assist" and "Other"), and the ability table's action code says which kind a power is,
-  so the list of a kind is the cartridge's own. The port opened the list of every power the
-  character had in the overworld's own PSI window, with a box of the target wording and the PP cost
-  where the retail puts the kinds; it now opens the retail's two windows and lists the powers of the
-  kind the cursor is on.
+  mark; it has no name in its border. The list is one row for each power and not one row for each
+  level, and in that row the retail writes the mark of every level the character has learned of that
+  power, the marks sixteen pixels apart in the column at x=184, so a power learned at two levels carries
+  both marks; the retail casts the highest level the character has learned of it. The menu has two states:
+  with the cursor on a kind the window of the kinds is full height, and with the cursor on a power it is
+  cut down to y=25 and the box of what the power aims at and what it costs opens over it, x=8..95 and
+  y=23..70. The kinds are the cartridge's four ($C3:F090 — "Offense", "Recover", "Assist" and "Other"),
+  and the ability table's action code says which kind a power is, so the list of a kind is the cartridge's
+  own. The port opened the list of every power the character had in the overworld's own PSI window, with
+  a box of the target wording and the PP cost where the retail puts the kinds; it now opens the retail's
+  two windows and lists the powers of the kind the cursor is on, in both of its states.
 - The retail PSI tables: the ability table at $D5:8A50 (52 entries of 15 bytes — the name
   index into $D5:8D7A, the tier byte, the action code, the ability's own id, the three
   per-character level gates at offsets 6, 7 and 8, the power level and the pointer to the
@@ -519,13 +542,17 @@ between two things on the same screen); no absolute colour and no glyph shape is
   instead of writing the words, and puts them in a column of their own with the cursor right in front of them,
   the way the retail's PSI menus draw them: the guide's pictures show "Lifeup" and "Healing" with the marks
   in a column at the right of the box and the cursor before the first of them.
-  The place of that column is read off Nintendo's two pictures of the retail's own PSI screens (the field's
-  PSI page and the PSI info screen), which agree with each other: the list box runs from x=99 to x=249, the
-  name of a power is written eight pixels inside its left frame at x=107, the cursor's ink stands at x=177
-  and the mark of the level at x=189, seven pixels behind the cursor. The guide's pictures are its own
-  drawings, so their scale was pinned on the cartridge's own font instead of on the page: the advance of the
-  letters of "Lifeup" is twenty-six pixels and the cash window is sixty-two wide, and both agree with the
-  pictures to the pixel.
+  The place of that column was read off Nintendo's two pictures of the retail's own PSI screens (the
+  field's PSI page and the PSI info screen), which the guide drew alike: the list box runs from x=99 to
+  x=249, the name of a power is written eight pixels inside its left frame at x=107, the cursor's ink
+  stands at x=177 and the mark of the level at x=189, seven pixels behind the cursor. The guide's
+  pictures are its own drawings, so their scale was pinned on the cartridge's own font instead of on the
+  page: the advance of the letters of "Lifeup" is twenty-six pixels and the cash window is sixty-two wide,
+  and both agree with the pictures to the pixel. The recording has since settled the PSI info screen, and
+  it does not agree with the guide's drawing of it: the retail's PSI info screen stands its list box at
+  x=96..247, writes the name of a power at x=104 and puts the mark of the level at x=184, with the
+  retail's arrow in front of it at x=178. The guide's figures therefore hold for the field's PSI page,
+  which is still unmeasured, and not for the PSI info screen.
 - The retail's PSI info screen and its overworld PSI menu, in the shape Nintendo's guide shows them (page 9):
   the character's name and the kind of power in a tab beside it along the top, what the power the cursor is on
   aims at and what it costs in a box on the left, the character's own powers of that kind in a box on the
@@ -534,7 +561,11 @@ between two things on the same screen); no absolute colour and no glyph shape is
   the Command Window and the cash window on the screen under them, the way the guide's picture of the field's
   PSI page does. The guide's pictures show the target and the cost of the Special power — "To all enemies"
   and "PP Cost:  10" — and the field menu's "To one of us" and "PP Cost:  5", which are the words the
-  cartridge holds.
+  cartridge holds. The PSI info screen has since been measured in a recording of the retail game, and the
+  recording's screen is the one the port draws now: the guide's shape, at the retail's own places — the
+  window of the kinds on the left, the window of the powers on the right, the box of what the power aims at
+  and what it costs over the kinds, and the description in a window of its own below them. What is left of
+  the guide's shape is the overworld's PSI menu, which no frame of the recording shows.
 
 - The retail's rule about who may wear what. Byte 28 of the item's row is the mask of the party members who
   may use the item: one bit for each character, and bit $80 for the items that may also be used on another
@@ -859,13 +890,23 @@ Ordered by how visible the difference is.
    the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
 
 
-20. **The retail's battle PSI menu is now the port's, but one mark in it is still unexplained.** The two
-   windows, the kinds, the powers of the kind that is chosen, the marks of their levels and the arrow are all
-   the retail's now, measured in a recording of the retail game at the game's own resolution (see the bullet
-   above). What is left: in some rows of the retail's list of powers a small round mark stands at x=199, to
-   the right of the mark of the level, and what that mark means is not yet known — it is there for PSI Fire
-   and PSI Freeze in one battle and not there for PSI Thunder beside them, and it is there and not there for
-   the same power in different battles, so it is not a property of the power. It is drawn as a four by eight
-   pixel oval, the shape of a zero in the cartridge's main font, and the port does not draw it. The retail's
-   way of moving the cursor between the kind window and the power list is in no frame of the recording either,
-   and the overworld's own PSI screen still has to be measured before the two screens are told apart.
+20. **The retail's PSI screens are the port's now, and the mark that was unexplained is the level's
+   own mark.** The two windows, the kinds, the powers of the kind that is chosen, the marks of their levels
+   and the arrow are all the retail's, measured in a recording of the retail game at the game's own
+   resolution (see the bullet above). The small round mark that stood at x=199 in some rows of the retail's
+   list is the β tier's own mark: the retail writes the mark of **every level** the character has learned of
+   a power in that power's row, and the marks stand sixteen pixels apart in a column at x=184, so a power
+   learned at two levels carries both of them — the α at x=184 and the β at x=200, which is the cartridge's
+   main font's '\' glyph, four pixels wide and eight rows of ink. That is why the mark stood at x=199 for
+   PSI Fire and PSI Freeze, which the character had learned at two levels, and not for PSI Thunder beside
+   them, which it had learned at one. The list is therefore one row for each power and not one row for each
+   level, and the power the retail casts is the highest level the character has learned of it.
+   The retail's PSI screens have two states, and the recording shows both of them. With the cursor on a kind
+   the window of the kinds is full height; with the cursor on a power it is cut down to y=25 and a box opens
+   over it — x=8..95, y=23..70 — that says what the power aims at and what it costs ("PP Cost: 5"), and the
+   cartridge's own description of the power opens in a window below. The recording shows the cursor moving
+   out of the kinds into the list of the powers and back again, though it does not show which button does
+   it; the port moves between the two with the A button and the left direction.
+   What is still the port's own is the overworld's own PSI screen — the one the Command menu opens outside a
+   battle — which appears in no frame of the recording, so its window is still the guide's redraw and not a
+   measurement.

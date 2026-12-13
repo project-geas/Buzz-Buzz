@@ -24,6 +24,13 @@ public sealed class TextWindow
     private const int CheckerGreenTile = 4;
     private const int CheckerBlueTile = 5;
 
+    /// <summary>
+    /// The first tile that is not one of the shared solid ones. The tiles of a screen are handed out from
+    /// here, so the shared tiles keep the colours they were given and a tile of a screen's own is known by
+    /// its number.
+    /// </summary>
+    private const int FirstOwnTile = 6;
+
     private const int TextWhite = 1, CursorEdge = 6;
     private const int WindowWhite = 1, WindowGrey = 14, WindowBlack = 15;
 
@@ -90,19 +97,39 @@ public sealed class TextWindow
     private const int BattleCommandRowY = 15, BattleCommandRowPitch = 16;
     private const int BattleCommandNameX = 24, BattleCommandNameY = 7, BattleCommandNameAdvance = 6;
 
-    // The retail's battle PSI menu, measured in a recording of the retail game at the game's own resolution:
-    // two windows side by side, both with their top at row 7 and their bottom at row 70. The window on the
-    // left runs x=32..95 and lists the kinds of power a battle can use at x=48, three rows sixteen pixels
-    // apart from y=15, with the retail's arrow six pixels to the left of the kind it is on. The window on
-    // the right runs x=96..247 and lists the powers of the kind that is chosen at x=104, with the mark of
-    // the level of each power at x=184 and the retail's arrow in front of that mark at x=178; it has no
-    // name in its border, and the two windows are on the screen at the same time.
-    private const int BattlePsiKindLeft = 32, BattlePsiKindRight = 95;
-    private const int BattlePsiListLeft = 96, BattlePsiListRight = 247;
-    private const int BattlePsiTop = 7, BattlePsiBottom = 70;
-    private const int BattlePsiKindX = 48, BattlePsiKindCursorX = 42;
-    private const int BattlePsiNameX = 104, BattlePsiMarkX = 184, BattlePsiCursorX = 178;
-    private const int BattlePsiRowTop = 15, BattlePsiRowPitch = 16, BattlePsiRows = 3;
+
+
+    // The retail's PSI screens — the battle's own PSI menu and the PSI info screen the status sheet opens —
+    // measured in a recording of the retail game at the game's own resolution: the window of the kinds of
+    // power runs x=32..95 and the window of the powers of the kind that is chosen runs x=96..247, both with
+    // their top border's white band at row 9 and their bottom band's at row 68. The kinds are written at x=48
+    // with the retail's own arrow six pixels to the left of them at x=42, sixteen pixels apart from row 15;
+    // the powers are written at x=104 with the marks of their levels in a column of their own at x=184, sixteen
+    // pixels apart, and the retail's arrow in front of the mark at x=178.
+    //
+    // When the cursor is on a power, the retail draws the window of the kinds no deeper than the box of what
+    // the power aims at and what it costs: that box runs x=8..95 and y=23..70 and stands over the kinds
+    // under it, so only the kind that is chosen is left showing, its name half covered by the box.
+    private const int PsiKindLeft = 32, PsiKindRight = 95;
+    private const int PsiKindX = 48;
+    private const int PsiKindTop = 7, PsiKindBottom = 70, PsiKindShortBottom = 25;
+    private const int PsiListLeft = 96, PsiListRight = 247;
+    private const int PsiListTop = 7, PsiListBottom = 70;
+    private const int PsiNameX = 104, PsiMarkX = 184, PsiMarkPitch = 16;
+    private const int PsiRowTop = 15, PsiRowPitch = 16, PsiRows = 3;
+    private const int PsiTargetLeft = 8, PsiTargetRight = 95;
+    private const int PsiTargetTop = 23, PsiTargetBottom = 70;
+    private const int PsiTargetTextX = 16, PsiTargetTextTop = 31, PsiCostTextTop = 47;
+
+    // The PSI info screen, the one the status sheet's own line opens: the whole screen stands in a window of
+    // its own, x=8..247 and y=7..150, the window of the kinds is a row deeper for the kind "Other", and the
+    // cartridge's own description of the power the cursor is on stands in a window below them, its text
+    // written at x=16 with its lines sixteen pixels apart from row 79.
+    private const int PsiInfoMainLeft = 8, PsiInfoMainRight = 247;
+    private const int PsiInfoMainTop = 7, PsiInfoMainBottom = 150;
+    private const int PsiInfoKindBottom = 86;
+    private const int PsiInfoDescriptionTop = 71;
+    private const int PsiInfoTextLeft = 16, PsiInfoTextRight = 243, PsiInfoTextTop = 79, PsiInfoTextRows = 4;
 
     // The retail status names ($C4:5B70 onwards), one sixteen-byte slot each: Unconscious, Diamondized,
     // Paralyzed, Nauseous, Poisoned, Sunstroke, Sniffling, Mashroomized, Possessed, Homesick. The retail code
@@ -114,24 +141,6 @@ public sealed class TextWindow
     // the small bullet the line starts with.
     private const int PsiInfoPromptText = 0xC45B4D, PsiInfoPromptLength = 35;
 
-    // The PSI info screen: the character's powers of the kind being looked at in a box on the right, four to
-    // a page, and the cartridge's own description of the power the cursor is on below them. The retail writes
-    // the name of a power at the left of the box and the mark of its level in a column at the right, with the
-    // cursor right before that mark.
-    //
-    // The geometry comes from the two pictures of the retail screens in Nintendo's guide, which agree with
-    // each other: the list box runs from x=99 to x=249, the name of a power is written eight pixels inside its
-    // left frame, and the mark of the level stands in a column of its own with the cursor right in front of it.
-    // The guide's pictures are its own drawings, so the scale was pinned on the cartridge's own font: the
-    // advance of the letters of "Lifeup" (twenty-six pixels) and the width of the cash window (sixty-two).
-    private const int PsiInfoListRows = 4;
-    private const int PsiInfoListTop = 42;
-    private const int PsiInfoBoxLeft = 99, PsiInfoBoxRight = 249;
-    private const int PsiInfoNameX = 107;
-    private const int PsiInfoMarkX = 189;
-    private const int PsiInfoTargetLeft = 9, PsiInfoTargetRight = 94;
-    private const int PsiInfoTextLeft = 24, PsiInfoTextRight = 232;
-    private const int PsiInfoTextTop = 116, PsiInfoTextRows = 5;
 
     // The overworld PSI menu: the character's own powers that can be used outside a battle, four to a page.
     // The retail writes the name of a power at the left of the box and the mark of its level in a column at
@@ -213,7 +222,7 @@ public sealed class TextWindow
     public void DrawIntroCaption(params string[] lines)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
         int totalHeight = lines.Length * 18;
         int startY = (224 - totalHeight) / 2;
         for (int i = 0; i < lines.Length; i++)
@@ -230,7 +239,7 @@ public sealed class TextWindow
     public void DrawCaption(params string[] lines)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
         int totalHeight = lines.Length * 16;
         int startY = (224 - totalHeight) / 2;
         for (int i = 0; i < lines.Length; i++)
@@ -247,7 +256,7 @@ public sealed class TextWindow
     public void DrawDialogue(string[] lines, int cursorLine = -1, bool showPrompt = false)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         DrawFrame(DialogueLeft, DialogueTop, DialogueRight, DialogueBottom, ref tile);
 
@@ -308,7 +317,7 @@ public sealed class TextWindow
         int activeIndex)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // Top battle box (up to 4 lines).
         int displayLines = Math.Clamp(topLines.Length, 1, 4);
@@ -355,7 +364,7 @@ public sealed class TextWindow
         int activeIndex)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // The window is as wide as the columns the character has commands in.
         int columns = 0;
@@ -440,7 +449,7 @@ public sealed class TextWindow
         IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         DrawCommandWindows(commands, cursorIndex, money, ref tile);
 
@@ -611,7 +620,7 @@ public sealed class TextWindow
     public void DrawShopList(string[] itemNames, int[] prices, int cursorLine, int cash)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // Top-right cash box ($).
         DrawFrame(160, 8, 247, 36, ref tile);
@@ -647,7 +656,7 @@ public sealed class TextWindow
     public void DrawAmountPrompt(int amount)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
         int left = 80, right = 175, top = 108, bottom = 140;
         DrawFrame(left, top, right, bottom, ref tile);
         string text = amount.ToString();
@@ -674,7 +683,7 @@ public sealed class TextWindow
         int? effectiveLuck = null)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         DrawFrame(0, 0, 255, 115, ref tile);
 
@@ -745,67 +754,59 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws the retail PSI info screen, in the shape Nintendo's guide shows it: the character's name and the
-    /// kind of power they are looking at along the top, what the power the cursor is on aims at and what it
-    /// costs in a box on the left, the character's own powers of that kind in a box on the right, and the
-    /// cartridge's own description of that power along the bottom.
+    /// Draws the retail's PSI info screen, the one the status sheet's own line opens: the whole screen stands
+    /// in a window of its own, the window of the kinds of power stands in the top left of it with the window of
+    /// the powers of the kind that is chosen beside it, the box of what the chosen power aims at and what it
+    /// costs stands over the lower part of the window of the kinds when the cursor is on a power, and the
+    /// cartridge's own description of the power stands in a window below them.
     /// </summary>
     public void DrawPsiInfoSheet(
-        State.CharacterState ch,
-        IReadOnlyList<string> psiNames,
+        IReadOnlyList<string> kindNames,
+        int kindCursor,
+        IReadOnlyList<Battle.PsiPower> powers,
         int cursorIndex,
-        IReadOnlyList<string> description,
-        string categoryName,
+        bool cursorArrow,
         string targetText,
         string ppCostLabel,
-        int ppCost)
+        int ppCost,
+        IReadOnlyList<string> description,
+        IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
-        DrawFrame(9, 12, 249, 207, ref tile);
+        // The window the whole screen stands in.
+        DrawFrame(PsiInfoMainLeft, PsiInfoMainTop, PsiInfoMainRight, PsiInfoMainBottom, ref tile);
 
-        // The name, and the kind of power in a tab beside it.
-        DrawString($"{ch.Name}", 22, 18, palette: 0, ref tile);
-        int tabLeft = 26 + Measure(ch.Name);
-        DrawFrame(tabLeft, 14, tabLeft + Measure(categoryName) + 8, 30, ref tile);
-        DrawString(categoryName, tabLeft + 4, 16, palette: 0, ref tile);
+        DrawPsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel, ppCost,
+            PsiInfoKindBottom, ref tile);
 
-        // What the power aims at, and what it costs, in a box on the left.
-        DrawFrame(PsiInfoTargetLeft, 36, PsiInfoTargetRight, 76, ref tile);
-        DrawString(targetText, PsiInfoTargetLeft + 6, 40, palette: 0, ref tile);
-        DrawString($"{ppCostLabel}  {ppCost}", PsiInfoTargetLeft + 6, 58, palette: 0, ref tile);
-
-        // The powers of that kind, four to a page, the cursor's own always in sight.
-        DrawFrame(PsiInfoBoxLeft, 36, PsiInfoBoxRight, 108, ref tile);
-        int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - PsiInfoListRows));
-        int count = Math.Min(PsiInfoListRows, psiNames.Count - start);
-        for (int i = 0; i < count; i++)
+        // The cartridge's own description of the power stands in a window below the two, but only once the
+        // cursor is on a power: the retail leaves the lower part of the screen empty while the cursor is on
+        // the kinds.
+        if (kindCursor < 0)
         {
-            int y = PsiInfoListTop + i * 16;
-            string entry = psiNames[start + i];
-            DrawPowerName(entry, PsiInfoNameX, y, ref tile);
-            DrawPowerMark(entry, PsiInfoMarkX, y, ref tile);
-            if (start + i == cursorIndex) DrawCursor(PsiInfoMarkX - MarkCursorGap, y + 3, ref tile);
-        }
-
-        // The description of the power the cursor is on, wrapped to the width the window leaves.
-        DrawFrame(9, 112, 249, 202, ref tile);
-        int textLeft = PsiInfoTextLeft;
-        int textWidth = PsiInfoTextRight - textLeft;
-
-        int line = 0;
-        foreach (string paragraph in description)
-        {
-            foreach (string wrapped in Wrap(paragraph, textWidth))
+            DrawFrame(PsiInfoMainLeft, PsiInfoDescriptionTop, PsiInfoMainRight, PsiInfoMainBottom, ref tile);
+            int line = 0;
+            foreach (string paragraph in description)
             {
+                // The retail's own text hangs the lines that follow a line beginning with the bullet under the
+                // text that follows the bullet, so the words of the line stand where the bullet stands.
+                int indent = paragraph.StartsWith("@") ? Measure("@") : 0;
+                bool first = true;
+                foreach (string wrapped in Wrap(paragraph, PsiInfoTextRight - PsiInfoTextLeft, indent))
+                {
+                    if (line >= PsiInfoTextRows) break;
+                    DrawString(wrapped, PsiInfoTextLeft + (first ? 0 : indent),
+                        PsiInfoTextTop + line * PsiRowPitch, palette: 0, ref tile);
+                    first = false;
+                    line++;
+                }
                 if (line >= PsiInfoTextRows) break;
-                DrawString(wrapped, textLeft, PsiInfoTextTop + line * 16, palette: 0, ref tile);
-                line++;
             }
-            if (line >= PsiInfoTextRows) break;
         }
 
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
@@ -827,7 +828,7 @@ public sealed class TextWindow
         IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // The retail keeps the command window and the cash window on the screen under the PSI menu it opens
         // from the command window, so both are drawn here as well.
@@ -865,44 +866,90 @@ public sealed class TextWindow
     /// <summary>
     /// Draws EarthBound's retail battle PSI menu: the window of the kinds of power on the left and the
     /// window of the powers of the kind that is chosen on the right, both with the retail's own frame and
-    /// both on the screen at the same time, and the bottom rolling HP/PP party cards.
+    /// both on the screen at the same time, the box of what the chosen power aims at and what it costs over
+    /// the lower part of the window of the kinds when the cursor is on a power, and the bottom rolling HP/PP
+    /// party cards.
     /// </summary>
     public void DrawBattlePsiMenu(
         IReadOnlyList<string> kindNames,
         int kindCursor,
-        IReadOnlyList<string> psiNames,
+        IReadOnlyList<Battle.PsiPower> powers,
         int cursorIndex,
         bool cursorArrow,
+        string targetText,
+        string ppCostLabel,
+        int ppCost,
         IReadOnlyList<State.CharacterState> party,
         int activeIndex)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
-        // The kinds of power a battle can use, in the window on the left.
-        DrawFrame(BattlePsiKindLeft, BattlePsiTop, BattlePsiKindRight, BattlePsiBottom, ref tile);
-        for (int i = 0; i < kindNames.Count; i++)
-        {
-            int y = BattlePsiRowTop + i * BattlePsiRowPitch;
-            DrawString(kindNames[i], BattlePsiKindX, y, palette: 0, ref tile);
-            if (i == kindCursor) DrawBattlePsiCursor(BattlePsiKindX, y, cursorArrow, ref tile);
-        }
-
-        // The powers of the kind that is chosen, in the window on the right.
-        DrawFrame(BattlePsiListLeft, BattlePsiTop, BattlePsiListRight, BattlePsiBottom, ref tile);
-        int start = Math.Clamp(cursorIndex - (BattlePsiRows - 1), 0, Math.Max(0, psiNames.Count - BattlePsiRows));
-        int count = Math.Min(BattlePsiRows, psiNames.Count - start);
-        for (int i = 0; i < count; i++)
-        {
-            int y = BattlePsiRowTop + i * BattlePsiRowPitch;
-            string entry = psiNames[start + i];
-            DrawPowerName(entry, BattlePsiNameX, y, ref tile);
-            DrawPowerMark(entry, BattlePsiMarkX, y, ref tile);
-            if (start + i == cursorIndex) DrawBattlePsiCursor(BattlePsiMarkX, y, cursorArrow, ref tile);
-        }
+        DrawPsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel, ppCost,
+            PsiKindBottom, ref tile);
 
         DrawPartyCards(party, activeIndex, ref tile);
         Upload();
+    }
+
+    /// <summary>
+    /// Draws the two windows the retail's PSI screens stand in: the window of the kinds of power on the left
+    /// and the window of the powers of the kind that is chosen on the right. The cursor is on the kinds when
+    /// <paramref name="kindCursor"/> is the kind it is on, and on the powers when it is -1: then the retail
+    /// draws the window of the kinds no deeper than the box of what the power aims at and what it costs, and
+    /// the box stands over the kinds under it, so only the kind that is chosen is left showing.
+    /// </summary>
+    private void DrawPsiWindows(
+        IReadOnlyList<string> kindNames,
+        int kindCursor,
+        IReadOnlyList<Battle.PsiPower> powers,
+        int cursorIndex,
+        bool cursorArrow,
+        string targetText,
+        string ppCostLabel,
+        int ppCost,
+        int kindBottom,
+        ref int tile)
+    {
+        bool onPower = kindCursor < 0;
+
+        // The kinds of power, in the window on the left.
+        DrawFrame(PsiKindLeft, PsiKindTop, PsiKindRight, onPower ? PsiKindShortBottom : kindBottom, ref tile);
+        for (int i = 0; i < kindNames.Count; i++)
+        {
+            int y = PsiRowTop + i * PsiRowPitch;
+            DrawString(kindNames[i], PsiKindX, y, palette: 0, ref tile);
+            if (!onPower && i == kindCursor) DrawBattlePsiCursor(PsiKindX, y, cursorArrow, ref tile);
+        }
+
+        // The powers of the kind that is chosen, in the window on the right.
+        DrawFrame(PsiListLeft, PsiListTop, PsiListRight, PsiListBottom, ref tile);
+        int start = Math.Clamp(cursorIndex - (PsiRows - 1), 0, Math.Max(0, powers.Count - PsiRows));
+        int count = Math.Min(PsiRows, powers.Count - start);
+        for (int i = 0; i < count; i++)
+        {
+            int y = PsiRowTop + i * PsiRowPitch;
+            DrawPowerRow(powers[start + i], PsiNameX, PsiMarkX, y, ref tile);
+            if (onPower && start + i == cursorIndex) DrawBattlePsiCursor(PsiMarkX, y, cursorArrow, ref tile);
+        }
+
+        if (!onPower) return;
+
+        // What the power aims at, and what it costs, in a box over the lower part of the window of the kinds.
+        DrawFrame(PsiTargetLeft, PsiTargetTop, PsiTargetRight, PsiTargetBottom, ref tile);
+        DrawString(targetText, PsiTargetTextX, PsiTargetTextTop, palette: 0, ref tile);
+        DrawString($"{ppCostLabel} {ppCost}", PsiTargetTextX, PsiCostTextTop, palette: 0, ref tile);
+    }
+
+    /// <summary>
+    /// Draws one row of the retail's PSI lists: the name of the power, and a mark for every level of it the
+    /// character has learned, the first of them in the column the retail keeps the marks in.
+    /// </summary>
+    private void DrawPowerRow(Battle.PsiPower power, int nameX, int markX, int y, ref int tile)
+    {
+        DrawString(power.Name, nameX, y, palette: 0, ref tile);
+        for (int i = 0; i < power.Marks.Length; i++)
+            DrawString(power.Marks[i].ToString(), markX + i * PsiMarkPitch, y, palette: 0, ref tile);
     }
 
     /// <summary>
@@ -918,7 +965,7 @@ public sealed class TextWindow
         string[] commands)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // The retail keeps the command window and the cash window on the screen under the item list it opens
         // from the command window, so both are drawn here as well.
@@ -977,20 +1024,29 @@ public sealed class TextWindow
         mark = entry[^1].ToString();
     }
 
-    /// <summary>Splits a line of text so that it fits the given width in the game's font.</summary>
-    private List<string> Wrap(string text, int width)
+    /// <summary>
+    /// Splits a line of text so that it fits the given width in the game's font. The retail's own text hangs
+    /// the lines that follow a line beginning with the bullet under the text that follows the bullet, so
+    /// <paramref name="indent"/> is the width of the bullet and the lines after the first are that much
+    /// narrower.
+    /// </summary>
+    private List<string> Wrap(string text, int width, int indent = 0)
     {
         var lines = new List<string>();
         if (text.Length == 0) { lines.Add(""); return lines; }
         var current = new StringBuilder();
-        foreach (char c in text)
+        int limit = width;
+        foreach (string word in text.Split(' '))
         {
-            if (Measure(current.ToString()) + Measure(c.ToString()) > width && current.Length > 0)
+            // The retail's own text breaks a line between the words, never inside one.
+            if (current.Length > 0 && Measure(current.ToString()) + Measure(" ") + Measure(word) > limit)
             {
                 lines.Add(current.ToString());
                 current.Clear();
+                limit = width - indent;
             }
-            current.Append(c);
+            if (current.Length > 0) current.Append(' ');
+            current.Append(word);
         }
         if (current.Length > 0) lines.Add(current.ToString());
         return lines;
@@ -1142,8 +1198,29 @@ public sealed class TextWindow
             {
                 if (c < 0 || c >= 32 || r < 0 || r >= 28) continue;
                 int cell = r * 32 + c;
-                _cellTile[cell] = SolidBlackTile;
-                _cellPalette[cell] = 1;
+                if (_cellTile[cell] < 0)
+                {
+                    _cellTile[cell] = SolidBlackTile;
+                    _cellPalette[cell] = 1;
+                }
+                else if (_cellTile[cell] >= FirstOwnTile)
+                {
+                    // The cell has a tile of its own — the frame of an earlier window, or its text. The
+                    // interior is black, so the tile is blacked out where it stands: giving the cell the
+                    // shared black tile instead would throw the tile away, and a screen with several
+                    // windows over one another runs out of tiles.
+                    FillSolidTile(_cellTile[cell], WindowBlack);
+                    _cellPalette[cell] = 1;
+                }
+                else if (_cellTile[cell] != SolidBlackTile)
+                {
+                    // One of the other shared tiles: the cell needs a tile of its own to be black.
+                    int fresh = tile++;
+                    if (fresh >= MaxTiles) return;
+                    FillSolidTile(fresh, WindowBlack);
+                    _cellTile[cell] = fresh;
+                    _cellPalette[cell] = 1;
+                }
             }
 
         // The frame: a black outline, a grey band, a white band and a grey band against the black interior.
@@ -1183,6 +1260,7 @@ public sealed class TextWindow
                 _tiles[offset] = ((colour >> plane) & 1) != 0 ? (byte)0xFF : (byte)0x00;
             }
     }
+
 
     private void Upload()
     {
