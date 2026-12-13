@@ -31,6 +31,43 @@ gamescope --backend headless -w 1024 -h 768 -- godot-dotnet --fixed-fps 60 --aud
 The install contracts need the player's cartridge **image**; they cannot run from an installation
 alone.
 
+## Checked against a recording of the retail game
+
+A recording of the retail game — a longplay or a tool-assisted run — is the only record of what the
+cartridge actually does on the screen, and `tools/reference` compares the port with one: every
+picture the port writes is looked up in the recording and compared with it pixel by pixel, and the
+whole attract sequence is matched frame by frame, which says both whether the pictures are the same
+and whether they happen at the same moment.
+
+```sh
+# Every frame of the attract sequence, one 256x224 RGBA picture after another.
+dotnet run --project tests/title/TitleContracts.csproj -c Release -- <installation> <capture> <frames>
+
+# The screens the port drew, against the recording.
+python3 tools/reference/compare.py --reference <recording> --port <capture> --out <differences>
+
+# The whole sequence, matched frame by frame.
+python3 tools/reference/compare.py --reference <recording> --start 0 --duration 80 --fps 60.0593 \
+    --sequence <frames>/attract.frames --out <differences>
+```
+
+The recording is compressed, so its colours are the retail's colours only to within a few steps; the
+comparison counts the pixels that differ by more than a tolerance and writes the two side by side
+with the differing pixels marked. What it has settled so far:
+
+- **The three boot logos are the retail's own, pixel for pixel.** Compared with the recording of the
+  US game, the Nintendo, APE and HALKEN logos differ in **no** pixel at all (0 of 57 344).
+- **The title screen is the retail's own.** Matched at the right moment, the title differs from the
+  recording in the same few units a compressed recording differs from the cartridge in (a mean of 6
+  per channel over the picture, all of it in the picture's dithered detail).
+- **The attract sequence now happens at the retail's moment.** The recording's fifteen flashes of
+  the opening picture are the port's own fifteen flashes, one for one, and the title's letters now
+  appear 14 frames (0.2 s) after the recording's, where they had appeared 88 frames early: the
+  screen stays black for 120 frames between the picture's fade to white and the title, as the
+  recording shows it (128 frames).
+- **The opening picture's finished picture is the retail's own** (a mean of 6 per channel, the same
+  as the recording's own noise), but the way it *appears* is not — see the gap below.
+
 ## What the guide's pictures are worth
 
 Nintendo's Player's Guide reproduces its screens as **redrawn art**, not as photographs of the
@@ -539,9 +576,21 @@ Ordered by how visible the difference is.
    the way the retail's does, and it offers only the destinations whose flag is set. What is still missing is
    the rest of that script, the town's own set-up: it calls into the cartridge's code bank ($A0 to $FF), which
    the installation deliberately does not keep, so the port takes only the part of the script it can reach.
-8. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
+8. **The opening picture arrives through a dither the port does not draw.** The retail does not fade
+   the picture's palette in evenly: the palette's colours come into place one after another, so the
+   picture's own dither (the picture is drawn with sixteen shades of every colour) shows as a
+   per-pixel speckle that resolves into the picture over some 730 frames. The recording shows the
+   picture's pixels wearing their neighbours' colours, a pattern that is the same from frame to
+   frame, and the picture clean again at the end. The port fades the whole palette at once, so the
+   picture comes up as a clean, evenly dim picture over 480 frames. The picture itself is the
+   retail's own — the cartridge's palette at $E1A9B7, with the same dither — and the finished
+   picture matches the recording to the recording's own noise; only the way it arrives differs. The
+   mechanism has not been found: a fade of the whole palette, a palette that arrives entry by entry,
+   a palette that rolls into place and a fade staggered entry by entry all fail to reproduce what
+   the recording shows.
+9. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
    onwards); the port restarts the attract instead.
-9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
+10. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
    rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
@@ -566,14 +615,14 @@ Ordered by how visible the difference is.
    cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
    say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
    cartridge ($D5:7AEC).
-10. **The battle command window is drawn in the player's window flavour.** The window's
+11. **The battle command window is drawn in the player's window flavour.** The window's
    interior is the border sub-palette's colour 15 and the port draws it that way; in the Plain
    flavour that is (16,16,16) black. The guide's battle window shows a dark maroon interior and
    its Poo window an orange frame, which are two *other* flavours — the third flavour's colour 15
    is exactly the (65,32,74) maroon — so a battle screen appears to take its window palette from
    the battle rather than from the player's window style. That battle palette entry has not been
    located yet, so the battle window keeps the player's flavour.
-11. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
+12. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
    are now ported (`WarAgainstGiygasScreen` loads battle background layer 295 from `$CA:DCA1` with
    palette cycling, distortion 114 interlaced HDMA wave, and SNES sub-screen colour addition over BG1,
    verified by `TitleContracts`). Also verified across Waves 1–4: retail 4bpp scrolling checkerboards on
@@ -585,7 +634,7 @@ Ordered by how visible the difference is.
    ally targeting (`ChooseAllyTarget`), miss/dodge (`$EF:76C8`/`$EF:76D8`), Poo `Mirror` transformation,
    3-hit Shield/Psychic Shield, rolling PP, `BattleBackgrounds` `cfg[13]` & vertical HDMA distortion,
    and 4-point Gaussian S-DSP / GAIN / 8-tap FIR echo / Pack 0 SFX audio.
-12. **[[vault:v1:e8d9ea00-fe34-4096-b983-dcdc0c051fef]] command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
+13. **[[vault:v1:e8d9ea00-fe34-4096-b983-dcdc0c051fef]] command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
    four commands — Use, Give, Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of
    the Goods window ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get
    Help! about them"). The port reads those four names from the cartridge and opens the same menu. Use is the
@@ -599,7 +648,7 @@ Ordered by how visible the difference is.
    items in two columns, while the port shows a line of names in a plain dialogue box. That picture is cut
    off at the bottom of the page, so whether the party cards stay on the screen while the list is open is
    not known.
-13. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
+14. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
    the port can hold.** The cartridge's words for the conditions are "colds, sunstroke, falling asleep,
    uncontrollable crying, and feeling strange", "being diamondized and paralysis" and the unconsciousness a
    herb wakes. The retail's status screen names ten conditions ($C4:5B70: Unconscious, Diamondized,
@@ -620,7 +669,7 @@ Ordered by how visible the difference is.
    behaviour — `$EF` for the wearable items, `$F0` for the charms, `$F9` for the food, `$01` for the key items,
    and one each for the medicines and the battle items, the Wet towel's being `$95` and the Bottle rocket's
    `$A3` — and the port already keys the battle item effects by them, so this part of the gap is closed.
-14. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
+15. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
    of the member the player is looking at, and the left and right buttons cycle the party, as Nintendo's
    guide says ("you are able to cycle through the characters in your party"), so any member may wear what
    the item's own mask (byte 28 of its row) allows that member to wear. The retail has two lines for a
@@ -630,7 +679,7 @@ Ordered by how visible the difference is.
    equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
-15. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
+16. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
    single-ally field PSI and `UseOnOthers` field items through ally target pickers).
@@ -654,11 +703,11 @@ Ordered by how visible the difference is.
    does: the wearables (the bats, the fry pans, the beams, the teddy bears) are kind 2, the charms and the
    pendants kind 1, the "Broken" items kind 0. The port reads this table now (`ItemTable.KindFor`), but the
    dispatcher's own choice of branch is still the port's own.
-16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
+17. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
    `CommandSpy` elemental weakness and held-present reporting.
-17. **The department store's stock list is still missing.** The shop's chatter is the cartridge's own now:
+18. **The department store's stock list is still missing.** The shop's chatter is the cartridge's own now:
    the lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
    flag and the address of the script that says it — "Hello. May I help you?", "Hello there!", "Hey dudes!
    It's summer!", "Hello, may I take your order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's
@@ -671,7 +720,7 @@ Ordered by how visible the difference is.
    the names are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI",
    "TKSyZyUTI" where the retail's words would be — and the encoding has not been found, so the port
    cannot show the stock names.
-18. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
+19. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
    the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
    player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.
    The script's registers are the retail's own as well — the item id comes back in the argument

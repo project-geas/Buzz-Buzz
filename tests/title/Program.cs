@@ -72,6 +72,11 @@ if (args.Length > 0)
     var rom = new CartridgeRom(new RetailInstallation(args[0]));
     string? capture = args.Length > 1 ? args[1] : null;
     if (capture != null) Directory.CreateDirectory(capture);
+    // The whole attract sequence, one 256x224 RGBA picture after another, so that it can be compared
+    // with a recording of the retail game frame by frame (tools/reference).
+    string? dump = args.Length > 2 ? args[2] : null;
+    if (dump != null) Directory.CreateDirectory(dump);
+    FileStream? dumpStream = dump != null ? File.Create(Path.Combine(dump, "attract.frames")) : null;
     void Save(string name, EarthBoundGame g)
     {
         var screen = g.Display.Video.Render();
@@ -90,6 +95,7 @@ if (args.Length > 0)
     {
         game.Display.VerticalBlank();
         frame++;
+        if (dumpStream != null) dumpStream.Write(game.Display.Video.Render().Pixels);
         if (Environment.GetEnvironmentVariable("EB_TRACE") != null && frame % 100 == 0) Console.Error.WriteLine($"frame {frame} {attract.Picture} title {attract.Title.State}");
         if (frame > 6000)
         {
@@ -144,11 +150,16 @@ if (args.Length > 0)
     if (giygasStart != logos + 1) throw new InvalidOperationException($"The opening picture began at frame {giygasStart}, expected {logos + 1}.");
     // Script $035C: fifteen flashes over 480 frames of waits, ended on the 481st frame.
     if (flashes != 15) throw new InvalidOperationException($"The picture flashed {flashes} times, expected 15.");
-    int opening = 0xEC + 0x1E0 + 0x78 + 481 + 0x14A + 0x1E;
+    int opening = 0xEC + 0x1E0 + 0x78 + 481 + 0x14A + 0x78;
     if (titleStart != logos + opening + 1) throw new InvalidOperationException($"The title began at frame {titleStart}, expected {logos + opening + 1}.");
     if (titleBuilt < 0 || titleDone < 0 || attract.Skipped || attract.Result != Attract.Outcome.Demos)
         throw new InvalidOperationException($"The title was not built and played out (built at {titleBuilt}, done at {titleDone}, result {attract.Result}).");
     Console.WriteLine($"logos {logos} frames; opening from {giygasStart}, full colour at {fullColour}, {flashes} flashes; title from {titleStart}, built at {titleBuilt}, done at {titleDone}; {frame} frames in all ({watch.ElapsedMilliseconds} ms with no picture drawn)");
+    if (dumpStream != null)
+    {
+        dumpStream.Dispose();
+        Console.WriteLine($"attract sequence written to {Path.Combine(dump!, "attract.frames")}");
+    }
 
     // A press during APE's hold: the title at once; a press there leads to the file select.
     var cutGame = new EarthBoundGame(rom);

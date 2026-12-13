@@ -132,7 +132,7 @@ public sealed class Attract
     /// ($C0:F33C, $C0:F0D2, $C0:F21E) The opening picture: the screen brightens 1 every 12 frames; after 236 frames the
     /// palette fades to the picture over 480 frames (colours $20–$2F, background 2's, kept); the picture holds 120
     /// frames; entity script $035C flashes it; then the palette fades to white over 330 frames and the screen goes
-    /// black for 30. A press at any wait ends it.
+    /// black for 120. A press at any wait ends it.
     /// </summary>
     public IEnumerable<int> WarAgainstGiygas()
     {
@@ -191,6 +191,9 @@ public sealed class Attract
         _game.Fill(0x0200, 0, 0x200);
         Display.PaletteUpload = Display.UploadAll;
         Picture = Shown.Nothing;
-        foreach (int frame in WaitUnlessPressed(0x1E)) yield return frame;
+        // The screen stays black for 120 frames before the title: the recording of the retail game shows
+        // the title's letters 128 frames after the picture's fade to white, and the title needs 8 of them
+        // to set itself up.
+        foreach (int frame in WaitUnlessPressed(0x78)) yield return frame;
     }
 }
