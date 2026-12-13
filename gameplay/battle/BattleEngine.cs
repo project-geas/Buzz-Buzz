@@ -220,6 +220,12 @@ public sealed class BattleEngine
     private int _enemyFlashFrames;
     private int _screenShakeFrames;
     private int _targetBlinkTick;
+
+    // The retail's battle command cursor blinks: it stands as a full arrow and then as a small dot, changing
+    // every tenth frame of the game's sixty frames a second.
+    private const int CommandCursorBlinkFrames = 10;
+    private int _commandCursorTick;
+    private int _commandCursorPhase;
     private string[] _message = Array.Empty<string>();
     private Phase _nextPhase;
 
@@ -441,6 +447,13 @@ public sealed class BattleEngine
 
         _backgrounds.StepFrame(display);
         _targetBlinkTick++;
+        _commandCursorTick++;
+        int commandCursorPhase = (_commandCursorTick / CommandCursorBlinkFrames) & 1;
+        if (commandCursorPhase != _commandCursorPhase)
+        {
+            _commandCursorPhase = commandCursorPhase;
+            if (_phase == Phase.ChooseCommand) DrawCommands();
+        }
         if (_enemyFlashFrames > 0) _enemyFlashFrames--;
         if (_screenShakeFrames > 0) _screenShakeFrames--;
         bool hideEnemyForFlash = _enemyFlashFrames > 0 && ((_enemyFlashFrames >> 1) & 1) == 1;
@@ -1697,7 +1710,7 @@ public sealed class BattleEngine
     {
         var actor = _state.Characters[CurrentCharIndex()];
         _window.DrawBattleCommandMenu(actor.Name, CommandNamesFor(actor.Id, ActingCharacterLeadsParty()), _cursor,
-            ActivePartyMembers(), _activePartyIndex);
+            (_commandCursorPhase & 1) == 0, ActivePartyMembers(), _activePartyIndex);
     }
 
     /// <summary>The retail name of a battle command, read from the cartridge's command table ($C4:9FE1).</summary>

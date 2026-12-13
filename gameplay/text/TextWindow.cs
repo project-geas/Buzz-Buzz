@@ -73,16 +73,22 @@ public sealed class TextWindow
     private const int DialogueTextLeft = 105, DialogueTextTop = 15, DialogueLinePitch = 16;
     private const int DialogueChoiceMark = 105, DialogueChoiceText = 109, DialogueLines = 3;
 
-    // The retail battle command window ($C2:35A0 onwards): its interior runs x=11..178 and y=8..50, the command
-    // grid is four columns by two rows with the columns forty-eight pixels apart (the retail code writes each
-    // command six cells to the right of the last), the two rows of commands are eighteen pixels apart, and the
-    // acting character's name is written into the window's top border.
+    // The retail battle command window ($C2:35A0 onwards), measured in a recording of the retail game at the
+    // game's own resolution: the window's frame runs x=8..175 and y=7..54, its commands stand in columns at
+    // x=24, x=72 and x=112 with the two rows sixteen pixels apart from y=15, and the acting character's name is
+    // written into the window's top border in the cartridge's tiny font.
+    //
+    // The retail's grid holds four columns of two commands, read left to right and then down, and the window is
+    // as wide as the columns the character has commands in: a character who leads the party has three columns,
+    // and a leader who has one of their own commands in the third column pushes Auto Fight and Run Away into a
+    // fourth, which no recording of the retail game shows.
     public const int BattleCommandColumns = 4;
     public const int BattleCommandSlots = BattleCommandColumns * 2;
-    private const int BattleCommandLeft = 7, BattleCommandTop = 4, BattleCommandRight = 182, BattleCommandBottom = 54;
-    private const int BattleCommandNameLeft = 21, BattleCommandNameX = 24, BattleCommandNameY = 1;
-    private const int BattleCommandColumnX = 23, BattleCommandColumnPitch = 48;
-    private const int BattleCommandRowY = 13, BattleCommandRowPitch = 18;
+    private const int BattleCommandLeft = 8, BattleCommandTop = 7, BattleCommandRight = 175, BattleCommandBottom = 54;
+    private static readonly int[] BattleCommandColumnX = { 24, 72, 112, 152 };
+    private const int BattleCommandWindowColumns = 3, BattleCommandColumnGap = 40;
+    private const int BattleCommandRowY = 15, BattleCommandRowPitch = 16;
+    private const int BattleCommandNameX = 24, BattleCommandNameY = 7, BattleCommandNameAdvance = 6;
 
     // The retail status names ($C4:5B70 onwards), one sixteen-byte slot each: Unconscious, Diamondized,
     // Paralyzed, Nauseous, Poisoned, Sunstroke, Sniffling, Mashroomized, Possessed, Homesick. The retail code
@@ -322,7 +328,7 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws EarthBound's retail battle command window: a three-column, two-row grid in the top left with the acting
+    /// Draws EarthBound's retail battle command window: the grid of commands in the top left with the acting
     /// character's name written into its top border, plus the bottom party HP/PP rolling cards, leaving the enemy and
     /// the wavy battle background unobstructed.
     /// </summary>
@@ -330,6 +336,7 @@ public sealed class TextWindow
         string actorName,
         IReadOnlyList<string> commands,
         int cursorIndex,
+        bool cursorArrow,
         IReadOnlyList<State.CharacterState> party,
         int activeIndex)
     {
@@ -337,30 +344,57 @@ public sealed class TextWindow
         int tile = SolidBlackTile + 1;
 
         // The window is as wide as the columns the character has commands in.
-        int columns = 1;
+        int columns = 0;
         for (int i = 0; i < commands.Count && i < BattleCommandSlots; i++)
             if (commands[i].Length > 0) columns = Math.Max(columns, i % BattleCommandColumns + 1);
-        int right = BattleCommandRight + (columns - 3) * BattleCommandColumnPitch;
+        if (columns < BattleCommandWindowColumns) columns = BattleCommandWindowColumns;
+        int right = BattleCommandRight + (columns - BattleCommandWindowColumns) * BattleCommandColumnGap;
 
         DrawFrame(BattleCommandLeft, BattleCommandTop, right, BattleCommandBottom, ref tile);
 
-        // The character's name is written into the window's top border, which is left open for it.
-        FillRect(BattleCommandNameLeft, BattleCommandTop, Measure(actorName) + 6, 4, WindowBlack, ref tile);
-        DrawString(actorName, BattleCommandNameX, BattleCommandNameY, palette: 0, ref tile);
+        // The character's name is written into the window's top border, which is left open for it: the border's
+        // three bands are cleared around the name, which is written in the cartridge's tiny font.
+        int nameWidth = actorName.Length * BattleCommandNameAdvance;
+        FillRect(BattleCommandNameX - 2, BattleCommandTop + 1, nameWidth + 4, 3, WindowBlack, ref tile);
+        DrawTinyString(actorName, BattleCommandNameX, BattleCommandNameY, ref tile, BattleCommandNameAdvance);
 
         for (int i = 0; i < commands.Count && i < BattleCommandSlots; i++)
         {
             if (commands[i].Length == 0) continue;
             int column = i % BattleCommandColumns;
             int row = i / BattleCommandColumns;
-            int x = BattleCommandColumnX + column * BattleCommandColumnPitch;
+            int x = BattleCommandColumnX[column];
             int y = BattleCommandRowY + row * BattleCommandRowPitch;
-            if (i == cursorIndex) DrawCursor(x - 6, y + 3, ref tile);
+            if (i == cursorIndex) DrawBattleCommandCursor(x, y, cursorArrow, ref tile);
             DrawString(commands[i], x, y, palette: 0, ref tile);
         }
 
         DrawPartyCards(party, activeIndex, ref tile);
         Upload();
+    }
+
+    /// <summary>
+    /// Draws the retail's battle command cursor: the arrow that stands to the left of the command the cursor is on.
+    /// The retail blinks it, so it is drawn either as the full arrow, four pixels wide and seven tall, or as the
+    /// small dot the arrow shrinks to.
+    /// </summary>
+    private void DrawBattleCommandCursor(int x, int y, bool arrow, ref int tile)
+    {
+        if (!arrow)
+        {
+            for (int row = 0; row < 2; row++)
+                for (int col = 0; col < 2; col++)
+                    SetPixel(x - 5 + col, y + 6 + row, TextWhite, palette: 0, ref tile);
+            return;
+        }
+        // The arrow points at the command: it stands six pixels to the left of the command's own line and three
+        // pixels below its top, and each row is one pixel shorter than the one above it until the middle.
+        for (int row = 0; row < 7; row++)
+        {
+            int wide = row < 3 ? row + 1 : 7 - row;
+            for (int col = 0; col < wide; col++)
+                SetPixel(x - 6 + col, y + 3 + row, TextWhite, palette: 0, ref tile);
+        }
     }
 
     /// <summary>
@@ -1167,7 +1201,8 @@ public sealed class TextWindow
 
     /// <summary>
     /// Draws a string in the tiny font the cartridge holds at $E1:11F9A: the four-pixel wide digits the retail
-    /// cash window writes its cents with.
+    /// cash window writes its cents with, and the six-pixel wide letters the retail writes a character's name in
+    /// the border of the battle command window with.
     /// </summary>
     private void DrawTinyString(string text, int x, int y, ref int tile, int advance = 4)
     {

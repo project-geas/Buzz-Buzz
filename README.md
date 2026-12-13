@@ -125,3 +125,10 @@ The party cards along the bottom of the screen are laid out in tiles: the panel 
 the cards seven tiles apart, and the row is centred on the screen's middle, so a row of n cards is
 7n - 2 tiles wide and its first panel starts at tile 16 - (7n - 2) / 2, the division rounding down.
 One member's card is at x=107, two at x=75 and x=131, three at x=51, x=107 and x=163.
+
+The retail's battle command window stands in the top left of the battle screen: its frame runs
+x=8..175 and y=7..54, its three columns of commands are at x=24, x=72 and x=112, the two rows are
+sixteen pixels apart from y=15, and the acting character's name is written into the top border in
+the cartridge's tiny font, its ink in rows 8..13, with the border's line interrupted for it. The
+cursor stands six pixels to the left of its command, as an arrow four pixels wide and seven tall
+that the retail blinks into a small dot, changing every tenth frame.

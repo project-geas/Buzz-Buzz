@@ -1670,7 +1670,57 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(12);
         File.WriteAllBytes(Path.Combine(capture, "battle-frank.rgba"), session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels);
         Step(2, pressed: EarthBoundGame.ButtonA); // Dismiss encounter banner -> retail 3-column battle command menu!
-        File.WriteAllBytes(Path.Combine(capture, "battle-command-menu.rgba"), session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels);
+        var commandPixels = session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels;
+        File.WriteAllBytes(Path.Combine(capture, "battle-command-menu.rgba"), commandPixels);
+
+        // The retail battle command window, measured in a recording of the retail game at the game's own
+        // resolution: the window's frame runs x=8..175 and y=7..54, the acting character's name is written into
+        // the top border in the cartridge's tiny font, and the commands stand in three columns at x=24, x=72 and
+        // x=112 with the two rows sixteen pixels apart from y=15.
+        bool CommandInk(int x, int y)
+        {
+            int at = (y * 256 + x) * 4;
+            return commandPixels[at] > 200 && commandPixels[at + 1] > 200 && commandPixels[at + 2] > 200;
+        }
+        (int Left, int Top, int Right, int Bottom) CommandInkBox(int x0, int x1, int y0, int y1)
+        {
+            int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                    if (CommandInk(x, y))
+                    {
+                        if (x < left) left = x;
+                        if (x > right) right = x;
+                        if (y < top) top = y;
+                        if (y > bottom) bottom = y;
+                    }
+            if (right < 0) throw new InvalidOperationException($"The battle command window has no ink in ({x0},{y0})-({x1},{y1}).");
+            return (left, top, right, bottom);
+        }
+        void ExpectCommandBox(int x0, int x1, int y0, int y1, int left, int top, int right, int bottom, string what)
+        {
+            var box = CommandInkBox(x0, x1, y0, y1);
+            if (box != (left, top, right, bottom))
+                throw new InvalidOperationException(
+                    $"The battle command window's {what} ink box is {box}, expected ({left},{top})-({right},{bottom}).");
+        }
+        if (!CommandInk(10, 30) || !CommandInk(173, 30) || !CommandInk(140, 9) || !CommandInk(140, 52))
+            throw new InvalidOperationException("The battle command window's frame is not where the retail puts it.");
+        if (CommandInk(12, 30) || CommandInk(171, 30))
+            throw new InvalidOperationException("The battle command window's interior is not empty.");
+        ExpectCommandBox(22, 49, 7, 14, 25, 8, 46, 13, "name");
+        if (CommandInk(22, 9) || CommandInk(49, 9))
+            throw new InvalidOperationException("The battle command window's top border is not open for the name.");
+        ExpectCommandBox(22, 60, 16, 27, 24, 18, 43, 25, "first command");
+        ExpectCommandBox(62, 105, 16, 27, 72, 18, 96, 25, "second command");
+        ExpectCommandBox(106, 168, 16, 27, 112, 18, 155, 27, "third command");
+        ExpectCommandBox(22, 60, 31, 43, 24, 34, 36, 41, "fourth command");
+        ExpectCommandBox(62, 105, 31, 43, 72, 34, 100, 41, "fifth command");
+        ExpectCommandBox(106, 168, 31, 43, 112, 34, 154, 43, "sixth command");
+        // The cursor stands to the left of the command it is on, as the retail's full arrow or as the dot the
+        // arrow shrinks to.
+        if (!CommandInk(19, 21) && !CommandInk(19, 18))
+            throw new InvalidOperationException("The battle command window's cursor is not where the retail puts it.");
 
         session.StartBattleGroup(450); // Titanic Ant + 2 Black Antoids (Giant Step boss, retail BG 170)
         Step(12);

@@ -267,9 +267,17 @@ between two things on the same screen); no absolute colour and no glyph shape is
 - The battle command menu: the command names come from the cartridge's own table at $C4:9FE1
   (Bash, Goods, Auto Fight, PSI, Defend, Pray, Shoot, Spy, Run Away, Mirror, Do Nothing), and the
   menu is laid out the way retail lays it out — a grid of four columns by two rows at the top left
-  with the acting character's name written into the window's top border, the columns forty-eight
-  pixels apart (the retail code writes each command six cells to the right of the last), the rows
-  eighteen pixels apart, and the cursor six pixels left of the chosen command. The first column
+  with the acting character's name written into the window's top border. The window's own place and
+  size were measured in a recording of the retail game at the game's own resolution: the frame runs
+  x=8..175 and y=7..54, the three columns a character who leads the party has stand at x=24, x=72
+  and x=112, the two rows are sixteen pixels apart from y=15, and the name is written in the
+  cartridge's tiny font at the first column's own x=24, its ink in rows 8..13, with the border's
+  line interrupted for it. The cursor stands six pixels to the left of the command it is on, as an
+  arrow four pixels wide and seven tall, and the retail blinks it between that arrow and the small
+  dot the arrow shrinks to, changing every tenth frame of the game's sixty frames a second. The
+  fourth column, which only a leader who has one of their own commands in the third column needs,
+  is in no recording of the retail game; the port puts it at x=152, forty pixels after the third
+  column, and makes the window forty pixels wider for it. The first column
   holds the character's own attack above their PSI or Spy, the second Goods above Defend, and the
   third the character's own command; the character who leads the party also has Auto Fight and Run
   Away, in the third column when it is free and in a fourth column when the character already has
@@ -278,8 +286,9 @@ between two things on the same screen); no absolute colour and no glyph shape is
   where the others have Bash and PSI; Poo has Mirror; and a Paula who leads, because Ness is
   unconscious, gains Auto Fight and Run Away as well. The sets are Nintendo's (guide, page 11) and
   the cells are the cartridge's ($C2:35F5 writes Bash, $C2:3660 Goods, $C2:3708 Auto Fight,
-  $C2:3784 Spy, $C2:37B8 PSI, $C2:37D9 Pray, $C2:3801 Mirror). `tests/world` asserts the sets
-  and the cursor's movement over the grid.
+  $C2:3784 Spy, $C2:37B8 PSI, $C2:37D9 Pray, $C2:3801 Mirror). `tests/world` asserts the sets,
+  the cursor's movement over the grid, and the window's own place, the name's place and the six
+  commands' places.
 - The retail PSI tables: the ability table at $D5:8A50 (52 entries of 15 bytes — the name
   index into $D5:8D7A, the tier byte, the action code, the ability's own id, the three
   per-character level gates at offsets 6, 7 and 8, the power level and the pointer to the
