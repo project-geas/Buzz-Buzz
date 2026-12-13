@@ -92,7 +92,7 @@ static bool HasVisiblePixels(byte[] rgba)
                 $"The cartridge's battle item-use branch showed {branchText.Length} lines: '{dispatcherText}'");
     }
 
-    // [[vault:v1:d1e2b9f3-d1e4-4e26-9b40-b0d0c4c1b3e1]] sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own chatter
+    // The Lucky sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own chatter
     // table at $C5:00E1, and the line whose flag the game has set.
     var chatter = new ShopChatter(rom);
     var chatterLines = chatter.Lines();
@@ -1126,9 +1126,9 @@ static bool HasVisiblePixels(byte[] rgba)
     if (capture != null)
         File.WriteAllBytes(Path.Combine(capture, "overworld-goods-give.rgba"), game.Display.Video.Render().Pixels);
     if (!session.ItemListMenu.IsOpen)
-        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command did not open the retail's own list window.");
+        throw new InvalidOperationException("Give command did not open the retail's own list window.");
     if (!session.ItemListMenu.IsPartyList)
-        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command opened the wrong list.");
+        throw new InvalidOperationException("Give command opened the wrong list.");
     Step(1, pressed: EarthBoundGame.ButtonDown); // Ness -> Paula
     Step(1, pressed: EarthBoundGame.ButtonA);    // give it to Paula
     Step(1);                                    // the menu acts on the pick

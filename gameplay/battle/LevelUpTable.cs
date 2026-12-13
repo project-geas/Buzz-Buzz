@@ -1,4 +1,4 @@
-// SPDX-[[vault:v1:9379a168-c95f-4c21-8903-d7fc1bd3559e]]: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 using System;
 
 namespace Wol.Games.EarthBound.Battle;
@@ -45,7 +45,7 @@ public static class LevelUpTable
     /// statistics — Offense, Defense, Speed, Guts, Vitality, IQ and Luck — and then the maximum hit points
     /// and the maximum psychic points.
     /// </summary>
-    /// <param name="characterId">The character (1 = [[vault:v1:8ab9e4b8-1d3a-4a01-b0e1-a0f5ed1e4d2b]], 2 = [[vault:v1:4ff2c645-1b62-4702-b71d-a2ea1d2a4a0f]], 3 = [[vault:v1:1d3f1a80-8b76-4d24-b6e0-a2e0eb2cbb2c]], 4 = [[vault:v1:ee5cd1fd-b2d1-4d15-9b8f-0d95c0b0f0e1]]).</param>
+    /// <param name="characterId">The character (1 = Ness, 2 = Paula, 3 = Jeff, 4 = Poo).</param>
     /// <param name="level">The level the character has reached (2 and up).</param>
     public static int[] GrowthFor(int characterId, int level)
     {
@@ -76,7 +76,7 @@ public static class LevelUpTable
     /// statistics grow on the levels the retail's own growth rows give: the Offense and the Defense grow
     /// most often, the Vitality and the IQ the least, and the Speed, the Guts and the Luck in between.
     /// </summary>
-    /// <param name="characterId">The character (1 = [[vault:v1:8ab9e4b8-1d3a-4a01-b0e1-a0f5ed1e4d2b]], 2 = [[vault:v1:4ff2c645-1b62-4702-b71d-a2ea1d2a4a0f]], 3 = [[vault:v1:1d3f1a80-8b76-4d24-b6e0-a2e0eb2cbb2c]], 4 = [[vault:v1:ee5cd1fd-b2d1-4d15-9b8f-0d95c0b0f0e1]]).</param>
+    /// <param name="characterId">The character (1 = Ness, 2 = Paula, 3 = Jeff, 4 = Poo).</param>
     /// <param name="level">The level the character has reached (2 and up).</param>
     /// <returns>The nine growth amounts, in the retail's own order.</returns>
     public static int[] Growth(int characterId, int level) => GrowthFor(characterId, level);

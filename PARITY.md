@@ -505,6 +505,15 @@ between two things on the same screen); no absolute colour and no glyph shape is
   is in both of them when the message scripts run; that is why the scripts can name the item before the swap
   and after it.
 
+- The town the party arrives in is the town whose flag the cartridge names. Each of the retail's town entry
+  scripts begins by raising that town's event flag ($D1 Onett, $D2 Twoson, $D3 Threed, $D5 Saturn Valley, $D6
+  Fourside, $D4 Winters, $D7 Summers, $D9 Scaraba, $D8 Dalaam, $DA Deep Darkness, $DB Tenda Village, $DC
+  Underworld, $254 Dusty Dunes), and the PSI Teleport table at $D5:789F names the same flags for the same
+  towns. The port's own list of the town scripts was in another order, so arriving in Fourside raised
+  Dalaam's flag and the teleport menu offered Dalaam instead of Fourside; the list follows the teleport
+  table's order now, and Saturn Valley's script is the area script at $EF:3A2E, which raises $D5 like the
+  others.
+
 ## Still different from retail
 
 Ordered by how visible the difference is.
@@ -685,7 +694,7 @@ Ordered by how visible the difference is.
    ally targeting (`ChooseAllyTarget`), miss/dodge (`$EF:76C8`/`$EF:76D8`), Poo `Mirror` transformation,
    3-hit Shield/Psychic Shield, rolling PP, `BattleBackgrounds` `cfg[13]` & vertical HDMA distortion,
    and 4-point Gaussian S-DSP / GAIN / 8-tap FIR echo / Pack 0 SFX audio.
-13. **[[vault:v1:e8d9ea00-fe34-4096-b983-dcdc0c051fef]] command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
+13. **The Goods command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
    four commands — Use, Give, Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of
    the Goods window ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get
    Help! about them"). The port reads those four names from the cartridge and opens the same menu. Use is the
