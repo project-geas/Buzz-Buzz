@@ -79,7 +79,7 @@ with the differing pixels marked. What it has settled so far:
   window a script opens to ask the player for an item — the one the Escargo Express opens when it
   says "You can take up to three things" — is a two-column list of at most fourteen items in a black
   window whose frame runs x=56..247 and y=7..133, with the member's name written into the top border
-  at x=73, the columns at x=72 and x=160, the rows sixteen pixels apart from y=18, and the cursor
+  at x=73, the columns at x=72 and x=160, the rows sixteen pixels apart from y=15, and the cursor
   five pixels to the left of the item it is on. The port drew that window at x=16..239, y=16..143
   with its columns at x=32 and x=136, which is the wrong place entirely; it is now the retail's.
 - **The cash window is the retail's width, and it shows the dollar sign.** In the recording the cash
@@ -93,10 +93,31 @@ with the differing pixels marked. What it has settled so far:
   recording the cards sit at the bottom of the screen, but not in one fixed column: with two members
   at x=72 and x=130, with one member at x=100 in one scene and at x=54 in another. The port draws them
   at x=16.
-- **The field dialogue window is the retail's shape but not its width.** The recording shows the
-  dialogue box anchored to the right of the screen and as wide as its text: its frame at x=83..247 in
-  one scene, x=93..247 in another and x=97..250 in a third. The port draws one fixed width,
-  x=16..239, for every line.
+- **The field dialogue window is the retail's window, in the retail's place.** Measured in the
+  recording at its own resolution, the dialogue box's frame runs x=96..247 and y=7..70, its white
+  bands at x=98 and x=245 and at y=9 and y=68, the text is written at x=105 with the lines sixteen
+  pixels apart from y=15, and a line the player can choose carries the retail's own round mark at
+  x=105 before its text at x=109. The box is the same size however many lines it holds and shows the
+  last three of them, so a longer message scrolls. The port drew one fixed width, x=16..239, at the
+  top of the screen; it is now the retail's.
+- **The console's first visible line is its line 1.** A background layer's line N is shown on the
+  visible line N - 1, so a pixel that belongs on the visible line y goes in the layer's line y + 1.
+  The retail's own code writes its windows that way; the port's windows are the port's own drawing
+  and now do the same. The file select screen already compensated for it (it packs its window's
+  pixels a line up, so the retail's file select is the port's, pixel for pixel) and the dialogue and
+  item windows did not, so every window was a line high and the text in it was a line high with it.
+  The windows now compensate where they draw, and the dialogue window and the member's item list are
+  the retail's own, measured in the recording: the dialogue frame's white bands at rows 9 and 68 and
+  the item list's at row 9, the dialogue's at columns 98 and 245 and the item list's at 58 and 245,
+  the dialogue's first line of text at row 15 and the item list's at 15 as well.
+- **The overworld map and the battle background are where the retail puts them.** Both are the
+  cartridge's own: the map is decoded from the cartridge and written into BG2's tilemap with the
+  camera's own scroll, and the battle background is copied out of $CA into BG2 as the cartridge
+  holds it, so the console's first line falls where it falls in the retail. Against the recording,
+  the port's Fourside and the recording's Fourside stand on the same screen lines: the strongest
+  alignment is at no shift at all, in the left, middle and right thirds of the screen alike. The
+  retail's battle background stands still between frames too — only its palette cycle and its wave
+  distortion move — where the port used to drift it with a sine of its own.
 
 ## What the guide's pictures are worth
 

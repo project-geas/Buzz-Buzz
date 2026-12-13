@@ -108,4 +108,11 @@ bandwidth, so a shorter English playthrough is used instead and scanned a frame 
 ffmpeg -nostdin -v error -i <recording> -vf fps=1,scale=256:224 -q:v 5 -f image2 -y frames/f%05d.jpg
 # One frame of the recording at its own size, for measuring a window's place on the screen.
 ffmpeg -nostdin -v error -ss <seconds> -i <recording> -t 8 -vf fps=5 -q:v 2 -f image2 -y frames/g%04d.jpg
+
 ```
+
+Measure a window in the recording at the recording's own size and convert: the recording is 320x240
+for the game's 256x224, so a video column is a game column times 1.25 and a video row a game row
+times 240/224. The console's first visible line is its line 1, so a background layer's line N is
+shown on the visible line N - 1: a window the port draws is compared with the line the code names
+for it, plus one.

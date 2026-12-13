@@ -512,6 +512,8 @@ public sealed class FileSelect
                 for (int y = 0; y < 8; y++)
                     for (int x = 0; x < 8; x++)
                     {
+                        // The console's first visible line is its line 1, so the layer's line is the
+                        // visible line + 1: the window's pixels are packed one line up.
                         int line = row * 8 - 1 + y;
                         int colour = line < top || line > bottom ? 0 : pixels[(line - top) * width + (column * 8 + x - WindowLeft)];
                         SetTilePixel(_windowTiles, at, x, y, colour);

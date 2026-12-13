@@ -207,12 +207,13 @@ public sealed class BattleBackgrounds
         if (_loadedLayer < 0) return;
 
         _scrollTick++;
-        int sx = (_scrollTick / 2) & 0xFF;
-        int sy = ((int)(Math.Sin(_scrollTick * 0.04) * 12)) & 0xFF;
-        display.Video.HorizontalScroll[1] = sx;
-        display.Video.VerticalScroll[1] = sy;
-        display.Sprites.Scroll[2] = (ushort)sx;
-        display.Sprites.Scroll[3] = (ushort)sy;
+        // The retail's battle background stands still: in the recording the background of a battle is the
+        // same picture in the next frame, and only the palette cycle and the wave distortion move. BG2's
+        // scroll registers therefore stay at zero.
+        display.Video.HorizontalScroll[1] = 0;
+        display.Video.VerticalScroll[1] = 0;
+        display.Sprites.Scroll[2] = 0;
+        display.Sprites.Scroll[3] = 0;
 
         if (_cycleType != 0 && _cycleSpeed > 0 && _cycleEnd > _cycleStart && _cycleEnd < 16)
         {
@@ -341,8 +342,9 @@ public sealed class BattleBackgrounds
     private void BlendLayer2(byte[] rgba256x224)
     {
         if (_layer2Indices == null) return;
-        int sx2 = (-_scrollTick / 2) & 0xFF;
-        int sy2 = ((int)(Math.Cos(_scrollTick * 0.03) * 10)) & 0xFF;
+        // The second layer stands still with the first one: the retail does not drift it either.
+        const int sx2 = 0;
+        const int sy2 = 0;
         Span<byte> palR = stackalloc byte[16];
         Span<byte> palG = stackalloc byte[16];
         Span<byte> palB = stackalloc byte[16];

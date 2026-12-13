@@ -38,8 +38,8 @@ public sealed class TextWindow
     // at x=17, fifty-seven pixels apart and just above the bottom edge.
     private const int PartyCardHeight = 69;
     private const int PartyPanelInset = 8, PartyPanelTop = 8, PartyPanelHeight = 53;
-    private const int BattlePartyCardTop = 166, BattlePartyCardLeft = 15, BattlePartyCardWidth = 58, BattlePartyCardPitch = 60, PartyCardPopUp = 9;
-    private const int OverworldPartyCardTop = 155, OverworldPartyCardLeft = 16, OverworldPartyCardWidth = 56, OverworldPartyCardPitch = 57;
+    private const int BattlePartyCardTop = 165, BattlePartyCardLeft = 15, BattlePartyCardWidth = 58, BattlePartyCardPitch = 60, PartyCardPopUp = 9;
+    private const int OverworldPartyCardTop = 154, OverworldPartyCardLeft = 16, OverworldPartyCardWidth = 56, OverworldPartyCardPitch = 57;
 
     // The retail overworld command window and the cash window below it, measured from a retail screen: the
     // command window's interior runs x=13..108, y=14..68, its columns of three start at x=24 and x=73 with the
@@ -48,8 +48,17 @@ public sealed class TextWindow
     // box is fifty pixels wide, its frame running x=9..59 and y=81..108, with the dollars ending at x=56.
     private const int CommandWindowLeft = 9, CommandWindowTop = 10, CommandWindowRight = 112, CommandWindowBottom = 72;
     private const int CommandColumnLeft = 24, CommandColumnRight = 73, CommandRowTop = 17, CommandRowPitch = 16;
-    private const int CashWindowLeft = 9, CashWindowTop = 82, CashWindowRight = 59, CashWindowBottom = 108;
+    private const int CashWindowLeft = 9, CashWindowTop = 81, CashWindowRight = 59, CashWindowBottom = 108;
     private const int CashTextRight = 56, CashTextTop = 88;
+
+    // The retail's dialogue window, measured from a recording of the retail game: the white band of its
+    // frame runs x=98..245 and y=9..68, so the window itself is x=96..247 and y=7..70, and it is the
+    // same size however many lines it holds. The text is written at x=105 with the lines sixteen pixels
+    // apart from y=15, and a line the player can choose has the retail's own round mark before it at
+    // x=105, with the line's text four pixels further right at x=109.
+    private const int DialogueLeft = 96, DialogueTop = 7, DialogueRight = 247, DialogueBottom = 70;
+    private const int DialogueTextLeft = 105, DialogueTextTop = 15, DialogueLinePitch = 16;
+    private const int DialogueChoiceMark = 105, DialogueChoiceText = 109, DialogueLines = 3;
 
     // The retail battle command window ($C2:35A0 onwards): its interior runs x=11..178 and y=8..50, the command
     // grid is four columns by two rows with the columns forty-eight pixels apart (the retail code writes each
@@ -204,21 +213,34 @@ public sealed class TextWindow
     {
         BeginBuild();
         int tile = SolidBlackTile + 1;
-        int displayLines = Math.Clamp(lines.Length, 1, 4);
-        int left = 16, right = 239;
-        int top = 16;
-        int bottom = top + displayLines * 16 + 15;
 
-        DrawFrame(left, top, right, bottom, ref tile);
+        DrawFrame(DialogueLeft, DialogueTop, DialogueRight, DialogueBottom, ref tile);
 
-        // Draw text lines (sub-palette 0) over the interior.
-        for (int i = 0; i < lines.Length && i < 4; i++)
-            DrawString(lines[i], left + 16, top + 8 + i * 16, palette: 0, ref tile);
+        // The retail's window holds three lines and shows the last of them, so a longer message scrolls.
+        int first = Math.Max(0, lines.Length - DialogueLines);
+        bool choices = cursorLine >= 0;
+        for (int i = first; i < lines.Length; i++)
+        {
+            int row = i - first;
+            int y = DialogueTextTop + row * DialogueLinePitch;
+            if (choices)
+            {
+                // The round mark the retail puts before a line the player can choose.
+                for (int dy = 1; dy <= 4; dy++)
+                    for (int dx = dy <= 2 ? 2 - dy : dy - 3; dx <= (dy <= 2 ? 1 + dy : 4 - dy); dx++)
+                        SetPixel(DialogueChoiceMark + dx, y + dy + 3, TextWhite, palette: 0, ref tile);
+                DrawString(lines[i], DialogueChoiceText, y, palette: 0, ref tile);
+            }
+            else
+            {
+                DrawString(lines[i], DialogueTextLeft, y, palette: 0, ref tile);
+            }
+        }
 
         if (cursorLine >= 0 && cursorLine < 4)
         {
-            int cx = left + 8;
-            int cy = top + 8 + cursorLine * 16 + 3;
+            int cx = DialogueTextLeft - 8;
+            int cy = DialogueTextTop + (cursorLine - first) * DialogueLinePitch + 3;
             for (int row = 0; row < 8; row++)
             {
                 int white = Math.Min(row, 7 - row);
@@ -229,8 +251,8 @@ public sealed class TextWindow
         else if (showPrompt)
         {
             // Small downward triangle prompt at bottom-right of the window.
-            int px = right - 14;
-            int py = bottom - 10;
+            int px = DialogueRight - 14;
+            int py = DialogueBottom - 10;
             for (int row = 0; row < 4; row++)
                 for (int col = row; col < 7 - row; col++)
                     SetPixel(px + col, py + row, TextWhite, palette: 0, ref tile);
@@ -820,7 +842,7 @@ public sealed class TextWindow
         // pixels to the left of the item it is on.
         DrawFrame(56, 7, 247, 133, ref tile);
         FillRect(70, 8, Measure(memberName) + 6, 8, WindowBlack, ref tile);
-        DrawString(memberName, 73, 8, palette: 0, ref tile);
+        DrawString(memberName, 73, 5, palette: 0, ref tile);
 
         // The retail keeps the cash window on the screen while the item list is open.
         DrawCashWindow(money, ref tile);
@@ -831,7 +853,7 @@ public sealed class TextWindow
             int col = i / 7;
             int row = i % 7;
             int x = col == 0 ? 72 : 160;
-            int y = 18 + row * 16;
+            int y = 15 + row * 16;
             if (i == cursorIndex) DrawCursor(x - 5, y + 3, ref tile);
             DrawString(itemNames[i], x, y, palette: 0, ref tile);
         }
@@ -1027,7 +1049,9 @@ public sealed class TextWindow
         // The interior is black: every cell it touches is filled with the shared solid black tile.
         int innerLeft = left + 4, innerTop = top + 4, innerRight = right - 4, innerBottom = bottom - 4;
         int col0 = innerLeft >> 3, col1 = innerRight >> 3;
-        int row0 = innerTop >> 3, row1 = innerBottom >> 3;
+        // The engine draws a background layer's tile row a line above the row the tilemap gives it, so
+        // the interior's black tiles are the ones that land on the lines inside the frame.
+        int row0 = (innerTop + 1) >> 3, row1 = (innerBottom + 1) >> 3;
         for (int r = row0; r <= row1; r++)
             for (int c = col0; c <= col1; c++)
             {
@@ -1151,7 +1175,11 @@ public sealed class TextWindow
     private void SetPixel(int x, int y, int colour, byte palette, ref int tile)
     {
         if (x < 0 || x >= 256 || y < 0 || y >= 224) return;
-        int col = x >> 3, row = y >> 3;
+        // The console's first visible line is its line 1, so a background layer's line N is shown on the
+        // visible line N - 1: a pixel that belongs on the visible line y goes in the layer's line y + 1.
+        // The retail's own window code puts its pixels there, and so does this.
+        int line = y + 1;
+        int col = x >> 3, row = line >> 3;
         int cell = row * 32 + col;
         if (_cellTile[cell] < 0)
         {
@@ -1168,7 +1196,7 @@ public sealed class TextWindow
             _cellTile[cell] = fresh;
         }
         int at = _cellTile[cell] * 32;
-        int px = x & 7, py = y & 7;
+        int px = x & 7, py = line & 7;
         for (int plane = 0; plane < 4; plane++)
         {
             int offset = plane < 2 ? at + py * 2 + plane : at + 16 + py * 2 + plane - 2;
