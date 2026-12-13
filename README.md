@@ -116,3 +116,7 @@ for the game's 256x224, so a video column is a game column times 1.25 and a vide
 times 240/224. The console's first visible line is its line 1, so a background layer's line N is
 shown on the visible line N - 1: a window the port draws is compared with the line the code names
 for it, plus one.
+
+A window's frame is four pixels wide, and the rings are the same all the way round: a black
+outline, a grey band, the white band and a grey line against the black interior. The white band is
+the one to measure — the window runs from the pixel before the white band to the pixel after it.

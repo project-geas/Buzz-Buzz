@@ -749,7 +749,7 @@ public sealed class OverworldMenu
                 if (slots.Count == 0) { _window.DrawDialogue(new[] { _items.EmptyListName() }, showPrompt: true); break; }
                 var names = new string[slots.Count];
                 for (int i = 0; i < slots.Count; i++) names[i] = _items.Read(member.Inventory[slots[i]]).Name;
-                _window.DrawGoodsMenu(member.Name, names, Math.Clamp(_subCursor, 0, slots.Count - 1), PartyMembers(), _state.Money);
+                _window.DrawGoodsMenu(member.Name, names, Math.Clamp(_subCursor, 0, slots.Count - 1), PartyMembers(), _state.Money, CommandLabels());
                 break;
             }
             case Page.GoodsAction:

@@ -75,20 +75,34 @@ with the differing pixels marked. What it has settled so far:
   [Pt. 1 of 2]" — the US game, eight hours forty, downloaded whole at 240p and scanned a frame a
   second. It covers Onett, Twoson, Threed, Fourside and the road to Summers, which is enough to
   compare the port's gameplay screens with the retail's.
+- **The overworld command window and the cash window are the retail's windows, in the retail's
+  places.** Measured in a recording of the retail game at the game's own resolution — a frame a
+  second, squeezed back to 256 by 224 — the command window's frame runs x=8..111 and y=7..70, its
+  two columns of three commands start at x=24 and x=72 with their rows sixteen pixels apart from
+  y=15, and the cursor is the retail's own small mark: a diamond three pixels wide and four pixels
+  tall, six pixels to the left of the command it is on. The cash window under it runs x=8..71 and
+  y=79..110; its dollars are written in the main font with their cell top at y=87 and end at x=56,
+  and the cents follow them in the tiny font with a line under them. The port's command window sat a
+  line low and a pixel wide of the retail's, and its cash box was twelve pixels too narrow, so the
+  money sat in a box with a wide empty margin beside it; both are now where the recording puts
+  them, the text and the cents included.
+- **The cash window shows the dollar sign.** The port never drew the "$" at all: the window's text
+  was written as an interpolated string whose first character was C#'s interpolation marker rather
+  than a character of the text, so the screen showed the number alone.
 - **The member's item list is now the retail's window, in the retail's place.** In the recording the
   window a script opens to ask the player for an item — the one the Escargo Express opens when it
   says "You can take up to three things" — is a two-column list of at most fourteen items in a black
-  window whose frame runs x=56..247 and y=7..133, with the member's name written into the top border
-  at x=73, the columns at x=72 and x=160, the rows sixteen pixels apart from y=15, and the cursor
-  five pixels to the left of the item it is on. The port drew that window at x=16..239, y=16..143
-  with its columns at x=32 and x=136, which is the wrong place entirely; it is now the retail's.
-- **The cash window is the retail's width, and it shows the dollar sign.** In the recording the cash
-  box's frame runs x=9..59 and y=81..108, with the dollars ending at x=56; the port's box was twelve
-  pixels wider, so the money sat in a box with a wide empty margin beside it. The port also never
-  drew the "$" at all: the window's text was written as an interpolated string whose first character
-  was C#'s interpolation marker rather than a character of the text, so the screen showed the number
-  alone. The retail's cash box also stays on the screen while the item list is open over it, and the
-  port's does now.
+  window whose frame runs x=56..247 and y=7..134, with the member's name written into the top border
+  in the tiny font, the columns at x=72 and x=160, the rows sixteen pixels apart from y=15, and the
+  cursor the retail's own small mark six pixels to the left of the item it is on. The port drew that
+  window at x=16..239, y=16..143 with its columns at x=32 and x=136, which is the wrong place
+  entirely; it is now the retail's. The retail also keeps the command window and the cash window on
+  the screen under the item list, and the port's does now.
+- **A window's frame is four pixels wide, and the port's is the retail's.** The recording shows the
+  frame's four rings from the outside in: a black outline, a grey band, the white band and a grey
+  line against the black interior. The guide's redrawn windows show three — a dark line with a
+  two-pixel white band — so the guide is a redraw and the recording is the game. The port draws the
+  same four rings in the same order, and the corners it rounds off match the recording's.
 - **The overworld party card is not in the port's place, and the retail's rule is not known.** In the
   recording the cards sit at the bottom of the screen, but not in one fixed column: with two members
   at x=72 and x=130, with one member at x=100 in one scene and at x=54 in another. The port draws them
@@ -617,8 +631,9 @@ Ordered by how visible the difference is.
    frame tiles in the ROM; the port draws its own frame, which is four pixels wide (black, grey,
    white, grey) where the guide's redrawn windows show three — a single dark line with a two-pixel
    white band. The guide is a redraw, so its frame is only a hint; the frame tiles themselves are
-   still to be found in the ROM. The overworld command window, the cash window and the naming
-   screen's three windows now sit where retail puts them, but their frames are still the port's.
+   still to be found in the ROM. The overworld command window, the cash window, the member's item
+   list and the naming screen's three windows now sit where retail puts them, but their frames are
+   still the port's own drawing rather than the cartridge's tiles.
 6. **The money is whole dollars.** Retail's cash window shows the dollars in the main font and the
    cents as smaller, raised digits beside them ("$1002" and a raised "00"), which the port now draws too — but
    the port's money is whole dollars, so the cents it draws are always "00" instead of retail's "25".

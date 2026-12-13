@@ -41,15 +41,20 @@ public sealed class TextWindow
     private const int BattlePartyCardTop = 165, BattlePartyCardLeft = 15, BattlePartyCardWidth = 58, BattlePartyCardPitch = 60, PartyCardPopUp = 9;
     private const int OverworldPartyCardTop = 154, OverworldPartyCardLeft = 16, OverworldPartyCardWidth = 56, OverworldPartyCardPitch = 57;
 
-    // The retail overworld command window and the cash window below it, measured from a retail screen: the
-    // command window's interior runs x=13..108, y=14..68, its columns of three start at x=24 and x=73 with the
-    // rows sixteen pixels apart, and the cash window's interior runs x=13..67, y=86..104.
-    // The cash window's width is the recording's, not the guide's: in a recording of the retail game the cash
-    // box is fifty pixels wide, its frame running x=9..59 and y=81..108, with the dollars ending at x=56.
-    private const int CommandWindowLeft = 9, CommandWindowTop = 10, CommandWindowRight = 112, CommandWindowBottom = 72;
-    private const int CommandColumnLeft = 24, CommandColumnRight = 73, CommandRowTop = 17, CommandRowPitch = 16;
-    private const int CashWindowLeft = 9, CashWindowTop = 81, CashWindowRight = 59, CashWindowBottom = 108;
-    private const int CashTextRight = 56, CashTextTop = 88;
+    // The retail overworld command window and the cash window below it, measured in a recording of the retail
+    // game at the game's own resolution: the command window's frame runs x=8..111 and y=7..70, the columns of
+    // three start at x=24 and x=72 and their rows are sixteen pixels apart from y=15, and the cash window's
+    // frame runs x=8..71 and y=79..110. The cash window's dollars are written in the main font with their cell
+    // top at y=87 and end at x=56; the cents follow them in the tiny font with a line under them.
+    private const int CommandWindowLeft = 8, CommandWindowTop = 7, CommandWindowRight = 111, CommandWindowBottom = 70;
+    private const int CommandColumnLeft = 24, CommandColumnRight = 72, CommandRowTop = 15, CommandRowPitch = 16;
+    private const int CashWindowLeft = 8, CashWindowTop = 79, CashWindowRight = 71, CashWindowBottom = 110;
+    private const int CashTextRight = 56, CashTextTop = 87;
+
+    // The retail's cursor in the field menus: the small mark the retail puts to the left of the command or the
+    // item the cursor is on. It is a mark three pixels wide and four pixels tall, and it stands six pixels to
+    // the left of the text and five pixels below the text's own line.
+    private const int FieldCursorLeft = 6, FieldCursorTop = 5;
 
     // The retail's dialogue window, measured from a recording of the retail game: the white band of its
     // frame runs x=98..245 and y=9..68, so the window itself is x=96..247 and y=7..70, and it is the
@@ -383,7 +388,7 @@ public sealed class TextWindow
             int row = i % 3;
             int x = col == 0 ? CommandColumnLeft : CommandColumnRight;
             int y = CommandRowTop + row * CommandRowPitch;
-            if (i == cursorIndex) DrawCursor(x - 6, y + 3, ref tile);
+            if (i == cursorIndex) DrawFieldCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
             DrawString(commands[i], x, y, palette: 0, ref tile);
         }
 
@@ -403,8 +408,8 @@ public sealed class TextWindow
         // digits beside them, the way it divides the money at $C3:EC40.
         string dollars = "$" + (money / 100).ToString();
         DrawString(dollars, CashTextRight - Measure(dollars), CashTextTop, palette: 0, ref tile);
-        DrawTinyString(Cents(money), CashTextRight, CashTextTop + 1, ref tile);
-        for (int x = CashTextRight; x <= CashTextRight + 7; x++) SetPixel(x, CashTextTop + 10, TextWhite, palette: 0, ref tile);
+        DrawTinyString(Cents(money), CashTextRight + 1, CashTextTop + 1, ref tile);
+        for (int x = CashTextRight + 2; x <= CashTextRight + 8; x++) SetPixel(x, CashTextTop + 10, TextWhite, palette: 0, ref tile);
     }
 
     /// <summary>
@@ -830,22 +835,23 @@ public sealed class TextWindow
         IReadOnlyList<string> itemNames,
         int cursorIndex,
         IReadOnlyList<State.CharacterState> party,
-        int money)
+        int money,
+        string[] commands)
     {
         BeginBuild();
         int tile = SolidBlackTile + 1;
 
-        // The retail's member's item list, measured from a recording of the retail game: the window is the
-        // one the Escargo Express opens when it asks what the player wants to take. Its frame runs x=56..247
-        // and y=7..133, the member's name is written into the top border at x=73, the two columns of seven
-        // start at x=72 and x=160, the rows are sixteen pixels apart from y=18, and the cursor sits five
-        // pixels to the left of the item it is on.
-        DrawFrame(56, 7, 247, 133, ref tile);
-        FillRect(70, 8, Measure(memberName) + 6, 8, WindowBlack, ref tile);
-        DrawString(memberName, 73, 5, palette: 0, ref tile);
+        // The retail keeps the command window and the cash window on the screen under the item list it opens
+        // from the command window, so both are drawn here as well.
+        DrawCommandWindows(commands, cursorIndex: -1, money, ref tile);
 
-        // The retail keeps the cash window on the screen while the item list is open.
-        DrawCashWindow(money, ref tile);
+        // The retail's member's item list, measured in a recording of the retail game at the game's own
+        // resolution: the window's frame runs x=56..247 and y=7..134, the member's name is written into the
+        // top border in the tiny font with its cell top at y=7, the two columns of seven start at x=72 and
+        // x=160, and the rows are sixteen pixels apart from y=15.
+        DrawFrame(56, 7, 247, 134, ref tile);
+        FillRect(60, 7, 38, 8, WindowBlack, ref tile);
+        DrawTinyString(memberName, 72, 7, ref tile, advance: 6);
 
         int count = Math.Min(14, itemNames.Count);
         for (int i = 0; i < count; i++)
@@ -854,7 +860,7 @@ public sealed class TextWindow
             int row = i % 7;
             int x = col == 0 ? 72 : 160;
             int y = 15 + row * 16;
-            if (i == cursorIndex) DrawCursor(x - 5, y + 3, ref tile);
+            if (i == cursorIndex) DrawFieldCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
             DrawString(itemNames[i], x, y, palette: 0, ref tile);
         }
 
@@ -1151,7 +1157,7 @@ public sealed class TextWindow
     /// Draws a string in the tiny font the cartridge holds at $E1:11F9A: the four-pixel wide digits the retail
     /// cash window writes its cents with.
     /// </summary>
-    private void DrawTinyString(string text, int x, int y, ref int tile)
+    private void DrawTinyString(string text, int x, int y, ref int tile, int advance = 4)
     {
         foreach (char c in text)
         {
@@ -1160,8 +1166,20 @@ public sealed class TextWindow
                 for (int col = 0; col < 8; col++)
                     if (_tinyFont.Ink(c, col, row))
                         SetPixel(x + col, y + row, TextWhite, palette: 0, ref tile);
-            x += 4;
+            x += advance;
         }
+    }
+
+    /// <summary>
+    /// Draws the retail's field cursor: the small mark the retail puts to the left of the command or the item
+    /// the cursor is on, a mark three pixels wide and four pixels tall.
+    /// </summary>
+    private void DrawFieldCursor(int x, int y, ref int tile)
+    {
+        for (int row = 0; row < 4; row++)
+            for (int col = 0; col < 3; col++)
+                if (row == 1 || row == 2 || col == 1)
+                    SetPixel(x + col, y + row, TextWhite, palette: 0, ref tile);
     }
 
     /// <summary>Fills a rectangle with one colour, pixel by pixel.</summary>
