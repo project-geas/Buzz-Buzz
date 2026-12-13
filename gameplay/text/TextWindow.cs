@@ -44,10 +44,12 @@ public sealed class TextWindow
     // The retail overworld command window and the cash window below it, measured from a retail screen: the
     // command window's interior runs x=13..108, y=14..68, its columns of three start at x=24 and x=73 with the
     // rows sixteen pixels apart, and the cash window's interior runs x=13..67, y=86..104.
+    // The cash window's width is the recording's, not the guide's: in a recording of the retail game the cash
+    // box is fifty pixels wide, its frame running x=9..59 and y=81..108, with the dollars ending at x=56.
     private const int CommandWindowLeft = 9, CommandWindowTop = 10, CommandWindowRight = 112, CommandWindowBottom = 72;
     private const int CommandColumnLeft = 24, CommandColumnRight = 73, CommandRowTop = 17, CommandRowPitch = 16;
-    private const int CashWindowLeft = 9, CashWindowTop = 82, CashWindowRight = 71, CashWindowBottom = 108;
-    private const int CashTextRight = 58, CashTextTop = 88;
+    private const int CashWindowLeft = 9, CashWindowTop = 82, CashWindowRight = 59, CashWindowBottom = 108;
+    private const int CashTextRight = 56, CashTextTop = 88;
 
     // The retail battle command window ($C2:35A0 onwards): its interior runs x=11..178 and y=8..50, the command
     // grid is four columns by two rows with the columns forty-eight pixels apart (the retail code writes each
@@ -364,10 +366,20 @@ public sealed class TextWindow
         }
 
         // The cash window sits under the command box, on the left.
+        DrawCashWindow(money, ref tile);
+    }
+
+    /// <summary>
+    /// Draws the retail's cash window: the box on the left that holds the money. The retail keeps the
+    /// window on the screen while other windows are open over it — the recording of the retail game shows
+    /// the cash box beside the member's item list — so every window the overworld opens draws it.
+    /// </summary>
+    private void DrawCashWindow(int money, ref int tile)
+    {
         DrawFrame(CashWindowLeft, CashWindowTop, CashWindowRight, CashWindowBottom, ref tile);
         // The retail's cash window shows the dollars in the main font and the cents as smaller, raised
         // digits beside them, the way it divides the money at $C3:EC40.
-        string dollars = $"${money / 100}";
+        string dollars = "$" + (money / 100).ToString();
         DrawString(dollars, CashTextRight - Measure(dollars), CashTextTop, palette: 0, ref tile);
         DrawTinyString(Cents(money), CashTextRight, CashTextTop + 1, ref tile);
         for (int x = CashTextRight; x <= CashTextRight + 7; x++) SetPixel(x, CashTextTop + 10, TextWhite, palette: 0, ref tile);
@@ -795,23 +807,32 @@ public sealed class TextWindow
         string memberName,
         IReadOnlyList<string> itemNames,
         int cursorIndex,
-        IReadOnlyList<State.CharacterState> party)
+        IReadOnlyList<State.CharacterState> party,
+        int money)
     {
         BeginBuild();
         int tile = SolidBlackTile + 1;
 
-        DrawFrame(16, 16, 239, 143, ref tile);
-        FillRect(25, 16, Measure(memberName) + 6, 4, WindowBlack, ref tile);
-        DrawString(memberName, 28, 13, palette: 0, ref tile);
+        // The retail's member's item list, measured from a recording of the retail game: the window is the
+        // one the Escargo Express opens when it asks what the player wants to take. Its frame runs x=56..247
+        // and y=7..133, the member's name is written into the top border at x=73, the two columns of seven
+        // start at x=72 and x=160, the rows are sixteen pixels apart from y=18, and the cursor sits five
+        // pixels to the left of the item it is on.
+        DrawFrame(56, 7, 247, 133, ref tile);
+        FillRect(70, 8, Measure(memberName) + 6, 8, WindowBlack, ref tile);
+        DrawString(memberName, 73, 8, palette: 0, ref tile);
+
+        // The retail keeps the cash window on the screen while the item list is open.
+        DrawCashWindow(money, ref tile);
 
         int count = Math.Min(14, itemNames.Count);
         for (int i = 0; i < count; i++)
         {
             int col = i / 7;
             int row = i % 7;
-            int x = col == 0 ? 32 : 136;
-            int y = 24 + row * 16;
-            if (i == cursorIndex) DrawCursor(x - 10, y + 3, ref tile);
+            int x = col == 0 ? 72 : 160;
+            int y = 18 + row * 16;
+            if (i == cursorIndex) DrawCursor(x - 5, y + 3, ref tile);
             DrawString(itemNames[i], x, y, palette: 0, ref tile);
         }
 
