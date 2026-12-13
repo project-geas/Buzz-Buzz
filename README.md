@@ -132,3 +132,10 @@ sixteen pixels apart from y=15, and the acting character's name is written into 
 the cartridge's tiny font, its ink in rows 8..13, with the border's line interrupted for it. The
 cursor stands six pixels to the left of its command, as an arrow four pixels wide and seven tall
 that the retail blinks into a small dot, changing every tenth frame.
+
+The retail's battle PSI menu is two windows side by side, both with their top at row 7 and their
+bottom at row 70: the window of the kinds of power runs x=32..95 and lists Offense, Recover and
+Assist at x=48 in rows sixteen pixels apart from y=15, and the window of the powers runs x=96..247
+and lists the powers of the kind that is chosen at x=104, in three rows sixteen pixels apart from
+y=15, with the mark of the level of each power at x=184. The arrow of the menu stands six pixels to
+the left of the line it points at and the retail blinks it into a small dot.

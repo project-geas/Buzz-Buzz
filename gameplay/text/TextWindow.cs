@@ -90,6 +90,20 @@ public sealed class TextWindow
     private const int BattleCommandRowY = 15, BattleCommandRowPitch = 16;
     private const int BattleCommandNameX = 24, BattleCommandNameY = 7, BattleCommandNameAdvance = 6;
 
+    // The retail's battle PSI menu, measured in a recording of the retail game at the game's own resolution:
+    // two windows side by side, both with their top at row 7 and their bottom at row 70. The window on the
+    // left runs x=32..95 and lists the kinds of power a battle can use at x=48, three rows sixteen pixels
+    // apart from y=15, with the retail's arrow six pixels to the left of the kind it is on. The window on
+    // the right runs x=96..247 and lists the powers of the kind that is chosen at x=104, with the mark of
+    // the level of each power at x=184 and the retail's arrow in front of that mark at x=178; it has no
+    // name in its border, and the two windows are on the screen at the same time.
+    private const int BattlePsiKindLeft = 32, BattlePsiKindRight = 95;
+    private const int BattlePsiListLeft = 96, BattlePsiListRight = 247;
+    private const int BattlePsiTop = 7, BattlePsiBottom = 70;
+    private const int BattlePsiKindX = 48, BattlePsiKindCursorX = 42;
+    private const int BattlePsiNameX = 104, BattlePsiMarkX = 184, BattlePsiCursorX = 178;
+    private const int BattlePsiRowTop = 15, BattlePsiRowPitch = 16, BattlePsiRows = 3;
+
     // The retail status names ($C4:5B70 onwards), one sixteen-byte slot each: Unconscious, Diamondized,
     // Paralyzed, Nauseous, Poisoned, Sunstroke, Sniffling, Mashroomized, Possessed, Homesick. The retail code
     // picks the slot the condition's number names ($C1:9822).
@@ -378,6 +392,23 @@ public sealed class TextWindow
     /// The retail blinks it, so it is drawn either as the full arrow, four pixels wide and seven tall, or as the
     /// small dot the arrow shrinks to.
     /// </summary>
+    /// <summary>
+    /// The cursor of the retail's battle PSI menu: the arrow that points at the kind or at the power, and
+    /// the small dot it shrinks to while it blinks. The arrow stands six pixels to the left of the line it
+    /// points at and three pixels below its top; the dot stands five pixels to the left and six below.
+    /// </summary>
+    private void DrawBattlePsiCursor(int x, int y, bool arrow, ref int tile)
+    {
+        if (!arrow)
+        {
+            for (int row = 0; row < 2; row++)
+                for (int col = 0; col < 2; col++)
+                    SetPixel(x - 5 + col, y + 6 + row, TextWhite, palette: 0, ref tile);
+            return;
+        }
+        DrawCursor(x - 6, y + 3, ref tile);
+    }
+
     private void DrawBattleCommandCursor(int x, int y, bool arrow, ref int tile)
     {
         if (!arrow)
@@ -832,40 +863,42 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws EarthBound's retail battle PSI menu: target and "PP Cost:" box in the top-left, the acting
-    /// character's power list with Greek level marks in the top-right (name written into the top border),
-    /// and the bottom rolling HP/PP party cards, leaving the enemy and battle background clear.
+    /// Draws EarthBound's retail battle PSI menu: the window of the kinds of power on the left and the
+    /// window of the powers of the kind that is chosen on the right, both with the retail's own frame and
+    /// both on the screen at the same time, and the bottom rolling HP/PP party cards.
     /// </summary>
     public void DrawBattlePsiMenu(
-        string actorName,
+        IReadOnlyList<string> kindNames,
+        int kindCursor,
         IReadOnlyList<string> psiNames,
         int cursorIndex,
-        string targetText,
-        string ppCostLabel,
-        int ppCost,
+        bool cursorArrow,
         IReadOnlyList<State.CharacterState> party,
         int activeIndex)
     {
         BeginBuild();
         int tile = SolidBlackTile + 1;
 
-        DrawFrame(FieldPsiTargetLeft, 10, FieldPsiTargetRight, 60, ref tile);
-        DrawString(targetText, FieldPsiTargetLeft + 6, 16, palette: 0, ref tile);
-        DrawString($"{ppCostLabel}  {ppCost}", FieldPsiTargetLeft + 6, 36, palette: 0, ref tile);
+        // The kinds of power a battle can use, in the window on the left.
+        DrawFrame(BattlePsiKindLeft, BattlePsiTop, BattlePsiKindRight, BattlePsiBottom, ref tile);
+        for (int i = 0; i < kindNames.Count; i++)
+        {
+            int y = BattlePsiRowTop + i * BattlePsiRowPitch;
+            DrawString(kindNames[i], BattlePsiKindX, y, palette: 0, ref tile);
+            if (i == kindCursor) DrawBattlePsiCursor(BattlePsiKindX, y, cursorArrow, ref tile);
+        }
 
-        DrawFrame(FieldPsiBoxLeft, 10, FieldPsiBoxRight, 84, ref tile);
-        FillRect(FieldPsiNameX - 3, 10, Measure(actorName) + 6, 4, WindowBlack, ref tile);
-        DrawString(actorName, FieldPsiNameX, 7, palette: 0, ref tile);
-
-        int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
-        int count = Math.Min(FieldPsiListRows, psiNames.Count - start);
+        // The powers of the kind that is chosen, in the window on the right.
+        DrawFrame(BattlePsiListLeft, BattlePsiTop, BattlePsiListRight, BattlePsiBottom, ref tile);
+        int start = Math.Clamp(cursorIndex - (BattlePsiRows - 1), 0, Math.Max(0, psiNames.Count - BattlePsiRows));
+        int count = Math.Min(BattlePsiRows, psiNames.Count - start);
         for (int i = 0; i < count; i++)
         {
-            int y = FieldPsiListTop + i * 16;
+            int y = BattlePsiRowTop + i * BattlePsiRowPitch;
             string entry = psiNames[start + i];
-            DrawPowerName(entry, FieldPsiNameX, y, ref tile);
-            DrawPowerMark(entry, FieldPsiMarkX, y, ref tile);
-            if (start + i == cursorIndex) DrawCursor(FieldPsiMarkX - MarkCursorGap, y + 3, ref tile);
+            DrawPowerName(entry, BattlePsiNameX, y, ref tile);
+            DrawPowerMark(entry, BattlePsiMarkX, y, ref tile);
+            if (start + i == cursorIndex) DrawBattlePsiCursor(BattlePsiMarkX, y, cursorArrow, ref tile);
         }
 
         DrawPartyCards(party, activeIndex, ref tile);

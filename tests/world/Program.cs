@@ -1352,8 +1352,14 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonLeft);   // Defend -> PSI
     if (session.Battle.CommandCursor != 4)
         throw new InvalidOperationException($"Left moved the command cursor to {session.Battle.CommandCursor}, expected 4.");
-    Step(1, pressed: EarthBoundGame.ButtonA);       // open the list of learned powers
-    Step(2, pressed: EarthBoundGame.ButtonA);       // use the first one
+    Step(1, pressed: EarthBoundGame.ButtonA);       // the window of the kinds of power
+    Step(1, pressed: EarthBoundGame.ButtonDown);    // Offense -> Recover
+    if (session.Battle.PsiKind != session.Battle.PsiKindOf(23))
+        throw new InvalidOperationException($"The kind cursor is on kind {session.Battle.PsiKind}, expected Recover.");
+    Step(1, pressed: EarthBoundGame.ButtonA);       // the powers of the kind
+    Step(1, pressed: EarthBoundGame.ButtonA);       // use the first one (Lifeup)
+    if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)
+        Step(1, pressed: EarthBoundGame.ButtonA);    // confirm the ally target
     if (state.Leader.Pp >= ppBeforePsi)
         throw new InvalidOperationException($"The PSI menu did not spend PP: {state.Leader.Pp} of {ppBeforePsi}.");
 
@@ -1394,18 +1400,74 @@ static bool HasVisiblePixels(byte[] rgba)
     // The battle's list of the character's own powers: the retail's own name for each and the retail's own
     // Greek mark for the level of it.
     Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
-    Step(1, pressed: EarthBoundGame.ButtonA);    // the list of learned powers
+    Step(1, pressed: EarthBoundGame.ButtonA);    // the window of the kinds of power
+    var psiPixels = game.Display.Video.Render().Pixels;
     if (capture != null)
-        File.WriteAllBytes(Path.Combine(capture, "battle-psi.rgba"), game.Display.Video.Render().Pixels);
+        File.WriteAllBytes(Path.Combine(capture, "battle-psi.rgba"), psiPixels);
+
+    // The retail's battle PSI menu, measured in a recording of the retail game at the game's own
+    // resolution: two windows side by side, both with their top at row 7 and their bottom at row 70. The
+    // window on the left runs x=32..95 and lists the kinds of power a battle can use at x=48, three rows
+    // sixteen pixels apart from y=15; the window on the right runs x=96..247 and lists the powers of the
+    // kind that is chosen at x=104, with the mark of the level of each power at x=184.
+    bool PsiInk(int x, int y)
+    {
+        int at = (y * 256 + x) * 4;
+        return psiPixels[at] > 200 && psiPixels[at + 1] > 200 && psiPixels[at + 2] > 200;
+    }
+    (int Left, int Top, int Right, int Bottom) PsiInkBox(int x0, int x1, int y0, int y1)
+    {
+        int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                if (PsiInk(x, y))
+                {
+                    if (x < left) left = x;
+                    if (x > right) right = x;
+                    if (y < top) top = y;
+                    if (y > bottom) bottom = y;
+                }
+        if (right < 0) throw new InvalidOperationException($"The battle PSI menu has no ink in ({x0},{y0})-({x1},{y1}).");
+        return (left, top, right, bottom);
+    }
+    void ExpectPsiBox(int x0, int x1, int y0, int y1, int left, int top, int right, int bottom, string what)
+    {
+        var box = PsiInkBox(x0, x1, y0, y1);
+        if (box != (left, top, right, bottom))
+            throw new InvalidOperationException(
+                $"The battle PSI menu's {what} ink box is {box}, expected ({left},{top})-({right},{bottom}).");
+    }
+    if (!PsiInk(34, 30) || !PsiInk(93, 30) || !PsiInk(98, 30) || !PsiInk(245, 30) || !PsiInk(140, 9) || !PsiInk(140, 68))
+        throw new InvalidOperationException("The battle PSI menu's windows are not where the retail puts them.");
+    ExpectPsiBox(46, 90, 16, 28, 48, 18, 80, 25, "Offense");
+    ExpectPsiBox(46, 90, 32, 44, 48, 34, 82, 41, "Recover");
+    ExpectPsiBox(46, 90, 48, 60, 48, 50, 74, 57, "Assist");
+    // The powers are listed at x=104, with the mark of the level of each power at x=184.
+    var firstPower = PsiInkBox(101, 180, 16, 28);
+    if (firstPower.Left != 104)
+        throw new InvalidOperationException($"The battle PSI menu's first power starts at x={firstPower.Left}, expected 104.");
+    ExpectPsiBox(181, 196, 16, 28, 184, 20, 188, 25, "the level mark");
+    // The cursor of the menu is the arrow that points at the kind, or the small dot it shrinks to.
+    if (!PsiInk(43, 21))
+        throw new InvalidOperationException("The battle PSI menu's cursor is not where the retail puts it.");
+
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the command window
 
     void UsePower(int actor, int abilityId)
     {
         var powers = session.Battle.BattlePowers(state.Characters[actor]);
-        int index = powers.IndexOf(abilityId);
-        if (index < 0) throw new InvalidOperationException($"Ability {abilityId} is not in the battle power list.");
+        if (!powers.Contains(abilityId)) throw new InvalidOperationException($"Ability {abilityId} is not in the battle power list.");
+        int kind = session.Battle.PsiKindOf(abilityId);
+        var kindPowers = session.Battle.BattlePowersOfKind(state.Characters[actor], kind);
+        int index = kindPowers.IndexOf(abilityId);
+        if (index < 0) throw new InvalidOperationException($"Ability {abilityId} is not in the list of the kind {kind}.");
         if (session.Battle.CommandCursor != 4) Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
-        Step(1, pressed: EarthBoundGame.ButtonA);     // the list of learned powers
+        Step(1, pressed: EarthBoundGame.ButtonA);     // the window of the kinds of power
+        for (int i = 0; i < 8 && session.Battle.PsiKind != kind; i++)
+            Step(1, pressed: EarthBoundGame.ButtonDown);
+        if (session.Battle.PsiKind != kind)
+            throw new InvalidOperationException($"The kind cursor is on kind {session.Battle.PsiKind}, expected {kind}.");
+        Step(1, pressed: EarthBoundGame.ButtonA);     // the powers of the kind
         for (int i = 0; i < index; i++) Step(1, pressed: EarthBoundGame.ButtonDown);
         Step(1, pressed: EarthBoundGame.ButtonA);     // use the power (or open ally target picker)
         if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)

@@ -289,6 +289,20 @@ between two things on the same screen); no absolute colour and no glyph shape is
   $C2:3784 Spy, $C2:37B8 PSI, $C2:37D9 Pray, $C2:3801 Mirror). `tests/world` asserts the sets,
   the cursor's movement over the grid, and the window's own place, the name's place and the six
   commands' places.
+- The retail's battle PSI menu: two windows side by side, and both of them were measured in a recording
+  of the retail game at the game's own resolution. Picking PSI opens the window of the kinds of power
+  and the window of the powers of the kind that is chosen, and both stand on the screen at the same
+  time. The window of the kinds runs x=32..95 and y=7..70, and lists the three kinds a battle can
+  use — Offense, Recover and Assist — at x=48, in rows sixteen pixels apart from y=15, with the
+  retail's arrow six pixels to the left of the kind it is on. The window of the powers runs x=96..247
+  and y=7..70, and lists the powers of the kind that is chosen at x=104, in three rows sixteen pixels
+  apart from y=15, with the mark of the level of each power at x=184 and the arrow in front of that
+  mark; it has no name in its border. The kinds are the cartridge's four ($C3:F090 — "Offense",
+  "Recover", "Assist" and "Other"), and the ability table's action code says which kind a power is,
+  so the list of a kind is the cartridge's own. The port opened the list of every power the
+  character had in the overworld's own PSI window, with a box of the target wording and the PP cost
+  where the retail puts the kinds; it now opens the retail's two windows and lists the powers of the
+  kind the cursor is on.
 - The retail PSI tables: the ability table at $D5:8A50 (52 entries of 15 bytes — the name
   index into $D5:8D7A, the tier byte, the action code, the ability's own id, the three
   per-character level gates at offsets 6, 7 and 8, the power level and the pointer to the
@@ -564,8 +578,8 @@ Ordered by how visible the difference is.
    cartridge; the numbers and shapes around it are still the port's.** Retail lists the powers the character
    has *learned*; the port builds that list from the cartridge's own gate bytes — the level at which each of
    Ness, Paula and Poo learns each power — and takes the names from the cartridge's name table and the PP
-   costs from its PP table, so the list, its order, its scroll (four lines at a time, the way the goods list
-   scrolls) and its costs are the cartridge's. What a power *does* is now read from the cartridge's own
+   costs from its PP table, so the list, its order, its scroll (three lines at a time, the way the retail's
+   battle PSI window scrolls) and its costs are the cartridge's. What a power *does* is now read from the cartridge's own
    description of it (the ability's script): Shield's beta and omega tiers are the power shields that deal
    the blocked damage back to the enemy, PSI Magnet grabs two to eight points of PP, Heal's four tiers cure
    the conditions the cartridge's text names and revive the unconscious from gamma on, Flash lays one of the
@@ -845,15 +859,13 @@ Ordered by how visible the difference is.
    the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
 
 
-20. **The retail's battle PSI menu is a kind menu beside the power list; the port draws a box of the
-   target wording and the PP cost where the retail puts the kinds.** Measured in a recording of the retail game
-   at the game's own resolution: picking PSI opens two windows side by side, both with their top at row 7 and
-   their bottom at row 70. The left one runs x=32..95 and lists the three kinds a battle can use - Offense,
-   Recover and Assist - at x=48, in rows sixteen pixels apart from y=15, with the retail's arrow at x=42, six
-   pixels to the left of the kind it is on, and the window wipes away when a kind is chosen. The right one runs
-   x=96..247 and lists the powers of that kind at x=104 with their level marks at x=184, in three rows sixteen
-   pixels apart from y=15; it has no name in its border. Choosing a power opens the retail's own target window
-   under the two. The port's battle PSI menu opens the list of every power the character has, with a box of the
-   target wording and the PP cost on the left, and its windows are the overworld PSI screen's. The overworld's
-   own PSI screen still has to be measured before the two are told apart, and the retail's way of moving the
-   cursor between the kind menu and the power list is in no frame of the recording.
+20. **The retail's battle PSI menu is now the port's, but one mark in it is still unexplained.** The two
+   windows, the kinds, the powers of the kind that is chosen, the marks of their levels and the arrow are all
+   the retail's now, measured in a recording of the retail game at the game's own resolution (see the bullet
+   above). What is left: in some rows of the retail's list of powers a small round mark stands at x=199, to
+   the right of the mark of the level, and what that mark means is not yet known — it is there for PSI Fire
+   and PSI Freeze in one battle and not there for PSI Thunder beside them, and it is there and not there for
+   the same power in different battles, so it is not a property of the power. It is drawn as a four by eight
+   pixel oval, the shape of a zero in the cartridge's main font, and the port does not draw it. The retail's
+   way of moving the cursor between the kind window and the power list is in no frame of the recording either,
+   and the overworld's own PSI screen still has to be measured before the two screens are told apart.
