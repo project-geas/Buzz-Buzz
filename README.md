@@ -86,3 +86,12 @@ dotnet run --project tests/title/TitleContracts.csproj -c Release -- /path/to/in
 # The attract sequence played by the game, saving the screen at the frames named.
 gamescope --backend headless -w 1024 -h 768 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --quit-after 1900 --path . -- --install-root=/path/to/installation --capture=/tmp/eb-attract --capture-frames=300,1320
 ```
+
+```sh
+# The port against a recording of the retail game: every picture the port wrote is looked up in the
+# recording and compared with it pixel by pixel, and the whole attract sequence is matched frame by
+# frame. See tools/reference/README.md.
+python3 tools/reference/compare.py --reference <recording> --port <capture dir> --out <differences>
+python3 tools/reference/compare.py --reference <recording> --start 0 --duration 80 --fps 60.0593 \
+    --sequence <frames dir>/attract.frames --out <differences>
+```
