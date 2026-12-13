@@ -119,6 +119,7 @@ public sealed class OverworldSession : ITextScriptHost
     public AtmMenu AtmMenu => _atmMenu;
     public PhoneMenu PhoneMenu => _phoneMenu;
     public ItemListMenu ItemListMenu => _itemList;
+    public AmountPrompt AmountPrompt => _amountPrompt;
     public TownMap TownMap => _townMap;
     public BattleEngine Battle => _battle;
     public IReadOnlyList<PlacedNpc> VisibleNpcs => _visibleNpcs;
@@ -494,7 +495,12 @@ public sealed class OverworldSession : ITextScriptHost
         else if (_amountPrompt.IsOpen)
         {
             _amountPrompt.Step(pressed);
-            if (!_amountPrompt.IsOpen) _textScripts.SetWindowResult((uint)_amountPrompt.Result);
+            if (!_amountPrompt.IsOpen)
+            {
+                _textScripts.SetWindowResult((uint)_amountPrompt.Result);
+                // The number entry has taken the dialogue window over: the script's own lines are drawn again.
+                _lastRenderedDialogue = "";
+            }
         }
         else if (_shopMenu.IsOpen)
         {
@@ -1212,7 +1218,7 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
-    public void OpenAmountPrompt() => _amountPrompt.Open();
+    public void OpenAmountPrompt() => _amountPrompt.Open(_textScripts.VisibleLines());
 
     public void OpenPhone() => _phoneMenu.Open();
 

@@ -224,8 +224,8 @@ public sealed class BattleEngine
     private int _screenShakeFrames;
     private int _targetBlinkTick;
 
-    // The retail's battle command cursor blinks: it stands as a full arrow and then as a small dot, changing
-    // every tenth frame of the game's sixty frames a second.
+    // The retail's battle command cursor blinks: it stands as the retail's own triangle and then is
+    // not drawn at all, changing every tenth frame of the game's sixty frames a second.
     private const int CommandCursorBlinkFrames = 10;
     private int _commandCursorTick;
     private int _commandCursorPhase;

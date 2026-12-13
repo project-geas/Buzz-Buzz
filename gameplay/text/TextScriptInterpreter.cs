@@ -995,28 +995,28 @@ public sealed class TextScriptInterpreter
             {
                 uint amount = ReadDword();
                 if (amount == 0) amount = _argument;
-                _state.BankMoney += (int)amount;
+                _state.BankMoney += ToCents(amount);
                 break;
             }
             case 0x07: // Money out of the bank account: the amount, or the amount in the argument register
             {
                 uint amount = ReadDword();
                 if (amount == 0) amount = _argument;
-                _state.BankMoney = Math.Max(0, _state.BankMoney - (int)amount);
+                _state.BankMoney = Math.Max(0, _state.BankMoney - ToCents(amount));
                 break;
             }
             case 0x08: // Money in: the amount, or the price the script priced, or the amount in the argument register
             {
                 ushort amount = ReadWord();
                 uint value = amount != 0 ? amount : _pricedPrice != 0 ? (uint)_pricedPrice : _argument;
-                _state.Money += (int)value;
+                _state.Money += ToCents(value);
                 break;
             }
             case 0x09: // Money out: the amount, or the price the script priced, or the amount in the argument register
             {
                 ushort amount = ReadWord();
                 uint value = amount != 0 ? amount : _pricedPrice != 0 ? (uint)_pricedPrice : _argument;
-                _state.Money = Math.Max(0, _state.Money - (int)value);
+                _state.Money = Math.Max(0, _state.Money - ToCents(value));
                 break;
             }
             case 0x0A: // The price the item in the working register costs; the price is the current amount.
@@ -1053,27 +1053,27 @@ public sealed class TextScriptInterpreter
             case 0x14: // The cash is short of the amount: the current amount, or the argument register.
             {
                 uint amount = ReadDword();
-                int threshold = amount != 0 ? (int)amount : _pricedPrice != 0 ? _pricedPrice : (int)_argument;
+                int threshold = amount != 0 ? ToCents(amount) : _pricedPrice != 0 ? ToCents((uint)_pricedPrice) : ToCents(_argument);
                 _secondary = _state.Money < threshold ? 1u : 0u;
                 break;
             }
             case 0x15: // The same, against the bank
             {
                 uint amount = ReadDword();
-                int threshold = amount != 0 ? (int)amount : _pricedPrice;
+                int threshold = amount != 0 ? ToCents(amount) : _pricedPrice != 0 ? ToCents((uint)_pricedPrice) : 0;
                 _secondary = _state.BankMoney < threshold ? 1u : 0u;
                 break;
             }
             case 0x17: // The amount is more than the bank balance: the working register is left with the excess.
             {
                 uint amt = ReadDword();
-                int wanted = amt != 0 ? (int)amt : (int)_working;
+                int wanted = amt != 0 ? ToCents(amt) : ToCents(_working);
                 int excess = wanted - _state.BankMoney;
                 _working = (uint)excess;
                 _secondary = excess > 0 ? 1u : 0u;
                 break;
             }
-            case 0x18: { uint amt = ReadDword(); if (amt == 0) amt = _working; _state.BankMoney = Math.Max(0, _state.BankMoney - (int)amt); break; }
+            case 0x18: { uint amt = ReadDword(); if (amt == 0) amt = _working; _state.BankMoney = Math.Max(0, _state.BankMoney - ToCents(amt)); break; }
             case 0x19: // The shop's purchase prompt: the condition says whether the sale may go ahead.
             {
                 ReadByte();
@@ -1335,7 +1335,13 @@ public sealed class TextScriptInterpreter
         }
     }
 
-    /// <summary>Prices the item the running script is trading; the price goes to the secondary register.</summary>
+    /// <summary>
+    /// Prices the item the running script is trading; the price goes to the secondary register. The item's own
+    /// row holds the price in dollars, and so does every other amount the cartridge hands the game: the shop
+    /// scripts' own amounts (the ATM's $1, $10, $100, $1000 and $10000, the $18 the Cracked bat costs, the $98
+    /// the Cheap bracelet costs) and the amount the number-entry window leaves in the register. The money the
+    /// retail keeps is in cents, so the amount is scaled when the money moves.
+    /// </summary>
     private void PriceItem(bool sell)
     {
         if (_pricedItem == 0) _pricedItem = (int)_working;
@@ -1343,8 +1349,15 @@ public sealed class TextScriptInterpreter
         _secondary = (uint)_pricedPrice;
     }
 
-    /// <summary>What the shop pays for an item: half of what it costs, as Nintendo's guide says.</summary>
+    /// <summary>What the shop pays for an item: half of what it costs, as Nintendo's guide says. The price is
+    /// in dollars, like every other amount the cartridge hands the game.</summary>
     private int SellPrice(int itemId) => _items.Read(itemId).Price / 2;
+
+    /// <summary>
+    /// The money the retail keeps is in cents and every amount the cartridge hands the game is in dollars, so
+    /// an amount is scaled when it becomes money.
+    /// </summary>
+    private static int ToCents(uint dollars) => (int)dollars * 100;
 
     /// <summary>Gives the item to the character; an item of 0 is the item the script priced.</summary>
     private void GiveItem(byte ch, byte item)

@@ -144,26 +144,28 @@ static bool HasVisiblePixels(byte[] rgba)
             return said;
         }
 
+        // The amount the player types is in dollars and the money the game keeps is in cents, so a $100
+        // withdrawal moves a hundred dollars of cents.
         var withdrawState = GameState.CreateNew(0, 0, 0, 0);
-        withdrawState.BankMoney = 1000;
-        withdrawState.Money = 500;
+        withdrawState.BankMoney = 100_000;
+        withdrawState.Money = 50_000;
         var withdraw = AtmScript(0, 100, withdrawState);
         if (!withdraw.Any(l => l.Contains("Youraccounthasbeendebited$100.")))
             throw new InvalidOperationException($"The retail ATM did not report the withdrawal: {string.Join(" / ", withdraw)}");
         if (!withdraw.Any(l => l.Contains("Pleasetakeyourcash.")))
             throw new InvalidOperationException($"The retail ATM did not offer the cash: {string.Join(" / ", withdraw)}");
-        if (withdrawState.BankMoney != 900 || withdrawState.Money != 600)
+        if (withdrawState.BankMoney != 90_000 || withdrawState.Money != 60_000)
             throw new InvalidOperationException($"The retail ATM did not move the money: bank={withdrawState.BankMoney}, cash={withdrawState.Money}");
 
         var depositState = GameState.CreateNew(0, 0, 0, 0);
-        depositState.BankMoney = 1000;
-        depositState.Money = 500;
+        depositState.BankMoney = 100_000;
+        depositState.Money = 50_000;
         var deposit = AtmScript(1, 100, depositState);
         if (!deposit.Any(l => l.Contains("Youraccountwillbecredited$100.")))
             throw new InvalidOperationException($"The retail ATM did not report the deposit: {string.Join(" / ", deposit)}");
         if (!deposit.Any(l => l.Contains("Thankyouverymuch.")))
             throw new InvalidOperationException($"The retail ATM did not thank the player: {string.Join(" / ", deposit)}");
-        if (depositState.BankMoney != 1100 || depositState.Money != 400)
+        if (depositState.BankMoney != 110_000 || depositState.Money != 40_000)
             throw new InvalidOperationException($"The retail ATM did not move the money: bank={depositState.BankMoney}, cash={depositState.Money}");
     }
 }
@@ -429,13 +431,13 @@ static bool HasVisiblePixels(byte[] rgba)
     if (items.Read(1).Name != "Franklin badge" || items.Read(17).Name != "Cracked bat" || items.Read(90).Name != "Hamburger")
         throw new InvalidOperationException("Retail ItemTable names mismatch.");
 
-    // The cartridge's prices are in cents, the way Nintendo's guide lists them: the Cracked bat is 18, which
-    // is the $0.18 of the guide, and the Stun gun is 150, which is the $1.50. The money is in cents too, so
-    // the shop can compare the two.
+    // The cartridge's prices are in dollars: the Cracked bat is 18, the $18 the retail's shop list shows, and
+    // the Stun gun is 150, the $150. The money the game keeps is in cents, so a price is scaled when it
+    // becomes money.
     if (new ItemTable(rom).Read(17).Price != 18)
-        throw new InvalidOperationException("The Cracked bat's price was not the guide's $0.18 (18 cents).");
+        throw new InvalidOperationException("The Cracked bat's price was not the $18 the shop list shows.");
     if (new ItemTable(rom).Read(37).Price != 150)
-        throw new InvalidOperationException("The Stun gun's price was not the guide's $1.50 (150 cents).");
+        throw new InvalidOperationException("The Stun gun's price was not the $150.");
     if (GameState.MoneyText(18) != "$0.18" || GameState.MoneyText(150) != "$1.50" || GameState.MoneyText(0) != "$0.00")
         throw new InvalidOperationException($"The money's text was wrong: {GameState.MoneyText(18)}, {GameState.MoneyText(150)}, {GameState.MoneyText(0)}.");
 
@@ -452,9 +454,9 @@ static bool HasVisiblePixels(byte[] rgba)
     var enemies = new EnemyTable(rom);
     var dog = enemies.Read(121);
     var crow = enemies.Read(159);
-    if (dog.Name != "Runaway Dog" || dog.Hp != 21 || dog.Experience != 4 || dog.Money != 3 || dog.BattleMusic != 0x65 || dog.DropItemId != 103)
+    if (dog.Name != "Runaway Dog" || dog.Hp != 21 || dog.Experience != 4 || dog.Money != 300 || dog.BattleMusic != 0x65 || dog.DropItemId != 103)
         throw new InvalidOperationException($"Runaway Dog mismatch: {dog}");
-    if (crow.Name != "Spiteful Crow" || crow.Hp != 24 || crow.Experience != 3 || crow.Money != 5 || crow.DropItemId != 88 || crow.DropRate != 7)
+    if (crow.Name != "Spiteful Crow" || crow.Hp != 24 || crow.Experience != 3 || crow.Money != 500 || crow.DropItemId != 88 || crow.DropRate != 7)
         throw new InvalidOperationException($"Spiteful Crow mismatch: {crow}");
 
     // NamingScreen Don't Care presets ($D5:F4CF), PsiTable ($D5:8A50/$D5:8D7A), TeleportTable ($D5:F2FB), BattleSprites ($CE:62EE).
@@ -942,6 +944,22 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonB);     // back to the Command Window
     Step(1, pressed: EarthBoundGame.ButtonUp);    // back to Talk to
 
+    // The retail's shop list: the window of the shop's own stock with the price of every item, the cash
+    // window on the left and the party cards along the bottom. The stock is the cartridge's own — the shop
+    // table at $D5:76B2 — so the list shows the shop's own items in the shop's own order.
+    session.Menu.Close();
+    session.ShopMenu.Open(1);
+    Step(2);
+    byte[] shopPixels = game.Display.Video.Render().Pixels;
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "shop.rgba"), shopPixels);
+    if (session.ShopMenu.ShopId != 1 || !session.ShopMenu.IsOpen)
+        throw new InvalidOperationException("The shop list did not open for the shop it was given.");
+    Step(1, pressed: EarthBoundGame.ButtonDown);
+    Step(1, pressed: EarthBoundGame.ButtonB);
+    if (session.ShopMenu.IsOpen)
+        throw new InvalidOperationException("The shop list did not close when the B button was pressed.");
+    session.Menu.Open();
+
     // Equip Cracked bat via Goods, and verify Offense increases. The cartridge's own line for wearing an item
     // ($C7:7E12, "@Ness equipped the Cracked bat instead.") shows for it, and the menu closes for it.
     Step(1, pressed: EarthBoundGame.ButtonRight); // Goods (the right column of the retail command window)
@@ -1238,9 +1256,31 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!session.ItemListMenu.ItemIds.Contains(88))
         throw new InvalidOperationException($"The retail sell list did not offer the Cookie: {string.Join(",", session.ItemListMenu.ItemIds)}");
 
+    // The retail's number entry: the ATM's own script asks the player for the amount of a withdrawal with
+    // the engine's number-entry window ($18 $05), which is not a window of its own but a line on the last
+    // line of the dialogue window, with the amount written as "$ d d d d d" and the tiny underlined cents
+    // beside it. The up and down buttons change the digit under the cursor.
+    state.Money = 50_000;
+    state.BankMoney = 100_000;
+    session.RunTextScript(0xC62D30);
+    for (int i = 0; i < 60 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    if (!session.TextScripts.WaitingForChoice)
+        throw new InvalidOperationException("The retail ATM script did not offer its transaction menu.");
+    Step(2, pressed: EarthBoundGame.ButtonA);       // choose Withdrawal
+    for (int i = 0; i < 60 && !session.AmountPrompt.IsOpen; i++) Step(1, pressed: EarthBoundGame.ButtonA);
+    if (!session.AmountPrompt.IsOpen)
+        throw new InvalidOperationException("The retail ATM script did not open the engine's number entry.");
+    Step(2);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonUp);      // the digit under the cursor goes up
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry-digit.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonB);       // cancel the entry
+    if (session.AmountPrompt.IsOpen)
+        throw new InvalidOperationException("The number entry did not close when the player cancelled it.");
+
     // With the money, the same script does the buying itself: it takes the money and puts the item in the bag,
     // and then it asks "Can I get you anything else?"; backing out ends it.
-    state.Money = 5000;
+    state.Money = 500_000;
     session.RunTextScript(0xC5D389);
     for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
     Step(2, pressed: EarthBoundGame.ButtonA); // choose "Buy"
@@ -1251,7 +1291,9 @@ static bool HasVisiblePixels(byte[] rgba)
     for (int i = 0; i < 80 && session.TextScripts.IsRunning; i++) Step(4, pressed: EarthBoundGame.ButtonB);
     if (session.TextScripts.IsRunning)
         throw new InvalidOperationException("The retail shop script did not end after the player backed out.");
-    if (state.Money != 5000 - shopPrice)
+    // The price is in dollars and the money is in cents: the $3000 Flame pendant takes three hundred
+    // thousand cents.
+    if (state.Money != 500_000 - shopPrice * 100)
         throw new InvalidOperationException($"The shop script did not take the money: money={state.Money}, price={shopPrice}.");
     if (!state.Leader.Inventory.Contains((byte)shopItem))
         throw new InvalidOperationException($"The shop script did not put item {shopItem} in the bag.");
@@ -1405,7 +1447,19 @@ static bool HasVisiblePixels(byte[] rgba)
     // Greek mark for the level of it.
     Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
     Step(1, pressed: EarthBoundGame.ButtonA);    // the window of the kinds of power
+    // The retail blinks the menu's cursor away now and then, and in the frames where it is away nothing is
+    // drawn in its place, so the picture is taken in a frame where the cursor is there.
+    bool CursorOn(byte[] pixels)
+    {
+        int at = (21 * 256 + 43) * 4;
+        return pixels[at] > 200 && pixels[at + 1] > 200 && pixels[at + 2] > 200;
+    }
     var psiPixels = game.Display.Video.Render().Pixels;
+    for (int i = 0; i < 30 && !CursorOn(psiPixels); i++)
+    {
+        Step(1);
+        psiPixels = game.Display.Video.Render().Pixels;
+    }
     if (capture != null)
         File.WriteAllBytes(Path.Combine(capture, "battle-psi.rgba"), psiPixels);
 

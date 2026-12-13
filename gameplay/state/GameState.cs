@@ -342,8 +342,9 @@ public sealed class GameState
     /// <summary>
     /// The player's cash and the bank balance, in **cents**, the way the cartridge holds them: the retail's
     /// money is a 32-bit value at $99D4 (with its high word at $99D8) that the cash window divides by 100
-    /// to draw the dollars and the cents ($C3:EC40), and the item prices and the enemies' prizes are in
-    /// cents too — the Cracked bat is 18, which is the $0.18 of Nintendo's guide.
+    /// to draw the dollars and the cents ($C3:EC40). Every amount the cartridge hands the game is in dollars
+    /// — the item prices (the Cracked bat is 18, the $18 the shop list shows), the enemies' prizes and the
+    /// amounts the scripts trade — so the amounts are scaled when they become money.
     /// </summary>
     public const int MaxMoney = 9_999_999;
     public const int MaxBankMoney = 99_999_999;

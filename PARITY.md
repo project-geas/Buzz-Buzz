@@ -79,8 +79,10 @@ with the differing pixels marked. What it has settled so far:
   places.** Measured in a recording of the retail game at the game's own resolution — a frame a
   second, squeezed back to 256 by 224 — the command window's frame runs x=8..111 and y=7..70, its
   two columns of three commands start at x=24 and x=72 with their rows sixteen pixels apart from
-  y=15, and the cursor is the retail's own small mark: a diamond three pixels wide and four pixels
-  tall, six pixels to the left of the command it is on. The cash window under it runs x=8..71 and
+  y=15, and the cursor is the retail's own mark — the same mark the battle command window, the
+  battle PSI menu and the shop's list show: a right-pointing triangle three pixels wide and six rows
+  tall, six pixels to the left of the text and four pixels below the top of its line, which blinks
+  away entirely. The cash window under it runs x=8..71 and
   y=79..110; its dollars are written in the main font with their cell top at y=87 and end at x=56,
   and the cents follow them in the tiny font with a line under them. The port's command window sat a
   line low and a pixel wide of the retail's, and its cash box was twelve pixels too narrow, so the
@@ -98,6 +100,29 @@ with the differing pixels marked. What it has settled so far:
   window at x=16..239, y=16..143 with its columns at x=32 and x=136, which is the wrong place
   entirely; it is now the retail's. The retail also keeps the command window and the cash window on
   the screen under the item list, and the port's does now.
+- **The shop's list is the retail's list, in the retail's place.** Measured in the recording of the
+  retail game at the game's own resolution, the window a shop opens over its stock runs x=96..247 and
+  y=7..134, the names of the items stand at x=112 with their rows sixteen pixels apart from y=15,
+  and the price of each item is written at the right of the window — the dollars in the main font
+  with their last ink column at x=229, and the cents as smaller, raised digits at x=233 with a line
+  under them. The cash window stays where the overworld keeps it, on the left at x=8..71 and
+  y=79..110, and the party cards stay along the bottom. The cursor is the retail's own mark: a
+  right-pointing triangle three pixels wide and six rows tall, six pixels to the left of the name.
+- **The menu cursor is one mark everywhere, and it blinks away entirely.** The recording shows the
+  same triangle in the battle's command window, in the battle's PSI list and in the shop's list: in
+  the command window its ink stands at x=18..20 in the rows 19..24, six pixels to the left of the
+  command and four pixels below the top of its line, and in the PSI list at x=178..180. Where the
+  retail blinks it, nothing at all is drawn in its place — there is no small dot. The port had three
+  different marks (a four-pixel arrow in the battle command window, an arrow and a dot in the PSI
+  menu, a diamond in the field menus) and now draws the retail's one mark in every menu.
+- **The amount the player types is a line in the dialogue window, and it is in dollars.** The number
+  entry the ATM opens is not a window of its own: it is the last line of the dialogue window, written
+  as "$ d d d d d" with the dollar sign's ink at x=136, the five digits eight pixels apart from x=146
+  — the ATM's own limit is 99,999 — and the cents as smaller, raised digits at x=185 with a line
+  under them. The cursor is a line under the digit being edited, seven pixels wide and two rows
+  tall, two rows lower than the line under the cents, and it opens on the rightmost digit. The
+  recording proves the unit as well: the player types 1000 and the cash window goes from "$25 00" to
+  "$1025 00", so what the player types is in dollars.
 - **A window's frame is four pixels wide, and the port's is the retail's.** The recording shows the
   frame's four rings from the outside in: a black outline, a grey band, the white band and a grey
   line against the black interior. The guide's redrawn windows show three — a dark line with a
@@ -707,15 +732,19 @@ Ordered by how visible the difference is.
    still to be found in the ROM. The overworld command window, the cash window, the member's item
    list and the naming screen's three windows now sit where retail puts them, but their frames are
    still the port's own drawing rather than the cartridge's tiles.
-6. **The money is whole dollars.** Retail's cash window shows the dollars in the main font and the
-   cents as smaller, raised digits beside them ("$1002" and a raised "00"), which the port now draws too — but
-   the port's money is whole dollars, so the cents it draws are always "00" instead of retail's "25".
-   **The scale is now the cartridge's: the money is in cents.** The retail's money is a 32-bit value at
-   `$99D4` (its high word at `$99D8`) that the cash window divides by 100 to draw the dollars and the cents
-   (`$C3:EC40`), and the item prices and the enemies' prizes are in cents too — the Cracked bat is 18, which
-   is the $0.18 of Nintendo's guide, and the Stun gun is 150, which is the $1.50. So the port's money, the
-   prices and the prizes are all in cents, the cash window and the shop list draw the dollars with the cents
-   as smaller raised digits, and the save format's version 7 is the one in which the money is in cents.
+6. **The money is in cents, and every amount the cartridge hands the game is in dollars.** Retail's cash
+   window shows the dollars in the main font and the cents as smaller, raised digits beside them ("$1002"
+   and a raised "00"), and the money behind it is a 32-bit count of cents at `$99D4` (its high word at
+   `$99D8`) that the cash window divides by 100 to draw the two halves (`$C3:EC51`); the ATM's balance is
+   divided by 100 the same way (`$C6:2FC1`). The *amounts*, on the other hand, are in dollars: the item
+   table's price field (`$D5:5000`, bytes 26 and 27) holds the Cracked bat's 18, which is the $18 the
+   shop's list shows and the $18 the shop's own script says (`$C6:4116`), and the Cheap bracelet's 98,
+   which is the $98 of `$C5:707D`; the enemies' prizes (`$D5:9589`, bytes 41 and 42) are dollars too — the
+   Diamond Dog's 6968 is $6,968 — and the number the player types into the ATM is in dollars as well
+   (the recording shows 1000 taking $25 00 to $1025 00). So the port keeps its money in cents, scales an
+   amount when it becomes money, and the cash window and the shop's list draw the dollars with the cents
+   as smaller raised digits. Nintendo's guide's $0.18 for the Cracked bat is the guide's own error: the
+   retail's own code and the recording both say $18.
 7. **PSI Teleport is gated a moment later than retail.** Retail offers a destination only once the
    party has been there — "Teleport to a place where you've previously been" (Nintendo's guide) — and the
    cartridge records that as an event flag per destination ($D5:789F, the flags $00D1 to $00DC and $0254),
@@ -870,9 +899,15 @@ Ordered by how visible the difference is.
    entry used to call the department store's stock list — the script at $C5:8000 — is a different
    thing: it opens a window and adds thirteen choices whose labels are not in the retail's usual text
    encoding ("P-TiNStTI", "GtZStTI", "TKSyZyUTI"), but it is not a shop's stock list, and the retail
-   never shows it. What is still the port's own is the list window the shop opens over the stock: the
-   port draws one column with the price beside each item and a cash box in the top right, and the
-   recording of the shop's own list has not been found yet.
+   never shows it. **The list window the shop opens over the stock is now the retail's.** Measured in the
+   recording of the retail game at the game's own resolution, the window runs x=96..247 and y=7..134, the
+   names of the items stand at x=112 with their rows sixteen pixels apart from y=15, and the price of each
+   item is written at the right of the window — the dollars in the main font with their last ink column at
+   x=229, and the cents as smaller, raised digits at x=233 with a line under them. The cash window stays
+   where the overworld keeps it, on the left, and the party cards stay along the bottom. The cursor is the
+   retail's own mark, a right-pointing triangle six pixels to the left of the name. What is still the
+   port's own is the list in the *sell* direction: the retail opens it with its own script ($C5:E1F9) and
+   the recording does not show it, so its window is the one measured for the buying list.
 19. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
    the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
    player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.
@@ -885,9 +920,18 @@ Ordered by how visible the difference is.
    the retail's list window with $19 $19, and the working register says which list it is — one is the
    items to sell and zero the party's members, which is how the gift script ($C7:DD03) opens the party.
    The port reads that register, so the sell list offers the items the member the script named with
-   $19 $10, and the retail's own line for the sale says what it says. The ATM's amount window is the
-   port's own drawing of retail's number-entry window ($18 $05), and the storage's dialogue is not in
-   the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
+   $19 $10, and the retail's own line for the sale says what it says. **The number entry is now the
+   retail's own line.** Measured in the recording of the retail game at the game's own resolution, the
+   amount the player types is not a window of its own but the last line of the dialogue window: "$ d d d d d",
+   with the dollar sign's ink at x=136, the five digits eight pixels apart from x=146 — the ATM's own limit is
+   99,999 — and the cents as smaller, raised digits at x=185 with a line under them; the cursor is a line
+   under the digit being edited, seven pixels wide and two rows tall, two rows lower than the line under the
+   cents, and it opens on the rightmost digit. What the player types
+   is in dollars (the recording shows 1000 taking $25 00 to $1025 00). The digit the player cycles through is
+   the port's own 0 to 9: the recording's digits could not be read. What is still the port's own is the ATM's
+   own menu of what to do — the recording's ATM opens the cartridge's own script ($C6:2D30), while the port's
+   overworld ATM opens a simplified menu of its own with fixed amounts — and the storage's dialogue is not in
+   the cartridge at all: "Dad's House" is only a place name there ($D5:7AEC).
 
 
 20. **The retail's PSI screens are the port's now, and the mark that was unexplained is the level's

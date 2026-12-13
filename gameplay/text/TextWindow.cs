@@ -66,10 +66,30 @@ public sealed class TextWindow
     private const int CashWindowLeft = 8, CashWindowTop = 79, CashWindowRight = 71, CashWindowBottom = 110;
     private const int CashTextRight = 56, CashTextTop = 87;
 
-    // The retail's cursor in the field menus: the small mark the retail puts to the left of the command or the
-    // item the cursor is on. It is a mark three pixels wide and four pixels tall, and it stands six pixels to
-    // the left of the text and five pixels below the text's own line.
-    private const int FieldCursorLeft = 6, FieldCursorTop = 5;
+    // The retail's shop list, measured in a recording of the retail game at the game's own resolution: the
+    // list window runs x=96..247 and y=7..134, the names of the items stand at x=112 with the rows sixteen
+    // pixels apart from y=15, the cursor is the retail's own small mark six pixels to the left of the name,
+    // and the price of each item is written at the right of the window — the dollars in the main font with
+    // their last pixel column at x=229, and the cents as smaller, raised digits at x=233 with a line under
+    // them. The cash window stays where the overworld keeps it, on the left, and the party cards stay on the
+    // screen along the bottom.
+    private const int ShopListLeft = 96, ShopListTop = 7, ShopListRight = 247, ShopListBottom = 134;
+    private const int ShopNameX = 112, ShopRowTop = 15, ShopRowPitch = 16;
+    private const int ShopPriceRight = 230, ShopCentsX = 233;
+
+    // The retail's number entry, the amount the player types into the ATM: the line the engine writes in the
+    // dialogue window, with a dollar sign, five digits and the cents as smaller, raised digits. The line
+    // under the digit the player is changing is the retail's own cursor, two pixels below the line under
+    // the cents.
+    private const int AmountDollarX = 136, AmountDigitX = 146, AmountDigitPitch = 8, AmountDigits = 5;
+    private const int AmountCentsX = 185;
+
+    // The retail's cursor in the menus: the small arrow the retail puts to the left of the command or the item
+    // the cursor is on. Measured in a recording of the retail game at the game's own resolution, it is a
+    // triangle three pixels wide and six pixels tall that points to the right, and it stands six pixels to the
+    // left of the text and four pixels below the top of the text's own line. The retail blinks it away
+    // entirely now and then: in the frames where it is not there, nothing is drawn in its place.
+    private const int FieldCursorLeft = 6, FieldCursorTop = 4;
 
     // The retail's dialogue window, measured from a recording of the retail game: the white band of its
     // frame runs x=98..245 and y=9..68, so the window itself is x=96..247 and y=7..70, and it is the
@@ -397,44 +417,24 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws the retail's battle command cursor: the arrow that stands to the left of the command the cursor is on.
-    /// The retail blinks it, so it is drawn either as the full arrow, four pixels wide and seven tall, or as the
-    /// small dot the arrow shrinks to.
-    /// </summary>
-    /// <summary>
-    /// The cursor of the retail's battle PSI menu: the arrow that points at the kind or at the power, and
-    /// the small dot it shrinks to while it blinks. The arrow stands six pixels to the left of the line it
-    /// points at and three pixels below its top; the dot stands five pixels to the left and six below.
+    /// The cursor of the retail's battle PSI menu: the mark that points at the kind or at the power. It stands six
+    /// pixels to the left of the line it points at and four pixels below the top of that line, and the retail blinks
+    /// it away entirely, so nothing at all is drawn in the frames where it is off.
     /// </summary>
     private void DrawBattlePsiCursor(int x, int y, bool arrow, ref int tile)
     {
-        if (!arrow)
-        {
-            for (int row = 0; row < 2; row++)
-                for (int col = 0; col < 2; col++)
-                    SetPixel(x - 5 + col, y + 6 + row, TextWhite, palette: 0, ref tile);
-            return;
-        }
-        DrawCursor(x - 6, y + 3, ref tile);
+        if (!arrow) return;
+        DrawMenuCursor(x - 6, y + 4, ref tile);
     }
 
+    /// <summary>
+    /// Draws the retail's battle command cursor: the same mark the other menus use, standing to the left of the
+    /// command the cursor is on.
+    /// </summary>
     private void DrawBattleCommandCursor(int x, int y, bool arrow, ref int tile)
     {
-        if (!arrow)
-        {
-            for (int row = 0; row < 2; row++)
-                for (int col = 0; col < 2; col++)
-                    SetPixel(x - 5 + col, y + 6 + row, TextWhite, palette: 0, ref tile);
-            return;
-        }
-        // The arrow points at the command: it stands six pixels to the left of the command's own line and three
-        // pixels below its top, and each row is one pixel shorter than the one above it until the middle.
-        for (int row = 0; row < 7; row++)
-        {
-            int wide = row < 3 ? row + 1 : 7 - row;
-            for (int col = 0; col < wide; col++)
-                SetPixel(x - 6 + col, y + 3 + row, TextWhite, palette: 0, ref tile);
-        }
+        if (!arrow) return;
+        DrawMenuCursor(x - 6, y + 4, ref tile);
     }
 
     /// <summary>
@@ -472,7 +472,7 @@ public sealed class TextWindow
             int row = i % 3;
             int x = col == 0 ? CommandColumnLeft : CommandColumnRight;
             int y = CommandRowTop + row * CommandRowPitch;
-            if (i == cursorIndex) DrawFieldCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
+            if (i == cursorIndex) DrawMenuCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
             DrawString(commands[i], x, y, palette: 0, ref tile);
         }
 
@@ -615,63 +615,76 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws EarthBound's retail shop item list with right-aligned prices and a separate Cash ($) window in the top-right.
+    /// Draws EarthBound's retail shop list: the window of the shop's own stock with the price of each item,
+    /// the cash window on the left and the party cards along the bottom.
     /// </summary>
-    public void DrawShopList(string[] itemNames, int[] prices, int cursorLine, int cash)
+    public void DrawShopList(
+        string[] itemNames,
+        int[] prices,
+        int cursorLine,
+        int cash,
+        IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
         int tile = FirstOwnTile;
 
-        // Top-right cash box ($).
-        DrawFrame(160, 8, 247, 36, ref tile);
-        string cashStr = $"${cash / 100}";
-        DrawString(cashStr, Math.Max(168, 240 - Measure(cashStr)), 15, palette: 0, ref tile);
-        DrawTinyString(Cents(cash), 240, 16, ref tile);
-
-        // Main item + price list window below.
-        int count = Math.Clamp(itemNames.Length, 1, 4);
-        int top = 44;
-        int bottom = top + count * 16 + 15;
-        DrawFrame(16, top, 239, bottom, ref tile);
-        for (int i = 0; i < count; i++)
+        DrawFrame(ShopListLeft, ShopListTop, ShopListRight, ShopListBottom, ref tile);
+        for (int i = 0; i < itemNames.Length; i++)
         {
-            int y = top + 8 + i * 16;
-            if (i == cursorLine) DrawCursor(24, y + 3, ref tile);
-            DrawString(itemNames[i], 32, y, palette: 0, ref tile);
-            // The prices are in cents, the way the cartridge holds them, and the retail's shop list shows the
-            // dollars with the cents as smaller, raised digits.
-            string priceStr = $"${prices[i] / 100}";
-            DrawString(priceStr, Math.Max(140, 230 - Measure(priceStr)), y, palette: 0, ref tile);
-            DrawTinyString(Cents(prices[i]), 230, y + 1, ref tile);
+            int y = ShopRowTop + i * ShopRowPitch;
+            if (i == cursorLine) DrawMenuCursor(ShopNameX - FieldCursorLeft, y + FieldCursorTop, ref tile);
+            DrawString(itemNames[i], ShopNameX, y, palette: 0, ref tile);
+            // The item's own price, the way the cartridge holds it: the price is in dollars, and the retail's
+            // shop list writes it as the dollars with the cents as smaller, raised digits.
+            string dollars = "$" + prices[i].ToString();
+            DrawRightString(dollars, ShopPriceRight, y, palette: 0, ref tile);
+            DrawTinyString("00", ShopCentsX, y + 1, ref tile);
+            for (int x = ShopCentsX; x <= ShopCentsX + 6; x++) SetPixel(x, y + 10, TextWhite, palette: 0, ref tile);
         }
 
+        DrawCashWindow(cash, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
+
     /// <summary>
-    /// Draws the engine's number-entry window (the retail's $18 $0A) in the middle of the screen: the amount the
-    /// player is entering. The retail's own prompt window is drawn by the engine's code and has not been read, so
-    /// the shape of this window is the port's own.
+    /// Draws the retail's number entry, the amount the player types into the ATM: the line the engine writes
+    /// on the last line of the retail's dialogue window, with a dollar sign, the four digits of the amount and
+    /// the cents as smaller, raised digits, and a line under the digit the player is changing.
     /// </summary>
-    public void DrawAmountPrompt(int amount)
+    public void DrawNumberEntry(string[] lines, int[] digits, int cursor)
     {
         BeginBuild();
         int tile = FirstOwnTile;
-        int left = 80, right = 175, top = 108, bottom = 140;
-        DrawFrame(left, top, right, bottom, ref tile);
-        string text = amount.ToString();
-        DrawString(text, left + 16 + (right - left - 32 - Measure(text)) / 2, top + 12, palette: 0, ref tile);
+
+        DrawFrame(DialogueLeft, DialogueTop, DialogueRight, DialogueBottom, ref tile);
+
+        // The window holds three lines: the script's own last two, and the amount the player is entering.
+        int keep = Math.Min(lines.Length, DialogueLines - 1);
+        for (int i = 0; i < keep; i++)
+            DrawString(lines[lines.Length - keep + i], DialogueTextLeft, DialogueTextTop + i * DialogueLinePitch, palette: 0, ref tile);
+
+        int y = DialogueTextTop + keep * DialogueLinePitch;
+        DrawString("$", AmountDollarX, y, palette: 0, ref tile);
+        for (int i = 0; i < AmountDigits && i < digits.Length; i++)
+        {
+            int x = AmountDigitX + i * AmountDigitPitch;
+            DrawString(digits[i].ToString(), x, y, palette: 0, ref tile);
+            // The cursor is the retail's own line under the digit being edited: seven pixels wide, two rows
+            // tall, and two rows lower than the line under the cents.
+            if (i == cursor)
+                for (int dx = 0; dx < 7; dx++)
+                    for (int dy = 0; dy < 2; dy++)
+                        SetPixel(x - 1 + dx, y + 12 + dy, TextWhite, palette: 0, ref tile);
+        }
+        DrawTinyString("00", AmountCentsX, y + 1, ref tile);
+        for (int x = AmountCentsX; x <= AmountCentsX + 6; x++) SetPixel(x, y + 10, TextWhite, palette: 0, ref tile);
+
         Upload();
     }
 
-    /// <summary>
-    /// Draws EarthBound's retail full character Status sheet, in the shape Nintendo's guide shows it: a window across
-    /// the top of the screen with the character's name, their level and their ailment down the top left, the hit
-    /// points, psychic points and experience in a column on the left, the seven statistics (Offense, Defense, Speed,
-    /// Guts, Vitality, IQ, Luck) in one column down the right, the experience to the next level under the left
-    /// column and the retail prompt for the PSI info screen along the bottom. The labels and the numbers are each
-    /// right aligned, and the rows sit twelve pixels apart. The party cards stay on the screen under the sheet.
-    /// </summary>
+
     public void DrawStatusSheet(
         State.CharacterState ch,
         int effectiveOffense,
@@ -986,7 +999,7 @@ public sealed class TextWindow
             int row = i % 7;
             int x = col == 0 ? 72 : 160;
             int y = 15 + row * 16;
-            if (i == cursorIndex) DrawFieldCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
+            if (i == cursorIndex) DrawMenuCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
             DrawString(itemNames[i], x, y, palette: 0, ref tile);
         }
 
@@ -1332,12 +1345,17 @@ public sealed class TextWindow
     /// Draws the retail's field cursor: the small mark the retail puts to the left of the command or the item
     /// the cursor is on, a mark three pixels wide and four pixels tall.
     /// </summary>
-    private void DrawFieldCursor(int x, int y, ref int tile)
+    /// <summary>
+    /// Draws the retail's menu cursor: the small arrow that points at the command or the item the cursor is on.
+    /// </summary>
+    private void DrawMenuCursor(int x, int y, ref int tile)
     {
-        for (int row = 0; row < 4; row++)
-            for (int col = 0; col < 3; col++)
-                if (row == 1 || row == 2 || col == 1)
-                    SetPixel(x + col, y + row, TextWhite, palette: 0, ref tile);
+        for (int row = 0; row < 6; row++)
+        {
+            int wide = row < 3 ? row + 1 : 6 - row;
+            for (int col = 0; col < wide; col++)
+                SetPixel(x + col, y + row, TextWhite, palette: 0, ref tile);
+        }
     }
 
     /// <summary>Fills a rectangle with one colour, pixel by pixel.</summary>

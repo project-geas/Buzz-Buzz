@@ -19,7 +19,7 @@ public readonly record struct EnemyConfig(
     ushort Hp,
     ushort Pp,
     uint Experience,
-    ushort Money,
+    int Money,
     byte Level,
     byte BattleMusic,
     ushort Offense,
@@ -82,7 +82,9 @@ public sealed class EnemyTable
         ushort hp = (ushort)(e[33] | (e[34] << 8));
         ushort pp = (ushort)(e[35] | (e[36] << 8));
         uint exp = (uint)(e[37] | (e[38] << 8) | (e[39] << 16) | (e[40] << 24));
-        ushort money = (ushort)(e[41] | (e[42] << 8));
+        // The enemy's prize is in dollars, like the item prices and every other amount the cartridge hands
+        // the game; the money the game keeps is in cents.
+        int money = (e[41] | (e[42] << 8)) * 100;
         int encounterTxt = TextScriptInterpreter.NormalizeAddress(e[45] | (e[46] << 8) | (e[47] << 16));
         int deathTxt = TextScriptInterpreter.NormalizeAddress(e[49] | (e[50] << 8) | (e[51] << 16));
         byte battlePalette = e[53];
