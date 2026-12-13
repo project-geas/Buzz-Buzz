@@ -119,6 +119,7 @@ public sealed class OverworldSession : ITextScriptHost
     public AtmMenu AtmMenu => _atmMenu;
     public PhoneMenu PhoneMenu => _phoneMenu;
     public ItemListMenu ItemListMenu => _itemList;
+    public AmountPrompt AmountPrompt => _amountPrompt;
     public TownMap TownMap => _townMap;
     public BattleEngine Battle => _battle;
     public IReadOnlyList<PlacedNpc> VisibleNpcs => _visibleNpcs;
@@ -494,7 +495,12 @@ public sealed class OverworldSession : ITextScriptHost
         else if (_amountPrompt.IsOpen)
         {
             _amountPrompt.Step(pressed);
-            if (!_amountPrompt.IsOpen) _textScripts.SetWindowResult((uint)_amountPrompt.Result);
+            if (!_amountPrompt.IsOpen)
+            {
+                _textScripts.SetWindowResult((uint)_amountPrompt.Result);
+                // The number entry has taken the dialogue window over: the script's own lines are drawn again.
+                _lastRenderedDialogue = "";
+            }
         }
         else if (_shopMenu.IsOpen)
         {
@@ -795,25 +801,29 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>
-    /// The retail's town entry scripts, in the order of the PSI Teleport table: Onett, Twoson, Threed,
-    /// Winters, Dalaam, Fourside, Summers, Scaraba, the rest. Each begins by raising that town's event flag
-    /// and then does the town's own set-up, so the port runs the retail's own script on arrival.
+    /// The retail's town entry scripts, in the order of the PSI Teleport table they belong to: Onett,
+    /// Twoson, Threed, Saturn Valley, Fourside, Winters, Summers, Scaraba, Dalaam, Deep Darkness, Tenda
+    /// Village, Underworld, the blank slot, Dusty Dunes and the two blank slots. Each begins by raising that
+    /// town's event flag — the flag the PSI Teleport table names the town by — and then does the town's own
+    /// set-up, so the port runs the retail's own script on arrival. Saturn Valley's is the area script at
+    /// $EF:3A2E, which raises $D5 like the others.
     /// </summary>
     private static readonly int[] TownScriptTable =
     {
         0xD91C82,   // Onett
         0xCA0565,   // Twoson
         0xC79CB4,   // Threed
-        0xC7A046,   // Winters
-        0xC921F2,   // Dalaam
+        0xEF3A2E,   // Saturn Valley
         0xC78A97,   // Fourside
+        0xC7A046,   // Winters
         0xC92091,   // Summers
         0xC92DDA,   // Scaraba
-        0xC935A4,   // [[vault:v1:857c1602-e5c8-4bfa-98e9-94c7394d802c]]
-        0xC40E31,   // Tenebra
+        0xC921F2,   // Dalaam
+        0xC935A4,   // Deep Darkness
+        0xC40E31,   // Tenda Village
         0xC7BD82,   // Underworld
         0,          // the blank slot
-        0xDF7CE8,   // [[vault:v1:443c1e48-fa9b-4332-9d9d-cbe2525aa1d4]]
+        0xDF7CE8,   // Dusty Dunes
         0,          // the blank slot
         0,          // the blank slot
     };
@@ -1208,7 +1218,7 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
-    public void OpenAmountPrompt() => _amountPrompt.Open();
+    public void OpenAmountPrompt() => _amountPrompt.Open(_textScripts.VisibleLines());
 
     public void OpenPhone() => _phoneMenu.Open();
 

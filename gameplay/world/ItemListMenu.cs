@@ -1,4 +1,4 @@
-// SPDX-[[vault:v1:9379a168-c95f-4c21-8903-d7fc1bd3559e]]: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
 using Wol.Games.EarthBound.State;

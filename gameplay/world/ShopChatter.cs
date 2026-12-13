@@ -1,4 +1,4 @@
-// SPDX-[[vault:v1:9379a168-c95f-4c21-8903-d7fc1bd3559e]]: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
 using Wol.Games.EarthBound.Installation;
@@ -7,7 +7,7 @@ using Wol.Games.EarthBound.Text;
 namespace Wol.Games.EarthBound.World;
 
 /// <summary>
-/// [[vault:v1:cb48d7b3-e7d8-4e5f-8b39-4a2de7ff8c1]]'s shop chatter: the lines the shopkeeper says.
+/// EarthBound's shop chatter: the lines the shopkeeper says.
 ///
 /// The cartridge keeps the lines in a table at <c>$C5:00E1</c>, one entry a line, and each entry is an event
 /// flag and the address of the script that says the line: <c>06 <flag byte> 01 <three-byte address></c>. The

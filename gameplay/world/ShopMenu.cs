@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 using Wol.Games.EarthBound.State;
 using Wol.Games.EarthBound.Text;
 
@@ -12,7 +13,8 @@ namespace Wol.Games.EarthBound.World;
 /// </summary>
 public sealed class ShopMenu
 {
-    private const int VisibleRows = 4;
+    // The retail's shop list window holds seven rows, the seven items a shop has.
+    private const int VisibleRows = 7;
 
     private readonly GameState _state;
     private readonly ShopTable _shops;
@@ -91,16 +93,25 @@ public sealed class ShopMenu
 
     private void Redraw()
     {
-        int start = Math.Clamp(_cursor - 1, 0, Math.Max(0, _stock.Length - VisibleRows));
-        int count = Math.Min(VisibleRows, _stock.Length - start);
+        int count = Math.Min(VisibleRows, _stock.Length);
         var names = new string[count];
         var prices = new int[count];
         for (int i = 0; i < count; i++)
         {
-            var item = _items.Read(_stock[start + i]);
+            var item = _items.Read(_stock[i]);
             names[i] = item.Name;
             prices[i] = item.Price;
         }
-        _window.DrawShopList(names, prices, cursorLine: _cursor - start, cash: _state.Money);
+        _window.DrawShopList(names, prices, cursorLine: _cursor, cash: _state.Money, PartyMembers());
+    }
+
+    /// <summary>The party's members, whose cards the retail keeps on the screen while the shop is open.</summary>
+    private List<CharacterState> PartyMembers()
+    {
+        var party = new List<CharacterState>(4);
+        foreach (byte id in _state.Party)
+            if (id is >= 1 and <= 4) party.Add(_state.Characters[id - 1]);
+        if (party.Count == 0) party.Add(_state.Leader);
+        return party;
     }
 }

@@ -10,16 +10,23 @@ namespace Wol.Games.EarthBound.World;
 /// ($C5:8BE6) uses it as well. The amount the player enters is left in the working register, which the scripts
 /// read back with $1C $0A.
 ///
-/// The retail's prompt window is drawn by the engine's code, not by a script, and its code has not been read, so
-/// the shape of the window here is the port's own: the amount in a small window, the up and down buttons changing
-/// it by one and the left and right buttons by ten, the A button confirming it and the B button cancelling it.
+/// The retail's prompt is not a window of its own but a line on the last line of the dialogue window, with the
+/// amount written as "$ d d d d d" and the tiny underlined cents beside it; the up and down buttons change the digit
+/// under the cursor, the left and right buttons move the cursor, the A button confirms and the B button cancels.
+/// The amount the player types is in dollars, like every other amount the cartridge hands the game.
 /// </summary>
 public sealed class AmountPrompt
 {
+    // The retail's number entry holds five digits: the ATM's own limit is 99,999, and the recording
+    // shows five digits on the line, with the cursor starting on the rightmost of them.
+    private const int Digits = 5;
+
     private readonly TextWindow _window;
 
     private bool _open;
-    private int _amount;
+    private readonly int[] _digits = new int[Digits];
+    private int _cursor;
+    private string[] _lines = Array.Empty<string>();
 
     public bool IsOpen => _open;
 
@@ -28,9 +35,12 @@ public sealed class AmountPrompt
 
     public AmountPrompt(TextWindow window) => _window = window;
 
-    public void Open()
+    public void Open(string[] lines)
     {
-        _amount = 0;
+        _lines = lines;
+        Array.Clear(_digits);
+        // The retail opens the entry with the cursor on the last digit, the one the player changes first.
+        _cursor = Digits - 1;
         Result = 0;
         _open = true;
         Redraw();
@@ -46,19 +56,29 @@ public sealed class AmountPrompt
     {
         if (!_open || pressed == 0) return;
 
-        if ((pressed & (EarthBoundGame.ButtonUp | EarthBoundGame.ButtonDown)) != 0)
+        if ((pressed & EarthBoundGame.ButtonUp) != 0)
         {
-            _amount = Math.Max(0, _amount + ((pressed & EarthBoundGame.ButtonUp) != 0 ? -1 : 1));
+            _digits[_cursor] = (_digits[_cursor] + 1) % 10;
             Redraw();
         }
-        else if ((pressed & (EarthBoundGame.ButtonLeft | EarthBoundGame.ButtonRight)) != 0)
+        else if ((pressed & EarthBoundGame.ButtonDown) != 0)
         {
-            _amount = Math.Max(0, _amount + ((pressed & EarthBoundGame.ButtonLeft) != 0 ? -10 : 10));
+            _digits[_cursor] = (_digits[_cursor] + 9) % 10;
+            Redraw();
+        }
+        else if ((pressed & EarthBoundGame.ButtonLeft) != 0)
+        {
+            _cursor = Math.Max(0, _cursor - 1);
+            Redraw();
+        }
+        else if ((pressed & EarthBoundGame.ButtonRight) != 0)
+        {
+            _cursor = Math.Min(Digits - 1, _cursor + 1);
             Redraw();
         }
         else if ((pressed & EarthBoundGame.ButtonA) != 0)
         {
-            Result = _amount;
+            Result = Amount();
             Close();
         }
         else if ((pressed & EarthBoundGame.ButtonB) != 0)
@@ -68,5 +88,13 @@ public sealed class AmountPrompt
         }
     }
 
-    private void Redraw() => _window.DrawAmountPrompt(_amount);
+    /// <summary>The amount the player entered, the five digits read as one number of dollars.</summary>
+    private int Amount()
+    {
+        int amount = 0;
+        foreach (int digit in _digits) amount = amount * 10 + digit;
+        return amount;
+    }
+
+    private void Redraw() => _window.DrawNumberEntry(_lines, _digits, _cursor);
 }

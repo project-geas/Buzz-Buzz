@@ -92,7 +92,7 @@ static bool HasVisiblePixels(byte[] rgba)
                 $"The cartridge's battle item-use branch showed {branchText.Length} lines: '{dispatcherText}'");
     }
 
-    // [[vault:v1:d1e2b9f3-d1e4-4e26-9b40-b0d0c4c1b3e1]] sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own chatter
+    // The Lucky sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own chatter
     // table at $C5:00E1, and the line whose flag the game has set.
     var chatter = new ShopChatter(rom);
     var chatterLines = chatter.Lines();
@@ -144,26 +144,28 @@ static bool HasVisiblePixels(byte[] rgba)
             return said;
         }
 
+        // The amount the player types is in dollars and the money the game keeps is in cents, so a $100
+        // withdrawal moves a hundred dollars of cents.
         var withdrawState = GameState.CreateNew(0, 0, 0, 0);
-        withdrawState.BankMoney = 1000;
-        withdrawState.Money = 500;
+        withdrawState.BankMoney = 100_000;
+        withdrawState.Money = 50_000;
         var withdraw = AtmScript(0, 100, withdrawState);
         if (!withdraw.Any(l => l.Contains("Youraccounthasbeendebited$100.")))
             throw new InvalidOperationException($"The retail ATM did not report the withdrawal: {string.Join(" / ", withdraw)}");
         if (!withdraw.Any(l => l.Contains("Pleasetakeyourcash.")))
             throw new InvalidOperationException($"The retail ATM did not offer the cash: {string.Join(" / ", withdraw)}");
-        if (withdrawState.BankMoney != 900 || withdrawState.Money != 600)
+        if (withdrawState.BankMoney != 90_000 || withdrawState.Money != 60_000)
             throw new InvalidOperationException($"The retail ATM did not move the money: bank={withdrawState.BankMoney}, cash={withdrawState.Money}");
 
         var depositState = GameState.CreateNew(0, 0, 0, 0);
-        depositState.BankMoney = 1000;
-        depositState.Money = 500;
+        depositState.BankMoney = 100_000;
+        depositState.Money = 50_000;
         var deposit = AtmScript(1, 100, depositState);
         if (!deposit.Any(l => l.Contains("Youraccountwillbecredited$100.")))
             throw new InvalidOperationException($"The retail ATM did not report the deposit: {string.Join(" / ", deposit)}");
         if (!deposit.Any(l => l.Contains("Thankyouverymuch.")))
             throw new InvalidOperationException($"The retail ATM did not thank the player: {string.Join(" / ", deposit)}");
-        if (depositState.BankMoney != 1100 || depositState.Money != 400)
+        if (depositState.BankMoney != 110_000 || depositState.Money != 40_000)
             throw new InvalidOperationException($"The retail ATM did not move the money: bank={depositState.BankMoney}, cash={depositState.Money}");
     }
 }
@@ -429,13 +431,13 @@ static bool HasVisiblePixels(byte[] rgba)
     if (items.Read(1).Name != "Franklin badge" || items.Read(17).Name != "Cracked bat" || items.Read(90).Name != "Hamburger")
         throw new InvalidOperationException("Retail ItemTable names mismatch.");
 
-    // The cartridge's prices are in cents, the way Nintendo's guide lists them: the Cracked bat is 18, which
-    // is the $0.18 of the guide, and the Stun gun is 150, which is the $1.50. The money is in cents too, so
-    // the shop can compare the two.
+    // The cartridge's prices are in dollars: the Cracked bat is 18, the $18 the retail's shop list shows, and
+    // the Stun gun is 150, the $150. The money the game keeps is in cents, so a price is scaled when it
+    // becomes money.
     if (new ItemTable(rom).Read(17).Price != 18)
-        throw new InvalidOperationException("The Cracked bat's price was not the guide's $0.18 (18 cents).");
+        throw new InvalidOperationException("The Cracked bat's price was not the $18 the shop list shows.");
     if (new ItemTable(rom).Read(37).Price != 150)
-        throw new InvalidOperationException("The Stun gun's price was not the guide's $1.50 (150 cents).");
+        throw new InvalidOperationException("The Stun gun's price was not the $150.");
     if (GameState.MoneyText(18) != "$0.18" || GameState.MoneyText(150) != "$1.50" || GameState.MoneyText(0) != "$0.00")
         throw new InvalidOperationException($"The money's text was wrong: {GameState.MoneyText(18)}, {GameState.MoneyText(150)}, {GameState.MoneyText(0)}.");
 
@@ -452,9 +454,9 @@ static bool HasVisiblePixels(byte[] rgba)
     var enemies = new EnemyTable(rom);
     var dog = enemies.Read(121);
     var crow = enemies.Read(159);
-    if (dog.Name != "Runaway Dog" || dog.Hp != 21 || dog.Experience != 4 || dog.Money != 3 || dog.BattleMusic != 0x65 || dog.DropItemId != 103)
+    if (dog.Name != "Runaway Dog" || dog.Hp != 21 || dog.Experience != 4 || dog.Money != 300 || dog.BattleMusic != 0x65 || dog.DropItemId != 103)
         throw new InvalidOperationException($"Runaway Dog mismatch: {dog}");
-    if (crow.Name != "Spiteful Crow" || crow.Hp != 24 || crow.Experience != 3 || crow.Money != 5 || crow.DropItemId != 88 || crow.DropRate != 7)
+    if (crow.Name != "Spiteful Crow" || crow.Hp != 24 || crow.Experience != 3 || crow.Money != 500 || crow.DropItemId != 88 || crow.DropRate != 7)
         throw new InvalidOperationException($"Spiteful Crow mismatch: {crow}");
 
     // NamingScreen Don't Care presets ($D5:F4CF), PsiTable ($D5:8A50/$D5:8D7A), TeleportTable ($D5:F2FB), BattleSprites ($CE:62EE).
@@ -918,10 +920,14 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonDown); // Equip
     Step(1, pressed: EarthBoundGame.ButtonDown); // Status
     Step(1, pressed: EarthBoundGame.ButtonA);    // open the Status sheet
-    Step(1, pressed: EarthBoundGame.ButtonA);    // open the PSI info screen
+    Step(1, pressed: EarthBoundGame.ButtonA);    // open the PSI info screen: the cursor is on the kinds
+    Step(2);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "psi-info-kinds.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonA);    // into the powers of the kind that is chosen
     Step(1, pressed: EarthBoundGame.ButtonDown); // the second power
     Step(2);
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "psi-info.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonB);    // back to the kinds
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the Status sheet
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the Command Window
     Step(1, pressed: EarthBoundGame.ButtonLeft); // Check
@@ -937,6 +943,22 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonA);     // dismiss the message
     Step(1, pressed: EarthBoundGame.ButtonB);     // back to the Command Window
     Step(1, pressed: EarthBoundGame.ButtonUp);    // back to Talk to
+
+    // The retail's shop list: the window of the shop's own stock with the price of every item, the cash
+    // window on the left and the party cards along the bottom. The stock is the cartridge's own — the shop
+    // table at $D5:76B2 — so the list shows the shop's own items in the shop's own order.
+    session.Menu.Close();
+    session.ShopMenu.Open(1);
+    Step(2);
+    byte[] shopPixels = game.Display.Video.Render().Pixels;
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "shop.rgba"), shopPixels);
+    if (session.ShopMenu.ShopId != 1 || !session.ShopMenu.IsOpen)
+        throw new InvalidOperationException("The shop list did not open for the shop it was given.");
+    Step(1, pressed: EarthBoundGame.ButtonDown);
+    Step(1, pressed: EarthBoundGame.ButtonB);
+    if (session.ShopMenu.IsOpen)
+        throw new InvalidOperationException("The shop list did not close when the B button was pressed.");
+    session.Menu.Open();
 
     // Equip Cracked bat via Goods, and verify Offense increases. The cartridge's own line for wearing an item
     // ($C7:7E12, "@Ness equipped the Cracked bat instead.") shows for it, and the menu closes for it.
@@ -1126,9 +1148,9 @@ static bool HasVisiblePixels(byte[] rgba)
     if (capture != null)
         File.WriteAllBytes(Path.Combine(capture, "overworld-goods-give.rgba"), game.Display.Video.Render().Pixels);
     if (!session.ItemListMenu.IsOpen)
-        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command did not open the retail's own list window.");
+        throw new InvalidOperationException("Give command did not open the retail's own list window.");
     if (!session.ItemListMenu.IsPartyList)
-        throw new InvalidOperationException("[[vault:v1:a87be836-578d-4d56-8efb-c89794146db7]] command opened the wrong list.");
+        throw new InvalidOperationException("Give command opened the wrong list.");
     Step(1, pressed: EarthBoundGame.ButtonDown); // Ness -> Paula
     Step(1, pressed: EarthBoundGame.ButtonA);    // give it to Paula
     Step(1);                                    // the menu acts on the pick
@@ -1234,9 +1256,31 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!session.ItemListMenu.ItemIds.Contains(88))
         throw new InvalidOperationException($"The retail sell list did not offer the Cookie: {string.Join(",", session.ItemListMenu.ItemIds)}");
 
+    // The retail's number entry: the ATM's own script asks the player for the amount of a withdrawal with
+    // the engine's number-entry window ($18 $05), which is not a window of its own but a line on the last
+    // line of the dialogue window, with the amount written as "$ d d d d d" and the tiny underlined cents
+    // beside it. The up and down buttons change the digit under the cursor.
+    state.Money = 50_000;
+    state.BankMoney = 100_000;
+    session.RunTextScript(0xC62D30);
+    for (int i = 0; i < 60 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    if (!session.TextScripts.WaitingForChoice)
+        throw new InvalidOperationException("The retail ATM script did not offer its transaction menu.");
+    Step(2, pressed: EarthBoundGame.ButtonA);       // choose Withdrawal
+    for (int i = 0; i < 60 && !session.AmountPrompt.IsOpen; i++) Step(1, pressed: EarthBoundGame.ButtonA);
+    if (!session.AmountPrompt.IsOpen)
+        throw new InvalidOperationException("The retail ATM script did not open the engine's number entry.");
+    Step(2);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonUp);      // the digit under the cursor goes up
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry-digit.rgba"), game.Display.Video.Render().Pixels);
+    Step(1, pressed: EarthBoundGame.ButtonB);       // cancel the entry
+    if (session.AmountPrompt.IsOpen)
+        throw new InvalidOperationException("The number entry did not close when the player cancelled it.");
+
     // With the money, the same script does the buying itself: it takes the money and puts the item in the bag,
     // and then it asks "Can I get you anything else?"; backing out ends it.
-    state.Money = 5000;
+    state.Money = 500_000;
     session.RunTextScript(0xC5D389);
     for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
     Step(2, pressed: EarthBoundGame.ButtonA); // choose "Buy"
@@ -1247,7 +1291,9 @@ static bool HasVisiblePixels(byte[] rgba)
     for (int i = 0; i < 80 && session.TextScripts.IsRunning; i++) Step(4, pressed: EarthBoundGame.ButtonB);
     if (session.TextScripts.IsRunning)
         throw new InvalidOperationException("The retail shop script did not end after the player backed out.");
-    if (state.Money != 5000 - shopPrice)
+    // The price is in dollars and the money is in cents: the $3000 Flame pendant takes three hundred
+    // thousand cents.
+    if (state.Money != 500_000 - shopPrice * 100)
         throw new InvalidOperationException($"The shop script did not take the money: money={state.Money}, price={shopPrice}.");
     if (!state.Leader.Inventory.Contains((byte)shopItem))
         throw new InvalidOperationException($"The shop script did not put item {shopItem} in the bag.");
@@ -1352,8 +1398,14 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonLeft);   // Defend -> PSI
     if (session.Battle.CommandCursor != 4)
         throw new InvalidOperationException($"Left moved the command cursor to {session.Battle.CommandCursor}, expected 4.");
-    Step(1, pressed: EarthBoundGame.ButtonA);       // open the list of learned powers
-    Step(2, pressed: EarthBoundGame.ButtonA);       // use the first one
+    Step(1, pressed: EarthBoundGame.ButtonA);       // the window of the kinds of power
+    Step(1, pressed: EarthBoundGame.ButtonDown);    // Offense -> Recover
+    if (session.Battle.PsiKind != session.Battle.PsiKindOf(23))
+        throw new InvalidOperationException($"The kind cursor is on kind {session.Battle.PsiKind}, expected Recover.");
+    Step(1, pressed: EarthBoundGame.ButtonA);       // the powers of the kind
+    Step(1, pressed: EarthBoundGame.ButtonA);       // use the first one (Lifeup)
+    if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)
+        Step(1, pressed: EarthBoundGame.ButtonA);    // confirm the ally target
     if (state.Leader.Pp >= ppBeforePsi)
         throw new InvalidOperationException($"The PSI menu did not spend PP: {state.Leader.Pp} of {ppBeforePsi}.");
 
@@ -1394,18 +1446,91 @@ static bool HasVisiblePixels(byte[] rgba)
     // The battle's list of the character's own powers: the retail's own name for each and the retail's own
     // Greek mark for the level of it.
     Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
-    Step(1, pressed: EarthBoundGame.ButtonA);    // the list of learned powers
+    Step(1, pressed: EarthBoundGame.ButtonA);    // the window of the kinds of power
+    // The retail blinks the menu's cursor away now and then, and in the frames where it is away nothing is
+    // drawn in its place, so the picture is taken in a frame where the cursor is there.
+    bool CursorOn(byte[] pixels)
+    {
+        int at = (21 * 256 + 43) * 4;
+        return pixels[at] > 200 && pixels[at + 1] > 200 && pixels[at + 2] > 200;
+    }
+    var psiPixels = game.Display.Video.Render().Pixels;
+    for (int i = 0; i < 30 && !CursorOn(psiPixels); i++)
+    {
+        Step(1);
+        psiPixels = game.Display.Video.Render().Pixels;
+    }
     if (capture != null)
-        File.WriteAllBytes(Path.Combine(capture, "battle-psi.rgba"), game.Display.Video.Render().Pixels);
+        File.WriteAllBytes(Path.Combine(capture, "battle-psi.rgba"), psiPixels);
+
+    // The retail's battle PSI menu, measured in a recording of the retail game at the game's own
+    // resolution: two windows side by side, both with their top at row 7 and their bottom at row 70. The
+    // window on the left runs x=32..95 and lists the kinds of power a battle can use at x=48, three rows
+    // sixteen pixels apart from y=15; the window on the right runs x=96..247 and lists the powers of the
+    // kind that is chosen at x=104, with the mark of the level of each power at x=184.
+    bool PsiInk(int x, int y)
+    {
+        int at = (y * 256 + x) * 4;
+        return psiPixels[at] > 200 && psiPixels[at + 1] > 200 && psiPixels[at + 2] > 200;
+    }
+    (int Left, int Top, int Right, int Bottom) PsiInkBox(int x0, int x1, int y0, int y1)
+    {
+        int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                if (PsiInk(x, y))
+                {
+                    if (x < left) left = x;
+                    if (x > right) right = x;
+                    if (y < top) top = y;
+                    if (y > bottom) bottom = y;
+                }
+        if (right < 0) throw new InvalidOperationException($"The battle PSI menu has no ink in ({x0},{y0})-({x1},{y1}).");
+        return (left, top, right, bottom);
+    }
+    void ExpectPsiBox(int x0, int x1, int y0, int y1, int left, int top, int right, int bottom, string what)
+    {
+        var box = PsiInkBox(x0, x1, y0, y1);
+        if (box != (left, top, right, bottom))
+            throw new InvalidOperationException(
+                $"The battle PSI menu's {what} ink box is {box}, expected ({left},{top})-({right},{bottom}).");
+    }
+    if (!PsiInk(34, 30) || !PsiInk(93, 30) || !PsiInk(98, 30) || !PsiInk(245, 30) || !PsiInk(140, 9) || !PsiInk(140, 68))
+        throw new InvalidOperationException("The battle PSI menu's windows are not where the retail puts them.");
+    ExpectPsiBox(46, 90, 16, 28, 48, 18, 80, 25, "Offense");
+    ExpectPsiBox(46, 90, 32, 44, 48, 34, 82, 41, "Recover");
+    ExpectPsiBox(46, 90, 48, 60, 48, 50, 74, 57, "Assist");
+    // The powers are listed at x=104, with the mark of the level of each power at x=184.
+    var firstPower = PsiInkBox(101, 180, 16, 28);
+    if (firstPower.Left != 104)
+        throw new InvalidOperationException($"The battle PSI menu's first power starts at x={firstPower.Left}, expected 104.");
+    ExpectPsiBox(181, 196, 16, 28, 184, 20, 188, 25, "the level mark");
+    // The cursor of the menu is the arrow that points at the kind, or the small dot it shrinks to.
+    if (!PsiInk(43, 21))
+        throw new InvalidOperationException("The battle PSI menu's cursor is not where the retail puts it.");
+
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the command window
 
     void UsePower(int actor, int abilityId)
     {
         var powers = session.Battle.BattlePowers(state.Characters[actor]);
-        int index = powers.IndexOf(abilityId);
-        if (index < 0) throw new InvalidOperationException($"Ability {abilityId} is not in the battle power list.");
+        if (!powers.Contains(abilityId)) throw new InvalidOperationException($"Ability {abilityId} is not in the battle power list.");
+        int kind = session.Battle.PsiKindOf(abilityId);
+        var kindPowers = session.Battle.BattlePowerList(state.Characters[actor], kind);
+        // The retail's list writes a power once with a mark for every level of it the character has learned,
+        // so the powers of a kind are found by the name the cartridge gives them.
+        string wanted = battlePsi.Read(abilityId).Name;
+        int index = -1;
+        for (int i = 0; i < kindPowers.Count; i++)
+            if (kindPowers[i].Name == wanted) { index = i; break; }
+        if (index < 0) throw new InvalidOperationException($"Ability {abilityId} is not in the list of the kind {kind}.");
         if (session.Battle.CommandCursor != 4) Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
-        Step(1, pressed: EarthBoundGame.ButtonA);     // the list of learned powers
+        Step(1, pressed: EarthBoundGame.ButtonA);     // the window of the kinds of power
+        for (int i = 0; i < 8 && session.Battle.PsiKind != kind; i++)
+            Step(1, pressed: EarthBoundGame.ButtonDown);
+        if (session.Battle.PsiKind != kind)
+            throw new InvalidOperationException($"The kind cursor is on kind {session.Battle.PsiKind}, expected {kind}.");
+        Step(1, pressed: EarthBoundGame.ButtonA);     // the powers of the kind
         for (int i = 0; i < index; i++) Step(1, pressed: EarthBoundGame.ButtonDown);
         Step(1, pressed: EarthBoundGame.ButtonA);     // use the power (or open ally target picker)
         if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)
@@ -1437,6 +1562,10 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!session.Battle.HasPowerShield(0))
         throw new InvalidOperationException("Shield beta must be the power shield.");
     UsePower(1, 41); // Paula: Defense Down again, so that the turn comes back to Ness
+    // The retail's list writes a power once with a mark for every level of it the character has learned, and
+    // the level that is used is the highest of them, so Ness's shield is the beta while he knows it. A
+    // character who knows the alpha alone has the shield of light, and that is what cancels the power shield.
+    state.Leader.LearnedPsi.Remove(33);
     UsePower(0, 31); // Ness: Shield alpha, which cancels the power shield
     if (session.Battle.HasPowerShield(0))
         throw new InvalidOperationException("Using a different shield must cancel the power shield.");
@@ -1470,6 +1599,11 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException(
             $"The cartridge's own line for the Broken gadget did not show in the battle: '{battleItemLine}'");
     state.Leader.Inventory[0] = 0;
+    // The battle the item was used in is still going: the item's line is said inside it, so the battle has
+    // to be won before the overworld below can be reached.
+    for (int turn = 0; turn < 80 && session.Battle.IsActive; turn++) Step(12, pressed: EarthBoundGame.ButtonA);
+    if (session.Battle.IsActive)
+        throw new InvalidOperationException("The battle the Broken gadget was used in did not end.");
     Step(2);
     // Capture daytime Onett (flag 422 + 73 set, fixed traffic light TPT[168]) and early-game boss battles
     // (Starman Junior, Frank, Titanic Ant) using true layer-separated HDMA battle compositing!
@@ -1498,9 +1632,10 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-menu.rgba"), game.Display.Video.Render().Pixels);
 
-        // The retail party cards: a pink panel inside an eight-pixel frame, the first card at x=16 and the
-        // second one fifty-seven pixels to its right, the panel's top row at 162 and the number boxes in cream
-        // in the panel's dark lower corner.
+        // The retail party cards: a pink panel inside a seven-pixel frame, the row centred on the screen in
+        // the tiles the retail lays it out in, so a party of two stands at x=73 and x=129 with their panels at
+        // x=80 and x=136, the panel's top row at 159, and the number boxes in cream in the panel's dark lower
+        // corner.
         var menuPixels = game.Display.Video.Render().Pixels;
         void ExpectPixel(int x, int y, int r, int g, int b, string what)
         {
@@ -1510,15 +1645,15 @@ static bool HasVisiblePixels(byte[] rgba)
                 throw new InvalidOperationException(
                     $"The party card's {what} at ({x},{y}) was ({pr},{pg},{pb}), expected ({r},{g},{b}).");
         }
-        ExpectPixel(25, 162, 255, 41, 156, "panel");
-        ExpectPixel(82, 162, 255, 41, 156, "second panel");
-        ExpectPixel(16, 170, 16, 16, 16, "frame outline");
-        int panelTopPixel = ((161 * 256) + 25) * 4;
+        ExpectPixel(100, 159, 255, 41, 156, "panel");
+        ExpectPixel(156, 159, 255, 41, 156, "second panel");
+        ExpectPixel(73, 170, 16, 16, 16, "frame outline");
+        int panelTopPixel = ((158 * 256) + 100) * 4;
         if (menuPixels[panelTopPixel] > 200 && menuPixels[panelTopPixel + 2] > 200 && menuPixels[panelTopPixel + 1] < 120)
             throw new InvalidOperationException("The party card's panel starts a row too high.");
         int digits = 0, boxes = 0;
-        for (int y = 181; y < 192; y++)
-            for (int x = 41; x < 65; x++)
+        for (int y = 176; y < 188; y++)
+            for (int x = 97; x < 121; x++)
             {
                 int at = (y * 256 + x) * 4;
                 int pr = menuPixels[at], pg = menuPixels[at + 1], pb = menuPixels[at + 2];
@@ -1664,7 +1799,57 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(12);
         File.WriteAllBytes(Path.Combine(capture, "battle-frank.rgba"), session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels);
         Step(2, pressed: EarthBoundGame.ButtonA); // Dismiss encounter banner -> retail 3-column battle command menu!
-        File.WriteAllBytes(Path.Combine(capture, "battle-command-menu.rgba"), session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels);
+        var commandPixels = session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels;
+        File.WriteAllBytes(Path.Combine(capture, "battle-command-menu.rgba"), commandPixels);
+
+        // The retail battle command window, measured in a recording of the retail game at the game's own
+        // resolution: the window's frame runs x=8..175 and y=7..54, the acting character's name is written into
+        // the top border in the cartridge's tiny font, and the commands stand in three columns at x=24, x=72 and
+        // x=112 with the two rows sixteen pixels apart from y=15.
+        bool CommandInk(int x, int y)
+        {
+            int at = (y * 256 + x) * 4;
+            return commandPixels[at] > 200 && commandPixels[at + 1] > 200 && commandPixels[at + 2] > 200;
+        }
+        (int Left, int Top, int Right, int Bottom) CommandInkBox(int x0, int x1, int y0, int y1)
+        {
+            int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                    if (CommandInk(x, y))
+                    {
+                        if (x < left) left = x;
+                        if (x > right) right = x;
+                        if (y < top) top = y;
+                        if (y > bottom) bottom = y;
+                    }
+            if (right < 0) throw new InvalidOperationException($"The battle command window has no ink in ({x0},{y0})-({x1},{y1}).");
+            return (left, top, right, bottom);
+        }
+        void ExpectCommandBox(int x0, int x1, int y0, int y1, int left, int top, int right, int bottom, string what)
+        {
+            var box = CommandInkBox(x0, x1, y0, y1);
+            if (box != (left, top, right, bottom))
+                throw new InvalidOperationException(
+                    $"The battle command window's {what} ink box is {box}, expected ({left},{top})-({right},{bottom}).");
+        }
+        if (!CommandInk(10, 30) || !CommandInk(173, 30) || !CommandInk(140, 9) || !CommandInk(140, 52))
+            throw new InvalidOperationException("The battle command window's frame is not where the retail puts it.");
+        if (CommandInk(12, 30) || CommandInk(171, 30))
+            throw new InvalidOperationException("The battle command window's interior is not empty.");
+        ExpectCommandBox(22, 49, 7, 14, 25, 8, 46, 13, "name");
+        if (CommandInk(22, 9) || CommandInk(49, 9))
+            throw new InvalidOperationException("The battle command window's top border is not open for the name.");
+        ExpectCommandBox(22, 60, 16, 27, 24, 18, 43, 25, "first command");
+        ExpectCommandBox(62, 105, 16, 27, 72, 18, 96, 25, "second command");
+        ExpectCommandBox(106, 168, 16, 27, 112, 18, 155, 27, "third command");
+        ExpectCommandBox(22, 60, 31, 43, 24, 34, 36, 41, "fourth command");
+        ExpectCommandBox(62, 105, 31, 43, 72, 34, 100, 41, "fifth command");
+        ExpectCommandBox(106, 168, 31, 43, 112, 34, 154, 43, "sixth command");
+        // The cursor stands to the left of the command it is on, as the retail's full arrow or as the dot the
+        // arrow shrinks to.
+        if (!CommandInk(19, 21) && !CommandInk(19, 18))
+            throw new InvalidOperationException("The battle command window's cursor is not where the retail puts it.");
 
         session.StartBattleGroup(450); // Titanic Ant + 2 Black Antoids (Giant Step boss, retail BG 170)
         Step(12);

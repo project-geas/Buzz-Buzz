@@ -84,6 +84,7 @@ public sealed class OverworldMenu
     private int _psiCursor;
     private int _psiInfoCursor;
     private int _psiInfoCategory;
+    private bool _psiInfoOnKind;
     private int _chosenFieldPower;
     private int _goodsSlot;
     private int _goodsActionCursor;
@@ -466,20 +467,35 @@ public sealed class OverworldMenu
             case Page.Status:
                 if ((pressed & EarthBoundGame.ButtonLeft) != 0) { CycleMember(-1); _dirty = true; }
                 else if ((pressed & EarthBoundGame.ButtonRight) != 0) { CycleMember(1); _dirty = true; }
-                else if ((pressed & EarthBoundGame.ButtonA) != 0) { _page = Page.PsiInfo; _psiInfoCursor = 0; _dirty = true; }
+                else if ((pressed & EarthBoundGame.ButtonA) != 0) { _page = Page.PsiInfo; _psiInfoCursor = 0; _psiInfoOnKind = true; _dirty = true; }
                 else if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.Commands; _dirty = true; }
                 break;
 
             case Page.PsiInfo:
             {
-                // The retail's PSI screen shows one kind of power at a time — offense, recover, assist or
-                // other — and the left and right buttons change the kind.
-                var powers = PowersOfKind(ViewedMember(), _psiInfoCategory);
-                if ((pressed & EarthBoundGame.ButtonB) != 0) { _page = Page.Status; _dirty = true; }
-                else if ((pressed & EarthBoundGame.ButtonLeft) != 0) { _psiInfoCategory = (_psiInfoCategory + PsiTable.CategoryCount - 1) % PsiTable.CategoryCount; _psiInfoCursor = 0; _dirty = true; }
-                else if ((pressed & EarthBoundGame.ButtonRight) != 0) { _psiInfoCategory = (_psiInfoCategory + 1) % PsiTable.CategoryCount; _psiInfoCursor = 0; _dirty = true; }
-                else if (powers.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _psiInfoCursor = Math.Max(0, _psiInfoCursor - 1); _dirty = true; }
-                else if (powers.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _psiInfoCursor = Math.Min(powers.Count - 1, _psiInfoCursor + 1); _dirty = true; }
+                // The retail's PSI info screen has the cursor on the kinds of power or on the powers of the
+                // kind that is chosen, and it is drawn differently for the two: on the powers the box of what
+                // the power aims at and what it costs stands over the lower part of the window of the kinds,
+                // and the cartridge's own description of the power stands in a window below them.
+                var powers = _psi.LearnedPowers(ViewedMember(), _psiInfoCategory, _state.FavoriteThing);
+                if ((pressed & EarthBoundGame.ButtonB) != 0)
+                {
+                    if (_psiInfoOnKind) _page = Page.Status;
+                    else _psiInfoOnKind = true;
+                    _dirty = true;
+                }
+                else if (_psiInfoOnKind)
+                {
+                    if ((pressed & EarthBoundGame.ButtonUp) != 0) { _psiInfoCategory = (_psiInfoCategory + PsiTable.CategoryCount - 1) % PsiTable.CategoryCount; _dirty = true; }
+                    else if ((pressed & EarthBoundGame.ButtonDown) != 0) { _psiInfoCategory = (_psiInfoCategory + 1) % PsiTable.CategoryCount; _dirty = true; }
+                    else if ((pressed & EarthBoundGame.ButtonA) != 0) { _psiInfoOnKind = false; _psiInfoCursor = 0; _dirty = true; }
+                }
+                else
+                {
+                    if (powers.Count > 0 && (pressed & EarthBoundGame.ButtonUp) != 0) { _psiInfoCursor = Math.Max(0, _psiInfoCursor - 1); _dirty = true; }
+                    else if (powers.Count > 0 && (pressed & EarthBoundGame.ButtonDown) != 0) { _psiInfoCursor = Math.Min(powers.Count - 1, _psiInfoCursor + 1); _dirty = true; }
+                    else if ((pressed & EarthBoundGame.ButtonLeft) != 0) { _psiInfoOnKind = true; _dirty = true; }
+                }
                 break;
             }
         }
@@ -560,18 +576,6 @@ public sealed class OverworldMenu
 
     /// <summary>The powers the listed party member can use outside a battle.</summary>
     private List<int> FieldPowers() => _psi.FieldPowers(PsiMember());
-
-    /// <summary>
-    /// The character's own powers of one kind — offense, recover, assist or other. The ability table's action
-    /// code says which kind a power is, and the retail's PSI screen lists the powers of the kind it shows.
-    /// </summary>
-    private List<int> PowersOfKind(CharacterState ch, int kind)
-    {
-        var rows = new List<int>();
-        foreach (int row in ch.LearnedPsi)
-            if (_psi.CategoryOf(row) == kind) rows.Add(row);
-        return rows;
-    }
 
     /// <summary>The party member whose powers the PSI page lists.</summary>
     private CharacterState PsiMember()
@@ -749,7 +753,7 @@ public sealed class OverworldMenu
                 if (slots.Count == 0) { _window.DrawDialogue(new[] { _items.EmptyListName() }, showPrompt: true); break; }
                 var names = new string[slots.Count];
                 for (int i = 0; i < slots.Count; i++) names[i] = _items.Read(member.Inventory[slots[i]]).Name;
-                _window.DrawGoodsMenu(member.Name, names, Math.Clamp(_subCursor, 0, slots.Count - 1), PartyMembers());
+                _window.DrawGoodsMenu(member.Name, names, Math.Clamp(_subCursor, 0, slots.Count - 1), PartyMembers(), _state.Money, CommandLabels());
                 break;
             }
             case Page.GoodsAction:
@@ -846,17 +850,17 @@ public sealed class OverworldMenu
             case Page.PsiInfo:
             {
                 var viewed = ViewedMember();
-                var rows = PowersOfKind(viewed, _psiInfoCategory);
-                var names = new List<string>();
-                foreach (int id in rows) names.Add(_psi.ListName(id));
-                int index = Math.Clamp(_psiInfoCursor, 0, Math.Max(0, names.Count - 1));
-                var description = names.Count > 0
-                    ? _psi.Description(rows[index], viewed.Name)
+                var powers = _psi.LearnedPowers(viewed, _psiInfoCategory, _state.FavoriteThing);
+                int index = Math.Clamp(_psiInfoCursor, 0, Math.Max(0, powers.Count - 1));
+                var description = powers.Count > 0
+                    ? _psi.Description(powers[index].Row, viewed.Name)
                     : new List<string>();
-                string target = names.Count > 0 ? _psi.TargetText(rows[index]) : "";
-                int cost = names.Count > 0 ? _psi.Read(rows[index]).PpCost : 0;
-                _window.DrawPsiInfoSheet(viewed, names, index, description, _psi.CategoryName(_psiInfoCategory),
-                    target, _psi.PpCostLabel(), cost);
+                string target = powers.Count > 0 ? _psi.TargetText(powers[index].Row) : "";
+                int cost = powers.Count > 0 ? _psi.Read(powers[index].Row).PpCost : 0;
+                var kindNames = new List<string>();
+                for (int kind = 0; kind < PsiTable.CategoryCount; kind++) kindNames.Add(_psi.CategoryName(kind));
+                _window.DrawPsiInfoSheet(kindNames, _psiInfoOnKind ? _psiInfoCategory : -1, powers, index,
+                    cursorArrow: true, target, _psi.PpCostLabel(), cost, description, PartyMembers());
                 break;
             }
         }

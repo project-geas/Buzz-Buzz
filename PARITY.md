@@ -31,6 +31,165 @@ gamescope --backend headless -w 1024 -h 768 -- godot-dotnet --fixed-fps 60 --aud
 The install contracts need the player's cartridge **image**; they cannot run from an installation
 alone.
 
+## Checked against a recording of the retail game
+
+A recording of the retail game — a longplay or a tool-assisted run — is the only record of what the
+cartridge actually does on the screen, and `tools/reference` compares the port with one: every
+picture the port writes is looked up in the recording and compared with it pixel by pixel, and the
+whole attract sequence is matched frame by frame, which says both whether the pictures are the same
+and whether they happen at the same moment.
+
+```sh
+# Every frame of the attract sequence, one 256x224 RGBA picture after another.
+dotnet run --project tests/title/TitleContracts.csproj -c Release -- <installation> <capture> <frames>
+
+# The screens the port drew, against the recording.
+python3 tools/reference/compare.py --reference <recording> --port <capture> --out <differences>
+
+# The whole sequence, matched frame by frame.
+python3 tools/reference/compare.py --reference <recording> --start 0 --duration 80 --fps 60.0593 \
+    --sequence <frames>/attract.frames --out <differences>
+```
+
+The recording is compressed, so its colours are the retail's colours only to within a few steps; the
+comparison counts the pixels that differ by more than a tolerance and writes the two side by side
+with the differing pixels marked. What it has settled so far:
+
+- **The three boot logos are the retail's own, pixel for pixel.** Compared with the recording of the
+  US game, the Nintendo, APE and HALKEN logos differ in **no** pixel at all (0 of 57 344).
+- **The title screen is the retail's own.** Matched at the right moment, the title differs from the
+  recording in the same few units a compressed recording differs from the cartridge in (a mean of 6
+  per channel over the picture, all of it in the picture's dithered detail).
+- **The attract sequence now happens at the retail's moment.** The recording's fifteen flashes of
+  the opening picture are the port's own fifteen flashes, one for one, and the title's letters now
+  appear 14 frames (0.2 s) after the recording's, where they had appeared 88 frames early: the
+  screen stays black for 120 frames between the picture's fade to white and the title, as the
+  recording shows it (128 frames).
+- **The opening picture's finished picture is the retail's own** (a mean of 6 per channel, the same
+  as the recording's own noise), but the way it *appears* is not — see the gap below.
+
+- **The recording is a whole English playthrough of the retail game, not a fragment.** The
+  forty-six-hour Internet Archive longplay of the US game cannot be fetched at this machine's
+  bandwidth (a twenty-megabyte range takes seventeen seconds and parallel ranges make the total
+  slower, not faster), so the reference is NintendoComplete's "EarthBound (SNES) Playthrough
+  [Pt. 1 of 2]" — the US game, eight hours forty, downloaded whole at 240p and scanned a frame a
+  second. It covers Onett, Twoson, Threed, Fourside and the road to Summers, which is enough to
+  compare the port's gameplay screens with the retail's.
+- **The overworld command window and the cash window are the retail's windows, in the retail's
+  places.** Measured in a recording of the retail game at the game's own resolution — a frame a
+  second, squeezed back to 256 by 224 — the command window's frame runs x=8..111 and y=7..70, its
+  two columns of three commands start at x=24 and x=72 with their rows sixteen pixels apart from
+  y=15, and the cursor is the retail's own mark — the same mark the battle command window, the
+  battle PSI menu and the shop's list show: a right-pointing triangle three pixels wide and six rows
+  tall, six pixels to the left of the text and four pixels below the top of its line, which blinks
+  away entirely. The cash window under it runs x=8..71 and
+  y=79..110; its dollars are written in the main font with their cell top at y=87 and end at x=56,
+  and the cents follow them in the tiny font with a line under them. The port's command window sat a
+  line low and a pixel wide of the retail's, and its cash box was twelve pixels too narrow, so the
+  money sat in a box with a wide empty margin beside it; both are now where the recording puts
+  them, the text and the cents included.
+- **The cash window shows the dollar sign.** The port never drew the "$" at all: the window's text
+  was written as an interpolated string whose first character was C#'s interpolation marker rather
+  than a character of the text, so the screen showed the number alone.
+- **The member's item list is now the retail's window, in the retail's place.** In the recording the
+  window a script opens to ask the player for an item — the one the Escargo Express opens when it
+  says "You can take up to three things" — is a two-column list of at most fourteen items in a black
+  window whose frame runs x=56..247 and y=7..134, with the member's name written into the top border
+  in the tiny font, the columns at x=72 and x=160, the rows sixteen pixels apart from y=15, and the
+  cursor the retail's own small mark six pixels to the left of the item it is on. The port drew that
+  window at x=16..239, y=16..143 with its columns at x=32 and x=136, which is the wrong place
+  entirely; it is now the retail's. The retail also keeps the command window and the cash window on
+  the screen under the item list, and the port's does now.
+- **The shop's list is the retail's list, in the retail's place.** Measured in the recording of the
+  retail game at the game's own resolution, the window a shop opens over its stock runs x=96..247 and
+  y=7..134, the names of the items stand at x=112 with their rows sixteen pixels apart from y=15,
+  and the price of each item is written at the right of the window — the dollars in the main font
+  with their last ink column at x=229, and the cents as smaller, raised digits at x=233 with a line
+  under them. The cash window stays where the overworld keeps it, on the left at x=8..71 and
+  y=79..110, and the party cards stay along the bottom. The cursor is the retail's own mark: a
+  right-pointing triangle three pixels wide and six rows tall, six pixels to the left of the name.
+- **The menu cursor is one mark everywhere, and it blinks away entirely.** The recording shows the
+  same triangle in the battle's command window, in the battle's PSI list and in the shop's list: in
+  the command window its ink stands at x=18..20 in the rows 19..24, six pixels to the left of the
+  command and four pixels below the top of its line, and in the PSI list at x=178..180. Where the
+  retail blinks it, nothing at all is drawn in its place — there is no small dot. The port had three
+  different marks (a four-pixel arrow in the battle command window, an arrow and a dot in the PSI
+  menu, a diamond in the field menus) and now draws the retail's one mark in every menu.
+- **The amount the player types is a line in the dialogue window, and it is in dollars.** The number
+  entry the ATM opens is not a window of its own: it is the last line of the dialogue window, written
+  as "$ d d d d d" with the dollar sign's ink at x=136, the five digits eight pixels apart from x=146
+  — the ATM's own limit is 99,999 — and the cents as smaller, raised digits at x=185 with a line
+  under them. The cursor is a line under the digit being edited, seven pixels wide and two rows
+  tall, two rows lower than the line under the cents, and it opens on the rightmost digit. The
+  recording proves the unit as well: the player types 1000 and the cash window goes from "$25 00" to
+  "$1025 00", so what the player types is in dollars.
+- **A window's frame is four pixels wide, and the port's is the retail's.** The recording shows the
+  frame's four rings from the outside in: a black outline, a grey band, the white band and a grey
+  line against the black interior. The guide's redrawn windows show three — a dark line with a
+  two-pixel white band — so the guide is a redraw and the recording is the game. The port draws the
+  same four rings in the same order, and the corners it rounds off match the recording's.
+- **The party card stands where the retail stands it, and the retail's rule is known.** Measured in the
+  recording of the retail game at its own resolution, the card is a panel forty by forty-eight pixels
+  inside a frame fifty-four wide and sixty-two tall, seven pixels of frame on every side, and the row
+  of cards is laid out in the tiles the retail lays it out in: the panel is five tiles wide, the cards
+  seven tiles apart, and the row is centred on the screen's middle — the line between tiles 15 and 16 —
+  so a row of n cards is 7n - 2 tiles wide and its first panel starts at tile 16 - (7n - 2) / 2. That
+  puts one member's card at x=107, two at x=75 and x=131 and three at x=51, x=107 and x=163, with the
+  panel's top row at 159 and the active character's card eight pixels higher. The rounding is the
+  retail's own: a row of an odd number of tiles is centred on a tile and a row of an even number on
+  the line between two tiles, which is why the row of one and the row of three stand four pixels to
+  the right of the row of two. The battle screen and the overworld hold the row in the same place. The
+  port held the cards at x=16 in a card of its own size, so the row the recording shows was not the
+  row the port drew.
+- **The party card's colours are the port's own.** The recording shows the card's panel in a muted
+  lavender and its frame in a white band between two greys, and none of those colours is in the window
+  flavour's palette the port draws the card with, so the card has a palette of its own in the
+  cartridge that has not been found yet. The port's card is therefore pink where the retail's is
+  lavender.
+- **The field dialogue window is the retail's window, in the retail's place.** Measured in the
+  recording at its own resolution, the dialogue box's frame runs x=96..247 and y=7..70, its white
+  bands at x=98 and x=245 and at y=9 and y=68, the text is written at x=105 with the lines sixteen
+  pixels apart from y=15, and a line the player can choose carries the retail's own round mark at
+  x=105 before its text at x=109. The box is the same size however many lines it holds and shows the
+  last three of them, so a longer message scrolls. The port drew one fixed width, x=16..239, at the
+  top of the screen; it is now the retail's.
+- **The retail's PSI info screen is the port's, in the retail's place, and its list is one row for each
+  power.** The screen the status sheet's own last line opens — "Press the -A- Button for PSI info." — was
+  measured in the recording of the retail game at its own resolution. It stands in a window of its own that
+  runs x=8..247 and y=7..150, and inside it stand the two windows the battle's PSI menu uses: the window
+  of the kinds at x=32..95 and the window of the powers at x=96..247. The kinds are the cartridge's four
+  — Offense, Recover, Assist and Other — written at x=48, sixteen pixels apart from row 15, and the window
+  of the kinds reaches down to row 86 because the fourth kind needs it. The powers of the kind that is
+  chosen are written at x=104, and the marks of the levels the character has learned of each power stand in
+  a column of their own at x=184, sixteen pixels apart — which is what the round mark at x=199 was: the β
+  tier's own mark, the cartridge's main font's '\' glyph. Under the two windows the screen opens a window
+  of the cartridge's own description of the power the cursor is on, running x=8..247 and y=71..150, its
+  text written at x=16 with its lines sixteen pixels apart from row 79 and at most four of them, broken
+  between words, and the continuation of a bulleted line hanging six pixels under the text after the bullet.
+  The screen has two states and the recording shows both: with the cursor on a kind the window of the kinds
+  is full height and there is no description window at all, and with the cursor on a power the window of
+  the kinds is cut down to row 25, a box opens over it — x=8..95, y=23..70 — saying what the power aims
+  at and what it costs, and the description window is there. The recording shows the cursor moving out of
+  the kinds into the list of the powers and back again, though it does not show which button does it.
+- **The console's first visible line is its line 1.** A background layer's line N is shown on the
+  visible line N - 1, so a pixel that belongs on the visible line y goes in the layer's line y + 1.
+  The retail's own code writes its windows that way; the port's windows are the port's own drawing
+  and now do the same. The file select screen already compensated for it (it packs its window's
+  pixels a line up, so the retail's file select is the port's, pixel for pixel) and the dialogue and
+  item windows did not, so every window was a line high and the text in it was a line high with it.
+  The windows now compensate where they draw, and the dialogue window and the member's item list are
+  the retail's own, measured in the recording: the dialogue frame's white bands at rows 9 and 68 and
+  the item list's at row 9, the dialogue's at columns 98 and 245 and the item list's at 58 and 245,
+  the dialogue's first line of text at row 15 and the item list's at 15 as well.
+- **The overworld map and the battle background are where the retail puts them.** Both are the
+  cartridge's own: the map is decoded from the cartridge and written into BG2's tilemap with the
+  camera's own scroll, and the battle background is copied out of $CA into BG2 as the cartridge
+  holds it, so the console's first line falls where it falls in the retail. Against the recording,
+  the port's Fourside and the recording's Fourside stand on the same screen lines: the strongest
+  alignment is at no shift at all, in the left, middle and right thirds of the screen alike. The
+  retail's battle background stands still between frames too — only its palette cycle and its wave
+  distortion move — where the port used to drift it with a sine of its own.
+
 ## What the guide's pictures are worth
 
 Nintendo's Player's Guide reproduces its screens as **redrawn art**, not as photographs of the
@@ -151,9 +310,17 @@ between two things on the same screen); no absolute colour and no glyph shape is
 - The battle command menu: the command names come from the cartridge's own table at $C4:9FE1
   (Bash, Goods, Auto Fight, PSI, Defend, Pray, Shoot, Spy, Run Away, Mirror, Do Nothing), and the
   menu is laid out the way retail lays it out — a grid of four columns by two rows at the top left
-  with the acting character's name written into the window's top border, the columns forty-eight
-  pixels apart (the retail code writes each command six cells to the right of the last), the rows
-  eighteen pixels apart, and the cursor six pixels left of the chosen command. The first column
+  with the acting character's name written into the window's top border. The window's own place and
+  size were measured in a recording of the retail game at the game's own resolution: the frame runs
+  x=8..175 and y=7..54, the three columns a character who leads the party has stand at x=24, x=72
+  and x=112, the two rows are sixteen pixels apart from y=15, and the name is written in the
+  cartridge's tiny font at the first column's own x=24, its ink in rows 8..13, with the border's
+  line interrupted for it. The cursor stands six pixels to the left of the command it is on, as an
+  arrow four pixels wide and seven tall, and the retail blinks it between that arrow and the small
+  dot the arrow shrinks to, changing every tenth frame of the game's sixty frames a second. The
+  fourth column, which only a leader who has one of their own commands in the third column needs,
+  is in no recording of the retail game; the port puts it at x=152, forty pixels after the third
+  column, and makes the window forty pixels wider for it. The first column
   holds the character's own attack above their PSI or Spy, the second Goods above Defend, and the
   third the character's own command; the character who leads the party also has Auto Fight and Run
   Away, in the third column when it is free and in a fourth column when the character already has
@@ -162,8 +329,28 @@ between two things on the same screen); no absolute colour and no glyph shape is
   where the others have Bash and PSI; Poo has Mirror; and a Paula who leads, because Ness is
   unconscious, gains Auto Fight and Run Away as well. The sets are Nintendo's (guide, page 11) and
   the cells are the cartridge's ($C2:35F5 writes Bash, $C2:3660 Goods, $C2:3708 Auto Fight,
-  $C2:3784 Spy, $C2:37B8 PSI, $C2:37D9 Pray, $C2:3801 Mirror). `tests/world` asserts the sets
-  and the cursor's movement over the grid.
+  $C2:3784 Spy, $C2:37B8 PSI, $C2:37D9 Pray, $C2:3801 Mirror). `tests/world` asserts the sets,
+  the cursor's movement over the grid, and the window's own place, the name's place and the six
+  commands' places.
+- The retail's battle PSI menu: two windows side by side, and both of them were measured in a recording
+  of the retail game at the game's own resolution. Picking PSI opens the window of the kinds of power
+  and the window of the powers of the kind that is chosen, and both stand on the screen at the same
+  time. The window of the kinds runs x=32..95 and y=7..70, and lists the three kinds a battle can
+  use — Offense, Recover and Assist — at x=48, in rows sixteen pixels apart from y=15, with the
+  retail's arrow six pixels to the left of the kind it is on. The window of the powers runs x=96..247
+  and y=7..70, and lists the powers of the kind that is chosen at x=104, in three rows sixteen pixels
+  apart from y=15, with the mark of the level of each power at x=184 and the arrow in front of that
+  mark; it has no name in its border. The list is one row for each power and not one row for each
+  level, and in that row the retail writes the mark of every level the character has learned of that
+  power, the marks sixteen pixels apart in the column at x=184, so a power learned at two levels carries
+  both marks; the retail casts the highest level the character has learned of it. The menu has two states:
+  with the cursor on a kind the window of the kinds is full height, and with the cursor on a power it is
+  cut down to y=25 and the box of what the power aims at and what it costs opens over it, x=8..95 and
+  y=23..70. The kinds are the cartridge's four ($C3:F090 — "Offense", "Recover", "Assist" and "Other"),
+  and the ability table's action code says which kind a power is, so the list of a kind is the cartridge's
+  own. The port opened the list of every power the character had in the overworld's own PSI window, with
+  a box of the target wording and the PP cost where the retail puts the kinds; it now opens the retail's
+  two windows and lists the powers of the kind the cursor is on, in both of its states.
 - The retail PSI tables: the ability table at $D5:8A50 (52 entries of 15 bytes — the name
   index into $D5:8D7A, the tier byte, the action code, the ability's own id, the three
   per-character level gates at offsets 6, 7 and 8, the power level and the pointer to the
@@ -328,18 +515,23 @@ between two things on the same screen); no absolute colour and no glyph shape is
   destinations whose flag is set, and the party's arrival in a town sets that town's flag.
 - The party card's status names: "Unconscious", "Poisoned", "Sunstroke", "Sniffling" and
   "Mashroomized", read from $C4:5B70 onwards, and the empty goods list's "(Nothing)" ($C4:5C78).
-- The party cards along the bottom of the screen: a pink panel inside an eight-pixel frame — a black
-  outline, two cream bands, two white bands, two more cream bands and a black line against the panel — the
-  panel's lower right corner dark with the numbers in it, the name in white at the top of the panel, the HP
-  and PP labels in white on the same lines as their numbers, and each number in three cream boxes with a dark
-  digit, the value right aligned and the boxes it does not reach left blank. The battle screen's card is
-  fifty-eight pixels wide at x=15, sixty pixels apart, with the active character's card nine pixels higher,
-  and the overworld command menu's is fifty-six pixels wide at x=16, fifty-seven pixels apart; the panels start
-  at row 164 (the active card), 173 (the others) and 162 (the overworld). The cards stay on the screen under
-  the Status sheet, as Nintendo's picture of the retail Status screen shows them. All of it was measured from
-  retail screens, and the colours come from the window flavour's own palette (the pink at 10, the cream at 13, the
-  white at 5 and the digits at 15) — which is why the guide's screenshot, taken with the Mint flavour, shows a
-  cream band that the Plain flavour has no colour for.
+- The party cards along the bottom of the screen: a panel forty by forty-eight pixels inside a frame
+  fifty-four wide and sixty-two tall, seven pixels of frame on every side, the frame's rings from the panel
+  out a dark line, a grey band, a light band, two white bands, a light band and a grey band, the panel's
+  lower right corner dark with the numbers in it, the name in white at the top of the panel in the battle
+  font ($C3:F054 entry 2), the HP and PP labels in white in the main font on the same lines as their
+  numbers, and each number in three cream boxes seven pixels wide with a dark digit, the value right
+  aligned and the boxes it does not reach left blank.
+  The row is laid out in the tiles the retail lays it out in: the panel is five tiles wide, the cards
+  seven tiles apart, and the row is centred on the screen's middle — the line between tiles 15 and 16 —
+  so a row of n cards is 7n - 2 tiles wide and its first panel starts at tile 16 - (7n - 2) / 2. That
+  puts one member's card at x=107, two at x=75 and x=131 and three at x=51, x=107 and x=163, with the
+  panel's top row at 159 and the active character's card eight pixels higher, and the battle screen and
+  the overworld hold the row in the same place. The cards stay on the screen under the Status sheet, as
+  Nintendo's picture of the retail Status screen shows them. The colours come from the window flavour's
+  own palette (the pink at 10, the cream at 13, the white at 5 and the digits at 15) — which is why the
+  guide's screenshot, taken with the Mint flavour, shows a cream band that the Plain flavour has no
+  colour for.
 - The overworld command window and the cash window under it: the command box's interior runs x=13..108,
   y=14..68, its two columns of three start at x=24 and x=73 with the rows sixteen pixels apart and the cursor
   six pixels left of the chosen command, and the cash window's interior runs x=13..67, y=86..104, the dollars
@@ -375,13 +567,17 @@ between two things on the same screen); no absolute colour and no glyph shape is
   instead of writing the words, and puts them in a column of their own with the cursor right in front of them,
   the way the retail's PSI menus draw them: the guide's pictures show "Lifeup" and "Healing" with the marks
   in a column at the right of the box and the cursor before the first of them.
-  The place of that column is read off Nintendo's two pictures of the retail's own PSI screens (the field's
-  PSI page and the PSI info screen), which agree with each other: the list box runs from x=99 to x=249, the
-  name of a power is written eight pixels inside its left frame at x=107, the cursor's ink stands at x=177
-  and the mark of the level at x=189, seven pixels behind the cursor. The guide's pictures are its own
-  drawings, so their scale was pinned on the cartridge's own font instead of on the page: the advance of the
-  letters of "Lifeup" is twenty-six pixels and the cash window is sixty-two wide, and both agree with the
-  pictures to the pixel.
+  The place of that column was read off Nintendo's two pictures of the retail's own PSI screens (the
+  field's PSI page and the PSI info screen), which the guide drew alike: the list box runs from x=99 to
+  x=249, the name of a power is written eight pixels inside its left frame at x=107, the cursor's ink
+  stands at x=177 and the mark of the level at x=189, seven pixels behind the cursor. The guide's
+  pictures are its own drawings, so their scale was pinned on the cartridge's own font instead of on the
+  page: the advance of the letters of "Lifeup" is twenty-six pixels and the cash window is sixty-two wide,
+  and both agree with the pictures to the pixel. The recording has since settled the PSI info screen, and
+  it does not agree with the guide's drawing of it: the retail's PSI info screen stands its list box at
+  x=96..247, writes the name of a power at x=104 and puts the mark of the level at x=184, with the
+  retail's arrow in front of it at x=178. The guide's figures therefore hold for the field's PSI page,
+  which is still unmeasured, and not for the PSI info screen.
 - The retail's PSI info screen and its overworld PSI menu, in the shape Nintendo's guide shows them (page 9):
   the character's name and the kind of power in a tab beside it along the top, what the power the cursor is on
   aims at and what it costs in a box on the left, the character's own powers of that kind in a box on the
@@ -390,7 +586,11 @@ between two things on the same screen); no absolute colour and no glyph shape is
   the Command Window and the cash window on the screen under them, the way the guide's picture of the field's
   PSI page does. The guide's pictures show the target and the cost of the Special power — "To all enemies"
   and "PP Cost:  10" — and the field menu's "To one of us" and "PP Cost:  5", which are the words the
-  cartridge holds.
+  cartridge holds. The PSI info screen has since been measured in a recording of the retail game, and the
+  recording's screen is the one the port draws now: the guide's shape, at the retail's own places — the
+  window of the kinds on the left, the window of the powers on the right, the box of what the power aims at
+  and what it costs over the kinds, and the description in a window of its own below them. What is left of
+  the guide's shape is the overworld's PSI menu, which no frame of the recording shows.
 
 - The retail's rule about who may wear what. Byte 28 of the item's row is the mask of the party members who
   may use the item: one bit for each character, and bit $80 for the items that may also be used on another
@@ -417,6 +617,15 @@ between two things on the same screen); no absolute colour and no glyph shape is
   is in both of them when the message scripts run; that is why the scripts can name the item before the swap
   and after it.
 
+- The town the party arrives in is the town whose flag the cartridge names. Each of the retail's town entry
+  scripts begins by raising that town's event flag ($D1 Onett, $D2 Twoson, $D3 Threed, $D5 Saturn Valley, $D6
+  Fourside, $D4 Winters, $D7 Summers, $D9 Scaraba, $D8 Dalaam, $DA Deep Darkness, $DB Tenda Village, $DC
+  Underworld, $254 Dusty Dunes), and the PSI Teleport table at $D5:789F names the same flags for the same
+  towns. The port's own list of the town scripts was in another order, so arriving in Fourside raised
+  Dalaam's flag and the teleport menu offered Dalaam instead of Fourside; the list follows the teleport
+  table's order now, and Saturn Valley's script is the area script at $EF:3A2E, which raises $D5 like the
+  others.
+
 ## Still different from retail
 
 Ordered by how visible the difference is.
@@ -425,8 +634,8 @@ Ordered by how visible the difference is.
    cartridge; the numbers and shapes around it are still the port's.** Retail lists the powers the character
    has *learned*; the port builds that list from the cartridge's own gate bytes — the level at which each of
    Ness, Paula and Poo learns each power — and takes the names from the cartridge's name table and the PP
-   costs from its PP table, so the list, its order, its scroll (four lines at a time, the way the goods list
-   scrolls) and its costs are the cartridge's. What a power *does* is now read from the cartridge's own
+   costs from its PP table, so the list, its order, its scroll (three lines at a time, the way the retail's
+   battle PSI window scrolls) and its costs are the cartridge's. What a power *does* is now read from the cartridge's own
    description of it (the ability's script): Shield's beta and omega tiers are the power shields that deal
    the blocked damage back to the enemy, PSI Magnet grabs two to eight points of PP, Heal's four tiers cure
    the conditions the cartridge's text names and revive the unconscious from gamma on, Flash lays one of the
@@ -520,17 +729,22 @@ Ordered by how visible the difference is.
    frame tiles in the ROM; the port draws its own frame, which is four pixels wide (black, grey,
    white, grey) where the guide's redrawn windows show three — a single dark line with a two-pixel
    white band. The guide is a redraw, so its frame is only a hint; the frame tiles themselves are
-   still to be found in the ROM. The overworld command window, the cash window and the naming
-   screen's three windows now sit where retail puts them, but their frames are still the port's.
-6. **The money is whole dollars.** Retail's cash window shows the dollars in the main font and the
-   cents as smaller, raised digits beside them ("$1002" and a raised "00"), which the port now draws too — but
-   the port's money is whole dollars, so the cents it draws are always "00" instead of retail's "25".
-   **The scale is now the cartridge's: the money is in cents.** The retail's money is a 32-bit value at
-   `$99D4` (its high word at `$99D8`) that the cash window divides by 100 to draw the dollars and the cents
-   (`$C3:EC40`), and the item prices and the enemies' prizes are in cents too — the Cracked bat is 18, which
-   is the $0.18 of Nintendo's guide, and the Stun gun is 150, which is the $1.50. So the port's money, the
-   prices and the prizes are all in cents, the cash window and the shop list draw the dollars with the cents
-   as smaller raised digits, and the save format's version 7 is the one in which the money is in cents.
+   still to be found in the ROM. The overworld command window, the cash window, the member's item
+   list and the naming screen's three windows now sit where retail puts them, but their frames are
+   still the port's own drawing rather than the cartridge's tiles.
+6. **The money is in cents, and every amount the cartridge hands the game is in dollars.** Retail's cash
+   window shows the dollars in the main font and the cents as smaller, raised digits beside them ("$1002"
+   and a raised "00"), and the money behind it is a 32-bit count of cents at `$99D4` (its high word at
+   `$99D8`) that the cash window divides by 100 to draw the two halves (`$C3:EC51`); the ATM's balance is
+   divided by 100 the same way (`$C6:2FC1`). The *amounts*, on the other hand, are in dollars: the item
+   table's price field (`$D5:5000`, bytes 26 and 27) holds the Cracked bat's 18, which is the $18 the
+   shop's list shows and the $18 the shop's own script says (`$C6:4116`), and the Cheap bracelet's 98,
+   which is the $98 of `$C5:707D`; the enemies' prizes (`$D5:9589`, bytes 41 and 42) are dollars too — the
+   Diamond Dog's 6968 is $6,968 — and the number the player types into the ATM is in dollars as well
+   (the recording shows 1000 taking $25 00 to $1025 00). So the port keeps its money in cents, scales an
+   amount when it becomes money, and the cash window and the shop's list draw the dollars with the cents
+   as smaller raised digits. Nintendo's guide's $0.18 for the Cracked bat is the guide's own error: the
+   retail's own code and the recording both say $18.
 7. **PSI Teleport is gated a moment later than retail.** Retail offers a destination only once the
    party has been there — "Teleport to a place where you've previously been" (Nintendo's guide) — and the
    cartridge records that as an event flag per destination ($D5:789F, the flags $00D1 to $00DC and $0254),
@@ -539,9 +753,21 @@ Ordered by how visible the difference is.
    the way the retail's does, and it offers only the destinations whose flag is set. What is still missing is
    the rest of that script, the town's own set-up: it calls into the cartridge's code bank ($A0 to $FF), which
    the installation deliberately does not keep, so the port takes only the part of the script it can reach.
-8. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
+8. **The opening picture arrives through a dither the port does not draw.** The retail does not fade
+   the picture's palette in evenly: the palette's colours come into place one after another, so the
+   picture's own dither (the picture is drawn with sixteen shades of every colour) shows as a
+   per-pixel speckle that resolves into the picture over some 730 frames. The recording shows the
+   picture's pixels wearing their neighbours' colours, a pattern that is the same from frame to
+   frame, and the picture clean again at the end. The port fades the whole palette at once, so the
+   picture comes up as a clean, evenly dim picture over 480 frames. The picture itself is the
+   retail's own — the cartridge's palette at $E1A9B7, with the same dither — and the finished
+   picture matches the recording to the recording's own noise; only the way it arrives differs. The
+   mechanism has not been found: a fade of the whole palette, a palette that arrives entry by entry,
+   a palette that rolls into place and a fade staggered entry by entry all fail to reproduce what
+   the recording shows.
+9. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
    onwards); the port restarts the attract instead.
-9. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
+10. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
    rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
@@ -566,14 +792,14 @@ Ordered by how visible the difference is.
    cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
    say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
    cartridge ($D5:7AEC).
-10. **The battle command window is drawn in the player's window flavour.** The window's
+11. **The battle command window is drawn in the player's window flavour.** The window's
    interior is the border sub-palette's colour 15 and the port draws it that way; in the Plain
    flavour that is (16,16,16) black. The guide's battle window shows a dark maroon interior and
    its Poo window an orange frame, which are two *other* flavours — the third flavour's colour 15
    is exactly the (65,32,74) maroon — so a battle screen appears to take its window palette from
    the battle rather than from the player's window style. That battle palette entry has not been
    located yet, so the battle window keeps the player's flavour.
-11. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
+12. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
    are now ported (`WarAgainstGiygasScreen` loads battle background layer 295 from `$CA:DCA1` with
    palette cycling, distortion 114 interlaced HDMA wave, and SNES sub-screen colour addition over BG1,
    verified by `TitleContracts`). Also verified across Waves 1–4: retail 4bpp scrolling checkerboards on
@@ -585,7 +811,7 @@ Ordered by how visible the difference is.
    ally targeting (`ChooseAllyTarget`), miss/dodge (`$EF:76C8`/`$EF:76D8`), Poo `Mirror` transformation,
    3-hit Shield/Psychic Shield, rolling PP, `BattleBackgrounds` `cfg[13]` & vertical HDMA distortion,
    and 4-point Gaussian S-DSP / GAIN / 8-tap FIR echo / Pack 0 SFX audio.
-12. **[[vault:v1:e8d9ea00-fe34-4096-b983-dcdc0c051fef]] command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
+13. **The Goods command opens the retail's menu of the item's own commands.** The cartridge builds a menu of
    four commands — Use, Give, Drop and Help, in six-byte slots at $C4:3550 — when the player picks an item out of
    the Goods window ($C1:3699), and Nintendo's guide says the same ("select items and Use, Give, Drop, or get
    Help! about them"). The port reads those four names from the cartridge and opens the same menu. Use is the
@@ -599,7 +825,7 @@ Ordered by how visible the difference is.
    items in two columns, while the port shows a line of names in a plain dialogue box. That picture is cut
    off at the bottom of the page, so whether the party cards stay on the screen while the list is open is
    not known.
-13. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
+14. **The medicines cure what the cartridge's texts say, but three of the retail's conditions have no name
    the port can hold.** The cartridge's words for the conditions are "colds, sunstroke, falling asleep,
    uncontrollable crying, and feeling strange", "being diamondized and paralysis" and the unconsciousness a
    herb wakes. The retail's status screen names ten conditions ($C4:5B70: Unconscious, Diamondized,
@@ -620,7 +846,7 @@ Ordered by how visible the difference is.
    behaviour — `$EF` for the wearable items, `$F0` for the charms, `$F9` for the food, `$01` for the key items,
    and one each for the medicines and the battle items, the Wet towel's being `$95` and the Bottle rocket's
    `$A3` — and the port already keys the battle item effects by them, so this part of the gap is closed.
-14. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
+15. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
    of the member the player is looking at, and the left and right buttons cycle the party, as Nintendo's
    guide says ("you are able to cycle through the characters in your party"), so any member may wear what
    the item's own mask (byte 28 of its row) allows that member to wear. The retail has two lines for a
@@ -630,7 +856,7 @@ Ordered by how visible the difference is.
    equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
-15. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
+16. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
    single-ally field PSI and `UseOnOthers` field items through ally target pickers).
@@ -654,24 +880,35 @@ Ordered by how visible the difference is.
    does: the wearables (the bats, the fry pans, the beams, the teddy bears) are kind 2, the charms and the
    pendants kind 1, the "Broken" items kind 0. The port reads this table now (`ItemTable.KindFor`), but the
    dispatcher's own choice of branch is still the port's own.
-16. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
+17. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
    `CommandSpy` elemental weakness and held-present reporting.
-17. **The department store's stock list is still missing.** The shop's chatter is the cartridge's own now:
-   the lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
-   flag and the address of the script that says it — "Hello. May I help you?", "Hello there!", "Hey dudes!
-   It's summer!", "Hello, may I take your order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's
-   your mom and dad?", "We've got some really spectacular things!", "We serve water, rice gruel and those
-   sorts of things.", "Welcome, welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the
-   flags as the player goes about, and the port says the line of the first entry whose flag is set, so the
-   shopkeeper greets the player differently depending on where they are. The shop's own script ($C5:E3BC)
-   hands the Lucky sandwich over and the port says the line then. The department store's stock list is the
-   script at $C5:8000: it opens a window and then adds the stock as a choice menu, one entry per thing, but
-   the names are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI",
-   "TKSyZyUTI" where the retail's words would be — and the encoding has not been found, so the port
-   cannot show the stock names.
-18. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
+18. **The shop's stock is the cartridge's own; the window the shop opens over it is still the port's.**
+   The shop's chatter is the cartridge's own now: the lines the shopkeeper says are in a table at
+   $C5:00E1, one entry a line, and each entry is an event flag and the address of the script that says
+   it — "Hello. May I help you?", "Hello there!", "Hey dudes! It's summer!", "Hello, may I take your
+   order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's your mom and dad?", "We've got some
+   really spectacular things!", "We serve water, rice gruel and those sorts of things.", "Welcome,
+   welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the flags as the player
+   goes about, and the port says the line of the first entry whose flag is set, so the shopkeeper
+   greets the player differently depending on where they are. The shop's own script ($C5:E3BC) hands
+   the Lucky sandwich over and the port says the line then. The stock itself is the cartridge's own
+   too: the shop table at $D5:76B2 (seven items a shop) and the item names at $D5:5000, and the port
+   reads both, so the port already shows the shop's real stock in the shop's real order. What this
+   entry used to call the department store's stock list — the script at $C5:8000 — is a different
+   thing: it opens a window and adds thirteen choices whose labels are not in the retail's usual text
+   encoding ("P-TiNStTI", "GtZStTI", "TKSyZyUTI"), but it is not a shop's stock list, and the retail
+   never shows it. **The list window the shop opens over the stock is now the retail's.** Measured in the
+   recording of the retail game at the game's own resolution, the window runs x=96..247 and y=7..134, the
+   names of the items stand at x=112 with their rows sixteen pixels apart from y=15, and the price of each
+   item is written at the right of the window — the dollars in the main font with their last ink column at
+   x=229, and the cents as smaller, raised digits at x=233 with a line under them. The cash window stays
+   where the overworld keeps it, on the left, and the party cards stay along the bottom. The cursor is the
+   retail's own mark, a right-pointing triangle six pixels to the left of the name. What is still the
+   port's own is the list in the *sell* direction: the retail opens it with its own script ($C5:E1F9) and
+   the recording does not show it, so its window is the one measured for the buying list.
+19. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
    the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
    player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.
    The script's registers are the retail's own as well — the item id comes back in the argument
@@ -683,6 +920,37 @@ Ordered by how visible the difference is.
    the retail's list window with $19 $19, and the working register says which list it is — one is the
    items to sell and zero the party's members, which is how the gift script ($C7:DD03) opens the party.
    The port reads that register, so the sell list offers the items the member the script named with
-   $19 $10, and the retail's own line for the sale says what it says. The ATM's amount window is the
-   port's own drawing of retail's number-entry window ($18 $05), and the storage's dialogue is not in
-   the cartridge at all — "Dad's House" is only a place name there ($D5:7AEC).
+   $19 $10, and the retail's own line for the sale says what it says. **The number entry is now the
+   retail's own line.** Measured in the recording of the retail game at the game's own resolution, the
+   amount the player types is not a window of its own but the last line of the dialogue window: "$ d d d d d",
+   with the dollar sign's ink at x=136, the five digits eight pixels apart from x=146 — the ATM's own limit is
+   99,999 — and the cents as smaller, raised digits at x=185 with a line under them; the cursor is a line
+   under the digit being edited, seven pixels wide and two rows tall, two rows lower than the line under the
+   cents, and it opens on the rightmost digit. What the player types
+   is in dollars (the recording shows 1000 taking $25 00 to $1025 00). The digit the player cycles through is
+   the port's own 0 to 9: the recording's digits could not be read. What is still the port's own is the ATM's
+   own menu of what to do — the recording's ATM opens the cartridge's own script ($C6:2D30), while the port's
+   overworld ATM opens a simplified menu of its own with fixed amounts — and the storage's dialogue is not in
+   the cartridge at all: "Dad's House" is only a place name there ($D5:7AEC).
+
+
+20. **The retail's PSI screens are the port's now, and the mark that was unexplained is the level's
+   own mark.** The two windows, the kinds, the powers of the kind that is chosen, the marks of their levels
+   and the arrow are all the retail's, measured in a recording of the retail game at the game's own
+   resolution (see the bullet above). The small round mark that stood at x=199 in some rows of the retail's
+   list is the β tier's own mark: the retail writes the mark of **every level** the character has learned of
+   a power in that power's row, and the marks stand sixteen pixels apart in a column at x=184, so a power
+   learned at two levels carries both of them — the α at x=184 and the β at x=200, which is the cartridge's
+   main font's '\' glyph, four pixels wide and eight rows of ink. That is why the mark stood at x=199 for
+   PSI Fire and PSI Freeze, which the character had learned at two levels, and not for PSI Thunder beside
+   them, which it had learned at one. The list is therefore one row for each power and not one row for each
+   level, and the power the retail casts is the highest level the character has learned of it.
+   The retail's PSI screens have two states, and the recording shows both of them. With the cursor on a kind
+   the window of the kinds is full height; with the cursor on a power it is cut down to y=25 and a box opens
+   over it — x=8..95, y=23..70 — that says what the power aims at and what it costs ("PP Cost: 5"), and the
+   cartridge's own description of the power opens in a window below. The recording shows the cursor moving
+   out of the kinds into the list of the powers and back again, though it does not show which button does
+   it; the port moves between the two with the A button and the left direction.
+   What is still the port's own is the overworld's own PSI screen — the one the Command menu opens outside a
+   battle — which appears in no frame of the recording, so its window is still the guide's redraw and not a
+   measurement.

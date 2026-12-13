@@ -16,7 +16,7 @@ namespace Wol.Games.EarthBound.Battle;
 public sealed class BattleEngine
 {
     public enum Outcome { Ongoing, Victory, Defeat, Escaped }
-    public enum Phase { ChooseCommand, ChooseTarget, ChooseAllyTarget, ChoosePsi, ChooseGoods, Message, Ended }
+    public enum Phase { ChooseCommand, ChooseTarget, ChooseAllyTarget, ChoosePsiKind, ChoosePsi, ChooseGoods, Message, Ended }
 
     private sealed class ActiveEnemyState
     {
@@ -211,6 +211,9 @@ public sealed class BattleEngine
     private Phase _phase = Phase.Ended;
     private int _cursor;
     private int _subCursor;
+    private int _psiKindCursor;
+    private int _psiKind;
+    private int _psiCursor;
     private int _targetCommand = CommandBash;
     private int _targetPsiIndex;
     private int _chosenTarget = -1;
@@ -220,6 +223,12 @@ public sealed class BattleEngine
     private int _enemyFlashFrames;
     private int _screenShakeFrames;
     private int _targetBlinkTick;
+
+    // The retail's battle command cursor blinks: it stands as the retail's own triangle and then is
+    // not drawn at all, changing every tenth frame of the game's sixty frames a second.
+    private const int CommandCursorBlinkFrames = 10;
+    private int _commandCursorTick;
+    private int _commandCursorPhase;
     private string[] _message = Array.Empty<string>();
     private Phase _nextPhase;
 
@@ -441,6 +450,14 @@ public sealed class BattleEngine
 
         _backgrounds.StepFrame(display);
         _targetBlinkTick++;
+        _commandCursorTick++;
+        int commandCursorPhase = (_commandCursorTick / CommandCursorBlinkFrames) & 1;
+        if (commandCursorPhase != _commandCursorPhase)
+        {
+            _commandCursorPhase = commandCursorPhase;
+            if (_phase == Phase.ChooseCommand) DrawCommands();
+            else if (_phase == Phase.ChoosePsiKind || _phase == Phase.ChoosePsi) DrawPsiSubmenu();
+        }
         if (_enemyFlashFrames > 0) _enemyFlashFrames--;
         if (_screenShakeFrames > 0) _screenShakeFrames--;
         bool hideEnemyForFlash = _enemyFlashFrames > 0 && ((_enemyFlashFrames >> 1) & 1) == 1;
@@ -556,8 +573,13 @@ public sealed class BattleEngine
                     }
                     else if (command == CommandPsi)
                     {
-                        _phase = Phase.ChoosePsi;
-                        _subCursor = 0;
+                        // The retail opens the PSI menu on the window of the kinds of power, with the
+                        // window of the powers of the kind that is chosen beside it.
+                        _phase = Phase.ChoosePsiKind;
+                        _psiCursor = 0;
+                        var kinds = PsiKinds();
+                        _psiKindCursor = 0;
+                        _psiKind = kinds.Count > 0 ? kinds[0] : 0;
                         DrawPsiSubmenu();
                     }
                     else if (command == CommandGoods)
@@ -629,28 +651,65 @@ public sealed class BattleEngine
                 break;
             }
 
-            case Phase.ChoosePsi:
+            case Phase.ChoosePsiKind:
             {
-                var powers = BattlePowers(_state.Characters[CurrentCharIndex()]);
-                int choices = powers.Count;
-                if ((pressed & EarthBoundGame.ButtonB) != 0 || choices == 0)
+                var kinds = PsiKinds();
+                if ((pressed & EarthBoundGame.ButtonB) != 0)
                 {
                     _phase = Phase.ChooseCommand;
                     DrawCommands();
                 }
                 else if ((pressed & EarthBoundGame.ButtonUp) != 0)
                 {
-                    _subCursor = (_subCursor + choices - 1) % choices;
+                    _psiKindCursor = (_psiKindCursor + kinds.Count - 1) % kinds.Count;
+                    _psiKind = kinds[_psiKindCursor];
+                    _psiCursor = 0;
                     DrawPsiSubmenu();
                 }
                 else if ((pressed & EarthBoundGame.ButtonDown) != 0)
                 {
-                    _subCursor = (_subCursor + 1) % choices;
+                    _psiKindCursor = (_psiKindCursor + 1) % kinds.Count;
+                    _psiKind = kinds[_psiKindCursor];
+                    _psiCursor = 0;
                     DrawPsiSubmenu();
                 }
                 else if ((pressed & EarthBoundGame.ButtonA) != 0)
                 {
-                    ChoosePsiTarget(_subCursor);
+                    _phase = Phase.ChoosePsi;
+                    _psiCursor = 0;
+                    DrawPsiSubmenu();
+                }
+                break;
+            }
+
+            case Phase.ChoosePsi:
+            {
+                var actor = _state.Characters[CurrentCharIndex()];
+                var powers = BattlePowerList(actor, _psiKind);
+                int choices = powers.Count;
+                if ((pressed & EarthBoundGame.ButtonB) != 0)
+                {
+                    _phase = Phase.ChoosePsiKind;
+                    DrawPsiSubmenu();
+                }
+                else if (choices == 0)
+                {
+                    _phase = Phase.ChooseCommand;
+                    DrawCommands();
+                }
+                else if ((pressed & EarthBoundGame.ButtonUp) != 0)
+                {
+                    _psiCursor = (_psiCursor + choices - 1) % choices;
+                    DrawPsiSubmenu();
+                }
+                else if ((pressed & EarthBoundGame.ButtonDown) != 0)
+                {
+                    _psiCursor = (_psiCursor + 1) % choices;
+                    DrawPsiSubmenu();
+                }
+                else if ((pressed & EarthBoundGame.ButtonA) != 0)
+                {
+                    ChoosePsiTarget(powers[Math.Clamp(_psiCursor, 0, choices - 1)].Row);
                 }
                 break;
             }
@@ -835,14 +894,13 @@ public sealed class BattleEngine
             }
             case CommandPsi:
             {
-                var powers = BattlePowers(actor);
-                if (subChoice < 0 || subChoice >= powers.Count)
+                if (subChoice <= 0 || subChoice > PsiTable.AbilityCount)
                 {
                     // The cartridge holds no line for this case: the retail's menu never lets the
                     // cursor land on an empty slot, so the guard is never seen.
                     return;
                 }
-                var psi = _psi.Read(powers[subChoice]);
+                var psi = _psi.Read(subChoice);
                 if (actor.Pp < psi.PpCost)
                 {
                     ShowMessage(RetailMessage(NotEnoughPpMessageAddress, actor.Name), Phase.ChooseCommand);
@@ -1680,6 +1738,7 @@ public sealed class BattleEngine
             case Phase.Message: _window.DrawBattleScreen(_message, -1, true, ActivePartyMembers(), _activePartyIndex); break;
             case Phase.ChooseCommand: DrawCommands(); break;
             case Phase.ChooseTarget: DrawTargetSubmenu(); break;
+            case Phase.ChoosePsiKind: DrawPsiSubmenu(); break;
             case Phase.ChoosePsi: DrawPsiSubmenu(); break;
             case Phase.ChooseGoods: DrawGoodsSubmenu(); break;
         }
@@ -1697,7 +1756,7 @@ public sealed class BattleEngine
     {
         var actor = _state.Characters[CurrentCharIndex()];
         _window.DrawBattleCommandMenu(actor.Name, CommandNamesFor(actor.Id, ActingCharacterLeadsParty()), _cursor,
-            ActivePartyMembers(), _activePartyIndex);
+            (_commandCursorPhase & 1) == 0, ActivePartyMembers(), _activePartyIndex);
     }
 
     /// <summary>The retail name of a battle command, read from the cartridge's command table ($C4:9FE1).</summary>
@@ -1773,29 +1832,44 @@ public sealed class BattleEngine
     }
 
     /// <summary>
-    /// The powers the acting character has learned, each with the name the cartridge gives it and the PP it
-    /// costs. The "Special" power is the one named for the player's favourite thing.
+    /// The kinds of power a battle can use, in the retail's own order: the cartridge's four kinds are
+    /// Offense, Recover, Assist and Other, and a battle uses the first three of them — the fourth is the
+    /// field's. The retail's battle menu lists all three of them whatever powers the character has, so a
+    /// character who has only offensive powers still sees the other two.
     /// </summary>
-    private string PsiName(PsiConfig psi) =>
-        psi.NameIndex == PsiTable.SpecialPowerNameIndex
-            ? $"PSI {_state.FavoriteThing}{_psi.TierMark(psi.Tier)}"
-            : psi.Name + _psi.TierMark(psi.Tier);
+    public List<int> PsiKinds()
+    {
+        return new List<int> { 0, 1, 2 };
+    }
+
+    /// <summary>
+    /// The powers of one kind the character has learned, one entry for each power: the retail's list writes
+    /// the name of a power once and a mark for every level of it the character has learned after it, so a
+    /// power the character has learned at two levels is one row with two marks and not two rows.
+    /// </summary>
+    public List<PsiPower> BattlePowerList(CharacterState ch, int kind) =>
+        _psi.LearnedPowers(ch, kind, _state.FavoriteThing);
+
+    /// <summary>The kind of power the given ability is.</summary>
+    public int PsiKindOf(int abilityRow) => _psi.CategoryOf(abilityRow);
+
+    /// <summary>The kind of power the battle's PSI menu is showing.</summary>
+    public int PsiKind => _psiKind;
 
     /// <summary>
     /// A power that aims at one enemy asks the player which one, the way retail does; the rest go straight
     /// out.
     /// </summary>
-    private void ChoosePsiTarget(int psiIndex)
+    private void ChoosePsiTarget(int psiRow)
     {
-        var powers = BattlePowers(_state.Characters[CurrentCharIndex()]);
-        if (psiIndex < 0 || psiIndex >= powers.Count) return;
-        var psi = _psi.Read(powers[psiIndex]);
+        if (psiRow <= 0 || psiRow > PsiTable.AbilityCount) return;
+        var psi = _psi.Read(psiRow);
         if (psi.Effect.Target == PsiTarget.SingleEnemy && AliveEnemyCount > 1)
         {
             _phase = Phase.ChooseTarget;
             _subCursor = 0;
             _targetCommand = CommandPsi;
-            _targetPsiIndex = psiIndex;
+            _targetPsiIndex = psiRow;
             DrawTargetSubmenu();
             return;
         }
@@ -1805,11 +1879,11 @@ public sealed class BattleEngine
             _phase = Phase.ChooseAllyTarget;
             _subCursor = Math.Clamp(_activePartyIndex, 0, members.Count - 1);
             _targetCommand = CommandPsi;
-            _targetPsiIndex = psiIndex;
+            _targetPsiIndex = psiRow;
             DrawAllyTargetSubmenu();
             return;
         }
-        ExecutePlayerCommand(CommandPsi, psiIndex);
+        ExecutePlayerCommand(CommandPsi, psiRow);
     }
 
     /// <summary>Applies a PSI power to the battle and returns the lines the battle shows.</summary>
@@ -2037,23 +2111,25 @@ public sealed class BattleEngine
     private void DrawPsiSubmenu()
     {
         var actor = _state.Characters[CurrentCharIndex()];
-        var powers = BattlePowers(actor);
-        if (powers.Count == 0)
-        {
-            _window.DrawBattleScreen(new[] { _items.EmptyListName() }, -1, true, ActivePartyMembers(), _activePartyIndex);
-            return;
-        }
-        var names = new List<string>(powers.Count);
-        foreach (int row in powers) names.Add(_psi.ListName(row));
-        int index = Math.Clamp(_subCursor, 0, powers.Count - 1);
-        int selectedRow = powers[index];
+        var kinds = PsiKinds();
+        var powers = BattlePowerList(actor, _psiKind);
+        int index = Math.Clamp(_psiCursor, 0, Math.Max(0, powers.Count - 1));
+        var kindNames = new List<string>(kinds.Count);
+        foreach (int kind in kinds) kindNames.Add(_psi.CategoryName(kind));
+        // The retail's menu has the cursor on the kinds or on the powers, and the screen is drawn differently
+        // for the two: on the powers the box of what the power aims at and what it costs stands over the
+        // lower part of the window of the kinds.
+        bool onPower = _phase == Phase.ChoosePsi;
+        var chosen = powers.Count > 0 ? powers[index] : null;
         _window.DrawBattlePsiMenu(
-            actor.Name,
-            names,
+            kindNames,
+            onPower ? -1 : _psiKindCursor,
+            powers,
             index,
-            _psi.TargetText(selectedRow),
+            (_commandCursorPhase & 1) == 0,
+            chosen is null ? "" : _psi.TargetText(chosen.Row),
             _psi.PpCostLabel(),
-            _psi.Read(selectedRow).PpCost,
+            chosen is null ? 0 : _psi.Read(chosen.Row).PpCost,
             ActivePartyMembers(),
             _activePartyIndex);
     }

@@ -24,6 +24,13 @@ public sealed class TextWindow
     private const int CheckerGreenTile = 4;
     private const int CheckerBlueTile = 5;
 
+    /// <summary>
+    /// The first tile that is not one of the shared solid ones. The tiles of a screen are handed out from
+    /// here, so the shared tiles keep the colours they were given and a tile of a screen's own is known by
+    /// its number.
+    /// </summary>
+    private const int FirstOwnTile = 6;
+
     private const int TextWhite = 1, CursorEdge = 6;
     private const int WindowWhite = 1, WindowGrey = 14, WindowBlack = 15;
 
@@ -32,33 +39,117 @@ public sealed class TextWindow
     // digits and the frame's outlines the near-black (15).
     private const int PartyPanel = 10, PartyCream = 13, PartyWhite = 5, PartyInk = 15;
 
-    // The retail party cards: fifty-six by sixty-nine pixels, with a pink panel eight pixels below the card's
-    // top and fifty-three pixels tall, so the card runs off the bottom of the screen. The battle screen holds them
-    // at x=16, sixty pixels apart and twenty pixels above the bottom edge; the overworld command menu holds them
-    // at x=17, fifty-seven pixels apart and just above the bottom edge.
-    private const int PartyCardHeight = 69;
-    private const int PartyPanelInset = 8, PartyPanelTop = 8, PartyPanelHeight = 53;
-    private const int BattlePartyCardTop = 166, BattlePartyCardLeft = 15, BattlePartyCardWidth = 58, BattlePartyCardPitch = 60, PartyCardPopUp = 9;
-    private const int OverworldPartyCardTop = 155, OverworldPartyCardLeft = 16, OverworldPartyCardWidth = 56, OverworldPartyCardPitch = 57;
+    // The retail party card, measured in a recording of the retail game at the game's own resolution: the
+    // card's frame is fifty-four pixels wide and sixty-two tall, and the pink panel inside it is forty by
+    // forty-eight, seven pixels in from the frame on every side. The cards stand fifty-six pixels apart,
+    // the row's top is y=152, and the active character's card pops up eight pixels.
+    //
+    // The retail lays the row out in tiles: the panel is five tiles wide and the cards are seven tiles
+    // apart, so a row of n cards is 7n - 2 tiles wide, and the row is centred on the screen's middle — the
+    // line between tiles 15 and 16 — which puts the first panel at tile 16 - (7n - 2) / 2. The rounding is
+    // the retail's own: a row of an odd number of tiles is centred on a tile and a row of an even number on
+    // the line between two tiles, which is why the row of one and the row of three stand four pixels to the
+    // right of the row of two.
+    private const int PartyCardWidth = 54, PartyCardHeight = 62;
+    private const int PartyPanelInset = 7, PartyPanelHeight = 48;
+    private const int PartyCardPitch = 56, PartyCardTop = 152, PartyCardPopUp = 8;
+    private const int PartyRowTile = 16, PartyPanelTiles = 5, PartyCardPitchTiles = 7;
+    private const int PartyNameAdvance = 6;
 
-    // The retail overworld command window and the cash window below it, measured from a retail screen: the
-    // command window's interior runs x=13..108, y=14..68, its columns of three start at x=24 and x=73 with the
-    // rows sixteen pixels apart, and the cash window's interior runs x=13..67, y=86..104.
-    private const int CommandWindowLeft = 9, CommandWindowTop = 10, CommandWindowRight = 112, CommandWindowBottom = 72;
-    private const int CommandColumnLeft = 24, CommandColumnRight = 73, CommandRowTop = 17, CommandRowPitch = 16;
-    private const int CashWindowLeft = 9, CashWindowTop = 82, CashWindowRight = 71, CashWindowBottom = 108;
-    private const int CashTextRight = 58, CashTextTop = 88;
+    // The retail overworld command window and the cash window below it, measured in a recording of the retail
+    // game at the game's own resolution: the command window's frame runs x=8..111 and y=7..70, the columns of
+    // three start at x=24 and x=72 and their rows are sixteen pixels apart from y=15, and the cash window's
+    // frame runs x=8..71 and y=79..110. The cash window's dollars are written in the main font with their cell
+    // top at y=87 and end at x=56; the cents follow them in the tiny font with a line under them.
+    private const int CommandWindowLeft = 8, CommandWindowTop = 7, CommandWindowRight = 111, CommandWindowBottom = 70;
+    private const int CommandColumnLeft = 24, CommandColumnRight = 72, CommandRowTop = 15, CommandRowPitch = 16;
+    private const int CashWindowLeft = 8, CashWindowTop = 79, CashWindowRight = 71, CashWindowBottom = 110;
+    private const int CashTextRight = 56, CashTextTop = 87;
 
-    // The retail battle command window ($C2:35A0 onwards): its interior runs x=11..178 and y=8..50, the command
-    // grid is four columns by two rows with the columns forty-eight pixels apart (the retail code writes each
-    // command six cells to the right of the last), the two rows of commands are eighteen pixels apart, and the
-    // acting character's name is written into the window's top border.
+    // The retail's shop list, measured in a recording of the retail game at the game's own resolution: the
+    // list window runs x=96..247 and y=7..134, the names of the items stand at x=112 with the rows sixteen
+    // pixels apart from y=15, the cursor is the retail's own small mark six pixels to the left of the name,
+    // and the price of each item is written at the right of the window — the dollars in the main font with
+    // their last pixel column at x=229, and the cents as smaller, raised digits at x=233 with a line under
+    // them. The cash window stays where the overworld keeps it, on the left, and the party cards stay on the
+    // screen along the bottom.
+    private const int ShopListLeft = 96, ShopListTop = 7, ShopListRight = 247, ShopListBottom = 134;
+    private const int ShopNameX = 112, ShopRowTop = 15, ShopRowPitch = 16;
+    private const int ShopPriceRight = 230, ShopCentsX = 233;
+
+    // The retail's number entry, the amount the player types into the ATM: the line the engine writes in the
+    // dialogue window, with a dollar sign, five digits and the cents as smaller, raised digits. The line
+    // under the digit the player is changing is the retail's own cursor, two pixels below the line under
+    // the cents.
+    private const int AmountDollarX = 136, AmountDigitX = 146, AmountDigitPitch = 8, AmountDigits = 5;
+    private const int AmountCentsX = 185;
+
+    // The retail's cursor in the menus: the small arrow the retail puts to the left of the command or the item
+    // the cursor is on. Measured in a recording of the retail game at the game's own resolution, it is a
+    // triangle three pixels wide and six pixels tall that points to the right, and it stands six pixels to the
+    // left of the text and four pixels below the top of the text's own line. The retail blinks it away
+    // entirely now and then: in the frames where it is not there, nothing is drawn in its place.
+    private const int FieldCursorLeft = 6, FieldCursorTop = 4;
+
+    // The retail's dialogue window, measured from a recording of the retail game: the white band of its
+    // frame runs x=98..245 and y=9..68, so the window itself is x=96..247 and y=7..70, and it is the
+    // same size however many lines it holds. The text is written at x=105 with the lines sixteen pixels
+    // apart from y=15, and a line the player can choose has the retail's own round mark before it at
+    // x=105, with the line's text four pixels further right at x=109.
+    private const int DialogueLeft = 96, DialogueTop = 7, DialogueRight = 247, DialogueBottom = 70;
+    private const int DialogueTextLeft = 105, DialogueTextTop = 15, DialogueLinePitch = 16;
+    private const int DialogueChoiceMark = 105, DialogueChoiceText = 109, DialogueLines = 3;
+
+    // The retail battle command window ($C2:35A0 onwards), measured in a recording of the retail game at the
+    // game's own resolution: the window's frame runs x=8..175 and y=7..54, its commands stand in columns at
+    // x=24, x=72 and x=112 with the two rows sixteen pixels apart from y=15, and the acting character's name is
+    // written into the window's top border in the cartridge's tiny font.
+    //
+    // The retail's grid holds four columns of two commands, read left to right and then down, and the window is
+    // as wide as the columns the character has commands in: a character who leads the party has three columns,
+    // and a leader who has one of their own commands in the third column pushes Auto Fight and Run Away into a
+    // fourth, which no recording of the retail game shows.
     public const int BattleCommandColumns = 4;
     public const int BattleCommandSlots = BattleCommandColumns * 2;
-    private const int BattleCommandLeft = 7, BattleCommandTop = 4, BattleCommandRight = 182, BattleCommandBottom = 54;
-    private const int BattleCommandNameLeft = 21, BattleCommandNameX = 24, BattleCommandNameY = 1;
-    private const int BattleCommandColumnX = 23, BattleCommandColumnPitch = 48;
-    private const int BattleCommandRowY = 13, BattleCommandRowPitch = 18;
+    private const int BattleCommandLeft = 8, BattleCommandTop = 7, BattleCommandRight = 175, BattleCommandBottom = 54;
+    private static readonly int[] BattleCommandColumnX = { 24, 72, 112, 152 };
+    private const int BattleCommandWindowColumns = 3, BattleCommandColumnGap = 40;
+    private const int BattleCommandRowY = 15, BattleCommandRowPitch = 16;
+    private const int BattleCommandNameX = 24, BattleCommandNameY = 7, BattleCommandNameAdvance = 6;
+
+
+
+    // The retail's PSI screens — the battle's own PSI menu and the PSI info screen the status sheet opens —
+    // measured in a recording of the retail game at the game's own resolution: the window of the kinds of
+    // power runs x=32..95 and the window of the powers of the kind that is chosen runs x=96..247, both with
+    // their top border's white band at row 9 and their bottom band's at row 68. The kinds are written at x=48
+    // with the retail's own arrow six pixels to the left of them at x=42, sixteen pixels apart from row 15;
+    // the powers are written at x=104 with the marks of their levels in a column of their own at x=184, sixteen
+    // pixels apart, and the retail's arrow in front of the mark at x=178.
+    //
+    // When the cursor is on a power, the retail draws the window of the kinds no deeper than the box of what
+    // the power aims at and what it costs: that box runs x=8..95 and y=23..70 and stands over the kinds
+    // under it, so only the kind that is chosen is left showing, its name half covered by the box.
+    private const int PsiKindLeft = 32, PsiKindRight = 95;
+    private const int PsiKindX = 48;
+    private const int PsiKindTop = 7, PsiKindBottom = 70, PsiKindShortBottom = 25;
+    private const int PsiListLeft = 96, PsiListRight = 247;
+    private const int PsiListTop = 7, PsiListBottom = 70;
+    private const int PsiNameX = 104, PsiMarkX = 184, PsiMarkPitch = 16;
+    private const int PsiRowTop = 15, PsiRowPitch = 16, PsiRows = 3;
+    private const int PsiTargetLeft = 8, PsiTargetRight = 95;
+    private const int PsiTargetTop = 23, PsiTargetBottom = 70;
+    private const int PsiTargetTextX = 16, PsiTargetTextTop = 31, PsiCostTextTop = 47;
+
+    // The PSI info screen, the one the status sheet's own line opens: the whole screen stands in a window of
+    // its own, x=8..247 and y=7..150, the window of the kinds is a row deeper for the kind "Other", and the
+    // cartridge's own description of the power the cursor is on stands in a window below them, its text
+    // written at x=16 with its lines sixteen pixels apart from row 79.
+    private const int PsiInfoMainLeft = 8, PsiInfoMainRight = 247;
+    private const int PsiInfoMainTop = 7, PsiInfoMainBottom = 150;
+    private const int PsiInfoKindBottom = 86;
+    private const int PsiInfoDescriptionTop = 71;
+    private const int PsiInfoTextLeft = 16, PsiInfoTextRight = 243, PsiInfoTextTop = 79, PsiInfoTextRows = 4;
 
     // The retail status names ($C4:5B70 onwards), one sixteen-byte slot each: Unconscious, Diamondized,
     // Paralyzed, Nauseous, Poisoned, Sunstroke, Sniffling, Mashroomized, Possessed, Homesick. The retail code
@@ -70,24 +161,6 @@ public sealed class TextWindow
     // the small bullet the line starts with.
     private const int PsiInfoPromptText = 0xC45B4D, PsiInfoPromptLength = 35;
 
-    // The PSI info screen: the character's powers of the kind being looked at in a box on the right, four to
-    // a page, and the cartridge's own description of the power the cursor is on below them. The retail writes
-    // the name of a power at the left of the box and the mark of its level in a column at the right, with the
-    // cursor right before that mark.
-    //
-    // The geometry comes from the two pictures of the retail screens in Nintendo's guide, which agree with
-    // each other: the list box runs from x=99 to x=249, the name of a power is written eight pixels inside its
-    // left frame, and the mark of the level stands in a column of its own with the cursor right in front of it.
-    // The guide's pictures are its own drawings, so the scale was pinned on the cartridge's own font: the
-    // advance of the letters of "Lifeup" (twenty-six pixels) and the width of the cash window (sixty-two).
-    private const int PsiInfoListRows = 4;
-    private const int PsiInfoListTop = 42;
-    private const int PsiInfoBoxLeft = 99, PsiInfoBoxRight = 249;
-    private const int PsiInfoNameX = 107;
-    private const int PsiInfoMarkX = 189;
-    private const int PsiInfoTargetLeft = 9, PsiInfoTargetRight = 94;
-    private const int PsiInfoTextLeft = 24, PsiInfoTextRight = 232;
-    private const int PsiInfoTextTop = 116, PsiInfoTextRows = 5;
 
     // The overworld PSI menu: the character's own powers that can be used outside a battle, four to a page.
     // The retail writes the name of a power at the left of the box and the mark of its level in a column at
@@ -121,6 +194,7 @@ public sealed class TextWindow
 
     private readonly EarthBoundGame _game;
     private readonly GameFont _font;
+    private readonly GameFont _battleFont;
     private readonly GameFont _tinyFont;
     private readonly GameFont _introFont;
     private readonly byte[] _tiles = new byte[MaxTiles * 32];
@@ -132,6 +206,7 @@ public sealed class TextWindow
     {
         _game = game;
         _font = new GameFont(game.Rom, GameFont.Main);
+        _battleFont = new GameFont(game.Rom, GameFont.Battle);
         _tinyFont = new GameFont(game.Rom, GameFont.Tiny);
         _introFont = new GameFont(game.Rom, GameFont.Intro);
     }
@@ -167,7 +242,7 @@ public sealed class TextWindow
     public void DrawIntroCaption(params string[] lines)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
         int totalHeight = lines.Length * 18;
         int startY = (224 - totalHeight) / 2;
         for (int i = 0; i < lines.Length; i++)
@@ -184,7 +259,7 @@ public sealed class TextWindow
     public void DrawCaption(params string[] lines)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
         int totalHeight = lines.Length * 16;
         int startY = (224 - totalHeight) / 2;
         for (int i = 0; i < lines.Length; i++)
@@ -201,22 +276,35 @@ public sealed class TextWindow
     public void DrawDialogue(string[] lines, int cursorLine = -1, bool showPrompt = false)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
-        int displayLines = Math.Clamp(lines.Length, 1, 4);
-        int left = 16, right = 239;
-        int top = 16;
-        int bottom = top + displayLines * 16 + 15;
+        int tile = FirstOwnTile;
 
-        DrawFrame(left, top, right, bottom, ref tile);
+        DrawFrame(DialogueLeft, DialogueTop, DialogueRight, DialogueBottom, ref tile);
 
-        // Draw text lines (sub-palette 0) over the interior.
-        for (int i = 0; i < lines.Length && i < 4; i++)
-            DrawString(lines[i], left + 16, top + 8 + i * 16, palette: 0, ref tile);
+        // The retail's window holds three lines and shows the last of them, so a longer message scrolls.
+        int first = Math.Max(0, lines.Length - DialogueLines);
+        bool choices = cursorLine >= 0;
+        for (int i = first; i < lines.Length; i++)
+        {
+            int row = i - first;
+            int y = DialogueTextTop + row * DialogueLinePitch;
+            if (choices)
+            {
+                // The round mark the retail puts before a line the player can choose.
+                for (int dy = 1; dy <= 4; dy++)
+                    for (int dx = dy <= 2 ? 2 - dy : dy - 3; dx <= (dy <= 2 ? 1 + dy : 4 - dy); dx++)
+                        SetPixel(DialogueChoiceMark + dx, y + dy + 3, TextWhite, palette: 0, ref tile);
+                DrawString(lines[i], DialogueChoiceText, y, palette: 0, ref tile);
+            }
+            else
+            {
+                DrawString(lines[i], DialogueTextLeft, y, palette: 0, ref tile);
+            }
+        }
 
         if (cursorLine >= 0 && cursorLine < 4)
         {
-            int cx = left + 8;
-            int cy = top + 8 + cursorLine * 16 + 3;
+            int cx = DialogueTextLeft - 8;
+            int cy = DialogueTextTop + (cursorLine - first) * DialogueLinePitch + 3;
             for (int row = 0; row < 8; row++)
             {
                 int white = Math.Min(row, 7 - row);
@@ -227,8 +315,8 @@ public sealed class TextWindow
         else if (showPrompt)
         {
             // Small downward triangle prompt at bottom-right of the window.
-            int px = right - 14;
-            int py = bottom - 10;
+            int px = DialogueRight - 14;
+            int py = DialogueBottom - 10;
             for (int row = 0; row < 4; row++)
                 for (int col = row; col < 7 - row; col++)
                     SetPixel(px + col, py + row, TextWhite, palette: 0, ref tile);
@@ -249,7 +337,7 @@ public sealed class TextWindow
         int activeIndex)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // Top battle box (up to 4 lines).
         int displayLines = Math.Clamp(topLines.Length, 1, 4);
@@ -278,12 +366,12 @@ public sealed class TextWindow
                     SetPixel(px + col, py + row, TextWhite, palette: 0, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex, BattlePartyCardTop, BattlePartyCardLeft, BattlePartyCardWidth, BattlePartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex, ref tile);
         Upload();
     }
 
     /// <summary>
-    /// Draws EarthBound's retail battle command window: a three-column, two-row grid in the top left with the acting
+    /// Draws EarthBound's retail battle command window: the grid of commands in the top left with the acting
     /// character's name written into its top border, plus the bottom party HP/PP rolling cards, leaving the enemy and
     /// the wavy battle background unobstructed.
     /// </summary>
@@ -291,37 +379,62 @@ public sealed class TextWindow
         string actorName,
         IReadOnlyList<string> commands,
         int cursorIndex,
+        bool cursorArrow,
         IReadOnlyList<State.CharacterState> party,
         int activeIndex)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // The window is as wide as the columns the character has commands in.
-        int columns = 1;
+        int columns = 0;
         for (int i = 0; i < commands.Count && i < BattleCommandSlots; i++)
             if (commands[i].Length > 0) columns = Math.Max(columns, i % BattleCommandColumns + 1);
-        int right = BattleCommandRight + (columns - 3) * BattleCommandColumnPitch;
+        if (columns < BattleCommandWindowColumns) columns = BattleCommandWindowColumns;
+        int right = BattleCommandRight + (columns - BattleCommandWindowColumns) * BattleCommandColumnGap;
 
         DrawFrame(BattleCommandLeft, BattleCommandTop, right, BattleCommandBottom, ref tile);
 
-        // The character's name is written into the window's top border, which is left open for it.
-        FillRect(BattleCommandNameLeft, BattleCommandTop, Measure(actorName) + 6, 4, WindowBlack, ref tile);
-        DrawString(actorName, BattleCommandNameX, BattleCommandNameY, palette: 0, ref tile);
+        // The character's name is written into the window's top border, which is left open for it: the border's
+        // three bands are cleared around the name, which is written in the cartridge's tiny font.
+        int nameWidth = actorName.Length * BattleCommandNameAdvance;
+        FillRect(BattleCommandNameX - 2, BattleCommandTop + 1, nameWidth + 4, 3, WindowBlack, ref tile);
+        DrawTinyString(actorName, BattleCommandNameX, BattleCommandNameY, ref tile, BattleCommandNameAdvance);
 
         for (int i = 0; i < commands.Count && i < BattleCommandSlots; i++)
         {
             if (commands[i].Length == 0) continue;
             int column = i % BattleCommandColumns;
             int row = i / BattleCommandColumns;
-            int x = BattleCommandColumnX + column * BattleCommandColumnPitch;
+            int x = BattleCommandColumnX[column];
             int y = BattleCommandRowY + row * BattleCommandRowPitch;
-            if (i == cursorIndex) DrawCursor(x - 6, y + 3, ref tile);
+            if (i == cursorIndex) DrawBattleCommandCursor(x, y, cursorArrow, ref tile);
             DrawString(commands[i], x, y, palette: 0, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex, BattlePartyCardTop, BattlePartyCardLeft, BattlePartyCardWidth, BattlePartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex, ref tile);
         Upload();
+    }
+
+    /// <summary>
+    /// The cursor of the retail's battle PSI menu: the mark that points at the kind or at the power. It stands six
+    /// pixels to the left of the line it points at and four pixels below the top of that line, and the retail blinks
+    /// it away entirely, so nothing at all is drawn in the frames where it is off.
+    /// </summary>
+    private void DrawBattlePsiCursor(int x, int y, bool arrow, ref int tile)
+    {
+        if (!arrow) return;
+        DrawMenuCursor(x - 6, y + 4, ref tile);
+    }
+
+    /// <summary>
+    /// Draws the retail's battle command cursor: the same mark the other menus use, standing to the left of the
+    /// command the cursor is on.
+    /// </summary>
+    private void DrawBattleCommandCursor(int x, int y, bool arrow, ref int tile)
+    {
+        if (!arrow) return;
+        DrawMenuCursor(x - 6, y + 4, ref tile);
     }
 
     /// <summary>
@@ -336,11 +449,11 @@ public sealed class TextWindow
         IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         DrawCommandWindows(commands, cursorIndex, money, ref tile);
 
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
@@ -359,18 +472,28 @@ public sealed class TextWindow
             int row = i % 3;
             int x = col == 0 ? CommandColumnLeft : CommandColumnRight;
             int y = CommandRowTop + row * CommandRowPitch;
-            if (i == cursorIndex) DrawCursor(x - 6, y + 3, ref tile);
+            if (i == cursorIndex) DrawMenuCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
             DrawString(commands[i], x, y, palette: 0, ref tile);
         }
 
         // The cash window sits under the command box, on the left.
+        DrawCashWindow(money, ref tile);
+    }
+
+    /// <summary>
+    /// Draws the retail's cash window: the box on the left that holds the money. The retail keeps the
+    /// window on the screen while other windows are open over it — the recording of the retail game shows
+    /// the cash box beside the member's item list — so every window the overworld opens draws it.
+    /// </summary>
+    private void DrawCashWindow(int money, ref int tile)
+    {
         DrawFrame(CashWindowLeft, CashWindowTop, CashWindowRight, CashWindowBottom, ref tile);
         // The retail's cash window shows the dollars in the main font and the cents as smaller, raised
         // digits beside them, the way it divides the money at $C3:EC40.
-        string dollars = $"${money / 100}";
+        string dollars = "$" + (money / 100).ToString();
         DrawString(dollars, CashTextRight - Measure(dollars), CashTextTop, palette: 0, ref tile);
-        DrawTinyString(Cents(money), CashTextRight, CashTextTop + 1, ref tile);
-        for (int x = CashTextRight; x <= CashTextRight + 7; x++) SetPixel(x, CashTextTop + 10, TextWhite, palette: 0, ref tile);
+        DrawTinyString(Cents(money), CashTextRight + 1, CashTextTop + 1, ref tile);
+        for (int x = CashTextRight + 2; x <= CashTextRight + 8; x++) SetPixel(x, CashTextTop + 10, TextWhite, palette: 0, ref tile);
     }
 
     /// <summary>
@@ -381,37 +504,39 @@ public sealed class TextWindow
 
     /// <summary>
     /// Draws the retail party cards: a pink panel inside a black, cream and white frame, the character's name
-    /// in white at the top, the HP and PP labels beside their numbers, and each number in three cream boxes
-    /// with a dark digit, the value right aligned and the boxes it does not reach left blank.
+    /// in white at the top in the battle font, the HP and PP labels beside their numbers in the main font, and
+    /// each number in three cream boxes with a dark digit, the value right aligned and the boxes it does not
+    /// reach left blank.
     /// </summary>
     private void DrawPartyCards(
         IReadOnlyList<State.CharacterState> party,
         int activeIndex,
-        int rowTop,
-        int cardLeft,
-        int cardWidth,
-        int cardPitch,
         ref int tile)
     {
         int count = Math.Clamp(party.Count, 1, 4);
+        // The row is centred on the screen, in the tiles the retail lays it out in: the panels are five tiles
+        // wide and the cards seven tiles apart, so a row of n cards is 5n + (n - 1) * 2 tiles wide.
+        int rowTiles = count * PartyPanelTiles + (count - 1) * (PartyCardPitchTiles - PartyPanelTiles);
+        int firstPanel = 8 * (PartyRowTile - rowTiles / 2);
         for (int i = 0; i < count; i++)
         {
             var ch = party[i];
-            int left = cardLeft + i * cardPitch;
-            int top = i == activeIndex ? rowTop - PartyCardPopUp : rowTop; // the active character's card pops up
-            DrawPartyCard(left, top, cardWidth, ref tile);
+            int left = firstPanel - PartyPanelInset + i * PartyCardPitch;
+            int top = i == activeIndex ? PartyCardTop - PartyCardPopUp : PartyCardTop; // the active character's card pops up
+            DrawPartyCard(left, top, ref tile);
 
             string header = ch.Hp == 0 ? $"{ch.Name}*"
                 : ch.Status == State.StatusAilment.None ? ch.Name : AilmentName(ch.Status);
-            // The lettering sits in rows three to ten of its cell, so the name is written three pixels below the
-            // top of the pink panel and the HP and PP labels stand on the same lines as their numbers.
-            int panelTop = top + PartyPanelTop;
+            int panelTop = top + PartyPanelInset;
             int panelLeft = left + PartyPanelInset;
-            DrawStringWith(_font, header, panelLeft + 1, panelTop + 3, palette: 0, ref tile, PartyWhite);
-            DrawStringWith(_font, "HP", panelLeft + 1, panelTop + 18, palette: 0, ref tile, PartyWhite);
-            DrawStringWith(_font, "PP", panelLeft + 1, panelTop + 30, palette: 0, ref tile, PartyWhite);
-            DrawPartyNumber((int)ch.Hp, panelLeft + 17, panelTop + 19, ref tile);
-            DrawPartyNumber((int)ch.Pp, panelLeft + 17, panelTop + 31, ref tile);
+            // The retail writes the name in the battle font — the six-pixel letters the battle screens use —
+            // six pixels apart, with the name's cell at the top left of the pink panel, and it writes the
+            // HP and PP labels in the main font, each on the line of the numbers beside it.
+            DrawStringWith(_battleFont, header, panelLeft + 2, panelTop, palette: 0, ref tile, PartyWhite, advance: PartyNameAdvance);
+            DrawStringWith(_font, "HP", panelLeft + 2, panelTop + 16, palette: 0, ref tile, PartyWhite);
+            DrawStringWith(_font, "PP", panelLeft + 2, panelTop + 32, palette: 0, ref tile, PartyWhite);
+            DrawPartyNumber((int)ch.Hp, panelLeft + 17, panelTop + 17, ref tile);
+            DrawPartyNumber((int)ch.Pp, panelLeft + 17, panelTop + 33, ref tile);
         }
     }
 
@@ -433,12 +558,12 @@ public sealed class TextWindow
     }
 
     /// <summary>Draws one party card's frame, its pink panel and the dark corner the numbers sit in.</summary>
-    private void DrawPartyCard(int left, int top, int width, ref int tile)
+    private void DrawPartyCard(int left, int top, ref int tile)
     {
-        int right = left + width - 1;
+        int right = left + PartyCardWidth - 1;
         int bottom = top + PartyCardHeight - 1;
         int innerLeft = left + PartyPanelInset, innerRight = right - PartyPanelInset;
-        int innerTop = top + PartyPanelTop, innerBottom = innerTop + PartyPanelHeight - 1;
+        int innerTop = top + PartyPanelInset, innerBottom = innerTop + PartyPanelHeight - 1;
 
         // The panel: every pixel the pink interior touches is filled with the shared pink tile.
         for (int y = innerTop; y <= innerBottom; y++)
@@ -446,8 +571,8 @@ public sealed class TextWindow
                 SetPixel(x, y, PartyPanel, palette: 0, ref tile);
 
         // The panel's lower right corner is dark: the HP and PP numbers sit in it.
-        for (int y = innerTop + 19; y <= innerBottom; y++)
-            for (int x = innerLeft + 17; x <= innerRight; x++)
+        for (int y = innerTop + 16; y <= innerBottom; y++)
+            for (int x = innerLeft + 16; x <= innerRight; x++)
                 SetPixel(x, y, PartyInk, palette: 0, ref tile);
 
         // The frame: a black outline, two cream bands, two white bands, two more cream bands and a black
@@ -469,8 +594,8 @@ public sealed class TextWindow
         string digits = Math.Clamp(value, 0, 999).ToString();
         for (int i = 0; i < 3; i++)
         {
-            int boxLeft = left + i * 9;
-            FillRect(boxLeft, boxTop, 6, 11, PartyCream, ref tile);
+            int boxLeft = left + i * 8;
+            FillRect(boxLeft, boxTop, 7, 12, PartyCream, ref tile);
             int index = digits.Length - 3 + i;
             if (index >= 0 && index < digits.Length)
                 DrawDigit(digits[index], boxLeft, boxTop, ref tile);
@@ -490,63 +615,76 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws EarthBound's retail shop item list with right-aligned prices and a separate Cash ($) window in the top-right.
+    /// Draws EarthBound's retail shop list: the window of the shop's own stock with the price of each item,
+    /// the cash window on the left and the party cards along the bottom.
     /// </summary>
-    public void DrawShopList(string[] itemNames, int[] prices, int cursorLine, int cash)
+    public void DrawShopList(
+        string[] itemNames,
+        int[] prices,
+        int cursorLine,
+        int cash,
+        IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
-        // Top-right cash box ($).
-        DrawFrame(160, 8, 247, 36, ref tile);
-        string cashStr = $"${cash / 100}";
-        DrawString(cashStr, Math.Max(168, 240 - Measure(cashStr)), 15, palette: 0, ref tile);
-        DrawTinyString(Cents(cash), 240, 16, ref tile);
-
-        // Main item + price list window below.
-        int count = Math.Clamp(itemNames.Length, 1, 4);
-        int top = 44;
-        int bottom = top + count * 16 + 15;
-        DrawFrame(16, top, 239, bottom, ref tile);
-        for (int i = 0; i < count; i++)
+        DrawFrame(ShopListLeft, ShopListTop, ShopListRight, ShopListBottom, ref tile);
+        for (int i = 0; i < itemNames.Length; i++)
         {
-            int y = top + 8 + i * 16;
-            if (i == cursorLine) DrawCursor(24, y + 3, ref tile);
-            DrawString(itemNames[i], 32, y, palette: 0, ref tile);
-            // The prices are in cents, the way the cartridge holds them, and the retail's shop list shows the
-            // dollars with the cents as smaller, raised digits.
-            string priceStr = $"${prices[i] / 100}";
-            DrawString(priceStr, Math.Max(140, 230 - Measure(priceStr)), y, palette: 0, ref tile);
-            DrawTinyString(Cents(prices[i]), 230, y + 1, ref tile);
+            int y = ShopRowTop + i * ShopRowPitch;
+            if (i == cursorLine) DrawMenuCursor(ShopNameX - FieldCursorLeft, y + FieldCursorTop, ref tile);
+            DrawString(itemNames[i], ShopNameX, y, palette: 0, ref tile);
+            // The item's own price, the way the cartridge holds it: the price is in dollars, and the retail's
+            // shop list writes it as the dollars with the cents as smaller, raised digits.
+            string dollars = "$" + prices[i].ToString();
+            DrawRightString(dollars, ShopPriceRight, y, palette: 0, ref tile);
+            DrawTinyString("00", ShopCentsX, y + 1, ref tile);
+            for (int x = ShopCentsX; x <= ShopCentsX + 6; x++) SetPixel(x, y + 10, TextWhite, palette: 0, ref tile);
         }
 
+        DrawCashWindow(cash, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
+
     /// <summary>
-    /// Draws the engine's number-entry window (the retail's $18 $0A) in the middle of the screen: the amount the
-    /// player is entering. The retail's own prompt window is drawn by the engine's code and has not been read, so
-    /// the shape of this window is the port's own.
+    /// Draws the retail's number entry, the amount the player types into the ATM: the line the engine writes
+    /// on the last line of the retail's dialogue window, with a dollar sign, the four digits of the amount and
+    /// the cents as smaller, raised digits, and a line under the digit the player is changing.
     /// </summary>
-    public void DrawAmountPrompt(int amount)
+    public void DrawNumberEntry(string[] lines, int[] digits, int cursor)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
-        int left = 80, right = 175, top = 108, bottom = 140;
-        DrawFrame(left, top, right, bottom, ref tile);
-        string text = amount.ToString();
-        DrawString(text, left + 16 + (right - left - 32 - Measure(text)) / 2, top + 12, palette: 0, ref tile);
+        int tile = FirstOwnTile;
+
+        DrawFrame(DialogueLeft, DialogueTop, DialogueRight, DialogueBottom, ref tile);
+
+        // The window holds three lines: the script's own last two, and the amount the player is entering.
+        int keep = Math.Min(lines.Length, DialogueLines - 1);
+        for (int i = 0; i < keep; i++)
+            DrawString(lines[lines.Length - keep + i], DialogueTextLeft, DialogueTextTop + i * DialogueLinePitch, palette: 0, ref tile);
+
+        int y = DialogueTextTop + keep * DialogueLinePitch;
+        DrawString("$", AmountDollarX, y, palette: 0, ref tile);
+        for (int i = 0; i < AmountDigits && i < digits.Length; i++)
+        {
+            int x = AmountDigitX + i * AmountDigitPitch;
+            DrawString(digits[i].ToString(), x, y, palette: 0, ref tile);
+            // The cursor is the retail's own line under the digit being edited: seven pixels wide, two rows
+            // tall, and two rows lower than the line under the cents.
+            if (i == cursor)
+                for (int dx = 0; dx < 7; dx++)
+                    for (int dy = 0; dy < 2; dy++)
+                        SetPixel(x - 1 + dx, y + 12 + dy, TextWhite, palette: 0, ref tile);
+        }
+        DrawTinyString("00", AmountCentsX, y + 1, ref tile);
+        for (int x = AmountCentsX; x <= AmountCentsX + 6; x++) SetPixel(x, y + 10, TextWhite, palette: 0, ref tile);
+
         Upload();
     }
 
-    /// <summary>
-    /// Draws EarthBound's retail full character Status sheet, in the shape Nintendo's guide shows it: a window across
-    /// the top of the screen with the character's name, their level and their ailment down the top left, the hit
-    /// points, psychic points and experience in a column on the left, the seven statistics (Offense, Defense, Speed,
-    /// Guts, Vitality, IQ, Luck) in one column down the right, the experience to the next level under the left
-    /// column and the retail prompt for the PSI info screen along the bottom. The labels and the numbers are each
-    /// right aligned, and the rows sit twelve pixels apart. The party cards stay on the screen under the sheet.
-    /// </summary>
+
     public void DrawStatusSheet(
         State.CharacterState ch,
         int effectiveOffense,
@@ -558,7 +696,7 @@ public sealed class TextWindow
         int? effectiveLuck = null)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         DrawFrame(0, 0, 255, 115, ref tile);
 
@@ -600,7 +738,7 @@ public sealed class TextWindow
 
         // The party cards stay on the screen under the sheet: the guide's picture of the retail Status screen shows
         // them there, over the map, while the sheet is open.
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
 
         Upload();
     }
@@ -629,67 +767,59 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws the retail PSI info screen, in the shape Nintendo's guide shows it: the character's name and the
-    /// kind of power they are looking at along the top, what the power the cursor is on aims at and what it
-    /// costs in a box on the left, the character's own powers of that kind in a box on the right, and the
-    /// cartridge's own description of that power along the bottom.
+    /// Draws the retail's PSI info screen, the one the status sheet's own line opens: the whole screen stands
+    /// in a window of its own, the window of the kinds of power stands in the top left of it with the window of
+    /// the powers of the kind that is chosen beside it, the box of what the chosen power aims at and what it
+    /// costs stands over the lower part of the window of the kinds when the cursor is on a power, and the
+    /// cartridge's own description of the power stands in a window below them.
     /// </summary>
     public void DrawPsiInfoSheet(
-        State.CharacterState ch,
-        IReadOnlyList<string> psiNames,
+        IReadOnlyList<string> kindNames,
+        int kindCursor,
+        IReadOnlyList<Battle.PsiPower> powers,
         int cursorIndex,
-        IReadOnlyList<string> description,
-        string categoryName,
+        bool cursorArrow,
         string targetText,
         string ppCostLabel,
-        int ppCost)
+        int ppCost,
+        IReadOnlyList<string> description,
+        IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
-        DrawFrame(9, 12, 249, 207, ref tile);
+        // The window the whole screen stands in.
+        DrawFrame(PsiInfoMainLeft, PsiInfoMainTop, PsiInfoMainRight, PsiInfoMainBottom, ref tile);
 
-        // The name, and the kind of power in a tab beside it.
-        DrawString($"{ch.Name}", 22, 18, palette: 0, ref tile);
-        int tabLeft = 26 + Measure(ch.Name);
-        DrawFrame(tabLeft, 14, tabLeft + Measure(categoryName) + 8, 30, ref tile);
-        DrawString(categoryName, tabLeft + 4, 16, palette: 0, ref tile);
+        DrawPsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel, ppCost,
+            PsiInfoKindBottom, ref tile);
 
-        // What the power aims at, and what it costs, in a box on the left.
-        DrawFrame(PsiInfoTargetLeft, 36, PsiInfoTargetRight, 76, ref tile);
-        DrawString(targetText, PsiInfoTargetLeft + 6, 40, palette: 0, ref tile);
-        DrawString($"{ppCostLabel}  {ppCost}", PsiInfoTargetLeft + 6, 58, palette: 0, ref tile);
-
-        // The powers of that kind, four to a page, the cursor's own always in sight.
-        DrawFrame(PsiInfoBoxLeft, 36, PsiInfoBoxRight, 108, ref tile);
-        int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - PsiInfoListRows));
-        int count = Math.Min(PsiInfoListRows, psiNames.Count - start);
-        for (int i = 0; i < count; i++)
+        // The cartridge's own description of the power stands in a window below the two, but only once the
+        // cursor is on a power: the retail leaves the lower part of the screen empty while the cursor is on
+        // the kinds.
+        if (kindCursor < 0)
         {
-            int y = PsiInfoListTop + i * 16;
-            string entry = psiNames[start + i];
-            DrawPowerName(entry, PsiInfoNameX, y, ref tile);
-            DrawPowerMark(entry, PsiInfoMarkX, y, ref tile);
-            if (start + i == cursorIndex) DrawCursor(PsiInfoMarkX - MarkCursorGap, y + 3, ref tile);
-        }
-
-        // The description of the power the cursor is on, wrapped to the width the window leaves.
-        DrawFrame(9, 112, 249, 202, ref tile);
-        int textLeft = PsiInfoTextLeft;
-        int textWidth = PsiInfoTextRight - textLeft;
-
-        int line = 0;
-        foreach (string paragraph in description)
-        {
-            foreach (string wrapped in Wrap(paragraph, textWidth))
+            DrawFrame(PsiInfoMainLeft, PsiInfoDescriptionTop, PsiInfoMainRight, PsiInfoMainBottom, ref tile);
+            int line = 0;
+            foreach (string paragraph in description)
             {
+                // The retail's own text hangs the lines that follow a line beginning with the bullet under the
+                // text that follows the bullet, so the words of the line stand where the bullet stands.
+                int indent = paragraph.StartsWith("@") ? Measure("@") : 0;
+                bool first = true;
+                foreach (string wrapped in Wrap(paragraph, PsiInfoTextRight - PsiInfoTextLeft, indent))
+                {
+                    if (line >= PsiInfoTextRows) break;
+                    DrawString(wrapped, PsiInfoTextLeft + (first ? 0 : indent),
+                        PsiInfoTextTop + line * PsiRowPitch, palette: 0, ref tile);
+                    first = false;
+                    line++;
+                }
                 if (line >= PsiInfoTextRows) break;
-                DrawString(wrapped, textLeft, PsiInfoTextTop + line * 16, palette: 0, ref tile);
-                line++;
             }
-            if (line >= PsiInfoTextRows) break;
         }
 
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
@@ -711,7 +841,7 @@ public sealed class TextWindow
         IReadOnlyList<State.CharacterState> party)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
         // The retail keeps the command window and the cash window on the screen under the PSI menu it opens
         // from the command window, so both are drawn here as well.
@@ -742,19 +872,23 @@ public sealed class TextWindow
             if (start + i == cursorIndex) DrawCursor(FieldPsiMarkX - MarkCursorGap, y + 3, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
     /// <summary>
-    /// Draws EarthBound's retail battle PSI menu: target and "PP Cost:" box in the top-left, the acting
-    /// character's power list with Greek level marks in the top-right (name written into the top border),
-    /// and the bottom rolling HP/PP party cards, leaving the enemy and battle background clear.
+    /// Draws EarthBound's retail battle PSI menu: the window of the kinds of power on the left and the
+    /// window of the powers of the kind that is chosen on the right, both with the retail's own frame and
+    /// both on the screen at the same time, the box of what the chosen power aims at and what it costs over
+    /// the lower part of the window of the kinds when the cursor is on a power, and the bottom rolling HP/PP
+    /// party cards.
     /// </summary>
     public void DrawBattlePsiMenu(
-        string actorName,
-        IReadOnlyList<string> psiNames,
+        IReadOnlyList<string> kindNames,
+        int kindCursor,
+        IReadOnlyList<Battle.PsiPower> powers,
         int cursorIndex,
+        bool cursorArrow,
         string targetText,
         string ppCostLabel,
         int ppCost,
@@ -762,29 +896,73 @@ public sealed class TextWindow
         int activeIndex)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
-        DrawFrame(FieldPsiTargetLeft, 10, FieldPsiTargetRight, 60, ref tile);
-        DrawString(targetText, FieldPsiTargetLeft + 6, 16, palette: 0, ref tile);
-        DrawString($"{ppCostLabel}  {ppCost}", FieldPsiTargetLeft + 6, 36, palette: 0, ref tile);
+        DrawPsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel, ppCost,
+            PsiKindBottom, ref tile);
 
-        DrawFrame(FieldPsiBoxLeft, 10, FieldPsiBoxRight, 84, ref tile);
-        FillRect(FieldPsiNameX - 3, 10, Measure(actorName) + 6, 4, WindowBlack, ref tile);
-        DrawString(actorName, FieldPsiNameX, 7, palette: 0, ref tile);
+        DrawPartyCards(party, activeIndex, ref tile);
+        Upload();
+    }
 
-        int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
-        int count = Math.Min(FieldPsiListRows, psiNames.Count - start);
-        for (int i = 0; i < count; i++)
+    /// <summary>
+    /// Draws the two windows the retail's PSI screens stand in: the window of the kinds of power on the left
+    /// and the window of the powers of the kind that is chosen on the right. The cursor is on the kinds when
+    /// <paramref name="kindCursor"/> is the kind it is on, and on the powers when it is -1: then the retail
+    /// draws the window of the kinds no deeper than the box of what the power aims at and what it costs, and
+    /// the box stands over the kinds under it, so only the kind that is chosen is left showing.
+    /// </summary>
+    private void DrawPsiWindows(
+        IReadOnlyList<string> kindNames,
+        int kindCursor,
+        IReadOnlyList<Battle.PsiPower> powers,
+        int cursorIndex,
+        bool cursorArrow,
+        string targetText,
+        string ppCostLabel,
+        int ppCost,
+        int kindBottom,
+        ref int tile)
+    {
+        bool onPower = kindCursor < 0;
+
+        // The kinds of power, in the window on the left.
+        DrawFrame(PsiKindLeft, PsiKindTop, PsiKindRight, onPower ? PsiKindShortBottom : kindBottom, ref tile);
+        for (int i = 0; i < kindNames.Count; i++)
         {
-            int y = FieldPsiListTop + i * 16;
-            string entry = psiNames[start + i];
-            DrawPowerName(entry, FieldPsiNameX, y, ref tile);
-            DrawPowerMark(entry, FieldPsiMarkX, y, ref tile);
-            if (start + i == cursorIndex) DrawCursor(FieldPsiMarkX - MarkCursorGap, y + 3, ref tile);
+            int y = PsiRowTop + i * PsiRowPitch;
+            DrawString(kindNames[i], PsiKindX, y, palette: 0, ref tile);
+            if (!onPower && i == kindCursor) DrawBattlePsiCursor(PsiKindX, y, cursorArrow, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex, BattlePartyCardTop, BattlePartyCardLeft, BattlePartyCardWidth, BattlePartyCardPitch, ref tile);
-        Upload();
+        // The powers of the kind that is chosen, in the window on the right.
+        DrawFrame(PsiListLeft, PsiListTop, PsiListRight, PsiListBottom, ref tile);
+        int start = Math.Clamp(cursorIndex - (PsiRows - 1), 0, Math.Max(0, powers.Count - PsiRows));
+        int count = Math.Min(PsiRows, powers.Count - start);
+        for (int i = 0; i < count; i++)
+        {
+            int y = PsiRowTop + i * PsiRowPitch;
+            DrawPowerRow(powers[start + i], PsiNameX, PsiMarkX, y, ref tile);
+            if (onPower && start + i == cursorIndex) DrawBattlePsiCursor(PsiMarkX, y, cursorArrow, ref tile);
+        }
+
+        if (!onPower) return;
+
+        // What the power aims at, and what it costs, in a box over the lower part of the window of the kinds.
+        DrawFrame(PsiTargetLeft, PsiTargetTop, PsiTargetRight, PsiTargetBottom, ref tile);
+        DrawString(targetText, PsiTargetTextX, PsiTargetTextTop, palette: 0, ref tile);
+        DrawString($"{ppCostLabel} {ppCost}", PsiTargetTextX, PsiCostTextTop, palette: 0, ref tile);
+    }
+
+    /// <summary>
+    /// Draws one row of the retail's PSI lists: the name of the power, and a mark for every level of it the
+    /// character has learned, the first of them in the column the retail keeps the marks in.
+    /// </summary>
+    private void DrawPowerRow(Battle.PsiPower power, int nameX, int markX, int y, ref int tile)
+    {
+        DrawString(power.Name, nameX, y, palette: 0, ref tile);
+        for (int i = 0; i < power.Marks.Length; i++)
+            DrawString(power.Marks[i].ToString(), markX + i * PsiMarkPitch, y, palette: 0, ref tile);
     }
 
     /// <summary>
@@ -795,27 +973,37 @@ public sealed class TextWindow
         string memberName,
         IReadOnlyList<string> itemNames,
         int cursorIndex,
-        IReadOnlyList<State.CharacterState> party)
+        IReadOnlyList<State.CharacterState> party,
+        int money,
+        string[] commands)
     {
         BeginBuild();
-        int tile = SolidBlackTile + 1;
+        int tile = FirstOwnTile;
 
-        DrawFrame(16, 16, 239, 143, ref tile);
-        FillRect(25, 16, Measure(memberName) + 6, 4, WindowBlack, ref tile);
-        DrawString(memberName, 28, 13, palette: 0, ref tile);
+        // The retail keeps the command window and the cash window on the screen under the item list it opens
+        // from the command window, so both are drawn here as well.
+        DrawCommandWindows(commands, cursorIndex: -1, money, ref tile);
+
+        // The retail's member's item list, measured in a recording of the retail game at the game's own
+        // resolution: the window's frame runs x=56..247 and y=7..134, the member's name is written into the
+        // top border in the tiny font with its cell top at y=7, the two columns of seven start at x=72 and
+        // x=160, and the rows are sixteen pixels apart from y=15.
+        DrawFrame(56, 7, 247, 134, ref tile);
+        FillRect(60, 7, 38, 8, WindowBlack, ref tile);
+        DrawTinyString(memberName, 72, 7, ref tile, advance: 6);
 
         int count = Math.Min(14, itemNames.Count);
         for (int i = 0; i < count; i++)
         {
             int col = i / 7;
             int row = i % 7;
-            int x = col == 0 ? 32 : 136;
-            int y = 24 + row * 16;
-            if (i == cursorIndex) DrawCursor(x - 10, y + 3, ref tile);
+            int x = col == 0 ? 72 : 160;
+            int y = 15 + row * 16;
+            if (i == cursorIndex) DrawMenuCursor(x - FieldCursorLeft, y + FieldCursorTop, ref tile);
             DrawString(itemNames[i], x, y, palette: 0, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
@@ -849,20 +1037,29 @@ public sealed class TextWindow
         mark = entry[^1].ToString();
     }
 
-    /// <summary>Splits a line of text so that it fits the given width in the game's font.</summary>
-    private List<string> Wrap(string text, int width)
+    /// <summary>
+    /// Splits a line of text so that it fits the given width in the game's font. The retail's own text hangs
+    /// the lines that follow a line beginning with the bullet under the text that follows the bullet, so
+    /// <paramref name="indent"/> is the width of the bullet and the lines after the first are that much
+    /// narrower.
+    /// </summary>
+    private List<string> Wrap(string text, int width, int indent = 0)
     {
         var lines = new List<string>();
         if (text.Length == 0) { lines.Add(""); return lines; }
         var current = new StringBuilder();
-        foreach (char c in text)
+        int limit = width;
+        foreach (string word in text.Split(' '))
         {
-            if (Measure(current.ToString()) + Measure(c.ToString()) > width && current.Length > 0)
+            // The retail's own text breaks a line between the words, never inside one.
+            if (current.Length > 0 && Measure(current.ToString()) + Measure(" ") + Measure(word) > limit)
             {
                 lines.Add(current.ToString());
                 current.Clear();
+                limit = width - indent;
             }
-            current.Append(c);
+            if (current.Length > 0) current.Append(' ');
+            current.Append(word);
         }
         if (current.Length > 0) lines.Add(current.ToString());
         return lines;
@@ -1006,14 +1203,37 @@ public sealed class TextWindow
         // The interior is black: every cell it touches is filled with the shared solid black tile.
         int innerLeft = left + 4, innerTop = top + 4, innerRight = right - 4, innerBottom = bottom - 4;
         int col0 = innerLeft >> 3, col1 = innerRight >> 3;
-        int row0 = innerTop >> 3, row1 = innerBottom >> 3;
+        // The engine draws a background layer's tile row a line above the row the tilemap gives it, so
+        // the interior's black tiles are the ones that land on the lines inside the frame.
+        int row0 = (innerTop + 1) >> 3, row1 = (innerBottom + 1) >> 3;
         for (int r = row0; r <= row1; r++)
             for (int c = col0; c <= col1; c++)
             {
                 if (c < 0 || c >= 32 || r < 0 || r >= 28) continue;
                 int cell = r * 32 + c;
-                _cellTile[cell] = SolidBlackTile;
-                _cellPalette[cell] = 1;
+                if (_cellTile[cell] < 0)
+                {
+                    _cellTile[cell] = SolidBlackTile;
+                    _cellPalette[cell] = 1;
+                }
+                else if (_cellTile[cell] >= FirstOwnTile)
+                {
+                    // The cell has a tile of its own — the frame of an earlier window, or its text. The
+                    // interior is black, so the tile is blacked out where it stands: giving the cell the
+                    // shared black tile instead would throw the tile away, and a screen with several
+                    // windows over one another runs out of tiles.
+                    FillSolidTile(_cellTile[cell], WindowBlack);
+                    _cellPalette[cell] = 1;
+                }
+                else if (_cellTile[cell] != SolidBlackTile)
+                {
+                    // One of the other shared tiles: the cell needs a tile of its own to be black.
+                    int fresh = tile++;
+                    if (fresh >= MaxTiles) return;
+                    FillSolidTile(fresh, WindowBlack);
+                    _cellTile[cell] = fresh;
+                    _cellPalette[cell] = 1;
+                }
             }
 
         // The frame: a black outline, a grey band, a white band and a grey band against the black interior.
@@ -1054,6 +1274,7 @@ public sealed class TextWindow
             }
     }
 
+
     private void Upload()
     {
         for (int row = 0; row < 32; row++)
@@ -1088,7 +1309,7 @@ public sealed class TextWindow
     private void DrawRightString(string text, int right, int y, byte palette, ref int tile) =>
         DrawStringWith(_font, text, right - Measure(text) + 1, y, palette, ref tile);
 
-    private void DrawStringWith(GameFont font, string text, int x, int y, byte palette, ref int tile, int colour = TextWhite)
+    private void DrawStringWith(GameFont font, string text, int x, int y, byte palette, ref int tile, int colour = TextWhite, int advance = 0)
     {
         foreach (char c in text)
         {
@@ -1098,15 +1319,16 @@ public sealed class TextWindow
                 for (int col = 0; col < maxCol; col++)
                     if (font.Ink(c, col, row))
                         SetPixel(x + col, y + row, colour, palette, ref tile);
-            x += font.Advance(c);
+            x += advance > 0 ? advance : font.Advance(c);
         }
     }
 
     /// <summary>
     /// Draws a string in the tiny font the cartridge holds at $E1:11F9A: the four-pixel wide digits the retail
-    /// cash window writes its cents with.
+    /// cash window writes its cents with, and the six-pixel wide letters the retail writes a character's name in
+    /// the border of the battle command window with.
     /// </summary>
-    private void DrawTinyString(string text, int x, int y, ref int tile)
+    private void DrawTinyString(string text, int x, int y, ref int tile, int advance = 4)
     {
         foreach (char c in text)
         {
@@ -1115,7 +1337,24 @@ public sealed class TextWindow
                 for (int col = 0; col < 8; col++)
                     if (_tinyFont.Ink(c, col, row))
                         SetPixel(x + col, y + row, TextWhite, palette: 0, ref tile);
-            x += 4;
+            x += advance;
+        }
+    }
+
+    /// <summary>
+    /// Draws the retail's field cursor: the small mark the retail puts to the left of the command or the item
+    /// the cursor is on, a mark three pixels wide and four pixels tall.
+    /// </summary>
+    /// <summary>
+    /// Draws the retail's menu cursor: the small arrow that points at the command or the item the cursor is on.
+    /// </summary>
+    private void DrawMenuCursor(int x, int y, ref int tile)
+    {
+        for (int row = 0; row < 6; row++)
+        {
+            int wide = row < 3 ? row + 1 : 6 - row;
+            for (int col = 0; col < wide; col++)
+                SetPixel(x + col, y + row, TextWhite, palette: 0, ref tile);
         }
     }
 
@@ -1130,7 +1369,11 @@ public sealed class TextWindow
     private void SetPixel(int x, int y, int colour, byte palette, ref int tile)
     {
         if (x < 0 || x >= 256 || y < 0 || y >= 224) return;
-        int col = x >> 3, row = y >> 3;
+        // The console's first visible line is its line 1, so a background layer's line N is shown on the
+        // visible line N - 1: a pixel that belongs on the visible line y goes in the layer's line y + 1.
+        // The retail's own window code puts its pixels there, and so does this.
+        int line = y + 1;
+        int col = x >> 3, row = line >> 3;
         int cell = row * 32 + col;
         if (_cellTile[cell] < 0)
         {
@@ -1147,7 +1390,7 @@ public sealed class TextWindow
             _cellTile[cell] = fresh;
         }
         int at = _cellTile[cell] * 32;
-        int px = x & 7, py = y & 7;
+        int px = x & 7, py = line & 7;
         for (int plane = 0; plane < 4; plane++)
         {
             int offset = plane < 2 ? at + py * 2 + plane : at + 16 + py * 2 + plane - 2;
@@ -1163,15 +1406,14 @@ public sealed class TextWindow
     /// </summary>
     private static int PartyFrameColour(int x, int y, int left, int top, int right, int bottom)
     {
-        if (!Inside(x, y, left, top, right, bottom, 8)) return 0;
-        if (!Inside(x, y, left + 1, top + 1, right - 1, bottom - 1, 7)) return PartyInk;
-        if (!Inside(x, y, left + 2, top + 2, right - 2, bottom - 2, 6)) return PartyCream;
-        if (!Inside(x, y, left + 3, top + 3, right - 3, bottom - 3, 5)) return PartyCream;
-        if (!Inside(x, y, left + 4, top + 4, right - 4, bottom - 4, 4)) return PartyWhite;
-        if (!Inside(x, y, left + 5, top + 5, right - 5, bottom - 5, 3)) return PartyWhite;
-        if (!Inside(x, y, left + 6, top + 6, right - 6, bottom - 6, 2)) return PartyCream;
-        if (!Inside(x, y, left + 7, top + 7, right - 7, bottom - 7, 1)) return PartyCream;
-        if (!Inside(x, y, left + 8, top + 8, right - 8, bottom - 8, 0)) return PartyInk;
+        if (!Inside(x, y, left, top, right, bottom, 7)) return 0;
+        if (!Inside(x, y, left + 1, top + 1, right - 1, bottom - 1, 6)) return PartyInk;
+        if (!Inside(x, y, left + 2, top + 2, right - 2, bottom - 2, 5)) return PartyCream;
+        if (!Inside(x, y, left + 3, top + 3, right - 3, bottom - 3, 4)) return PartyCream;
+        if (!Inside(x, y, left + 4, top + 4, right - 4, bottom - 4, 3)) return PartyWhite;
+        if (!Inside(x, y, left + 5, top + 5, right - 5, bottom - 5, 2)) return PartyWhite;
+        if (!Inside(x, y, left + 6, top + 6, right - 6, bottom - 6, 1)) return PartyCream;
+        if (!Inside(x, y, left + 7, top + 7, right - 7, bottom - 7, 0)) return PartyInk;
         return 0;
     }
 
