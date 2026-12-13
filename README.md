@@ -95,3 +95,17 @@ python3 tools/reference/compare.py --reference <recording> --port <capture dir> 
 python3 tools/reference/compare.py --reference <recording> --start 0 --duration 80 --fps 60.0593 \
     --sequence <frames dir>/attract.frames --out <differences>
 ```
+
+The recording is a recording of the **retail** game — a longplay or a playthrough of the US cartridge —
+and nothing from it is copied into the port: it is only ever looked at. The one used so far is
+NintendoComplete's "EarthBound (SNES) Playthrough [Pt. 1 of 2]", which is the US game, eight hours
+forty, and covers Onett, Twoson, Threed, Fourside and the road to Summers. The forty-six-hour
+Internet Archive longplay of the US game exists but cannot be fetched whole at this machine's
+bandwidth, so a shorter English playthrough is used instead and scanned a frame a second.
+
+```sh
+# One frame a second of the recording, and the frames of the screens worth looking at.
+ffmpeg -nostdin -v error -i <recording> -vf fps=1,scale=256:224 -q:v 5 -f image2 -y frames/f%05d.jpg
+# One frame of the recording at its own size, for measuring a window's place on the screen.
+ffmpeg -nostdin -v error -ss <seconds> -i <recording> -t 8 -vf fps=5 -q:v 2 -f image2 -y frames/g%04d.jpg
+```

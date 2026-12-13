@@ -68,6 +68,36 @@ with the differing pixels marked. What it has settled so far:
 - **The opening picture's finished picture is the retail's own** (a mean of 6 per channel, the same
   as the recording's own noise), but the way it *appears* is not — see the gap below.
 
+- **The recording is a whole English playthrough of the retail game, not a fragment.** The
+  forty-six-hour Internet Archive longplay of the US game cannot be fetched at this machine's
+  bandwidth (a twenty-megabyte range takes seventeen seconds and parallel ranges make the total
+  slower, not faster), so the reference is NintendoComplete's "EarthBound (SNES) Playthrough
+  [Pt. 1 of 2]" — the US game, eight hours forty, downloaded whole at 240p and scanned a frame a
+  second. It covers Onett, Twoson, Threed, Fourside and the road to Summers, which is enough to
+  compare the port's gameplay screens with the retail's.
+- **The member's item list is now the retail's window, in the retail's place.** In the recording the
+  window a script opens to ask the player for an item — the one the Escargo Express opens when it
+  says "You can take up to three things" — is a two-column list of at most fourteen items in a black
+  window whose frame runs x=56..247 and y=7..133, with the member's name written into the top border
+  at x=73, the columns at x=72 and x=160, the rows sixteen pixels apart from y=18, and the cursor
+  five pixels to the left of the item it is on. The port drew that window at x=16..239, y=16..143
+  with its columns at x=32 and x=136, which is the wrong place entirely; it is now the retail's.
+- **The cash window is the retail's width, and it shows the dollar sign.** In the recording the cash
+  box's frame runs x=9..59 and y=81..108, with the dollars ending at x=56; the port's box was twelve
+  pixels wider, so the money sat in a box with a wide empty margin beside it. The port also never
+  drew the "$" at all: the window's text was written as an interpolated string whose first character
+  was C#'s interpolation marker rather than a character of the text, so the screen showed the number
+  alone. The retail's cash box also stays on the screen while the item list is open over it, and the
+  port's does now.
+- **The overworld party card is not in the port's place, and the retail's rule is not known.** In the
+  recording the cards sit at the bottom of the screen, but not in one fixed column: with two members
+  at x=72 and x=130, with one member at x=100 in one scene and at x=54 in another. The port draws them
+  at x=16.
+- **The field dialogue window is the retail's shape but not its width.** The recording shows the
+  dialogue box anchored to the right of the screen and as wide as its text: its frame at x=83..247 in
+  one scene, x=93..247 in another and x=97..250 in a third. The port draws one fixed width,
+  x=16..239, for every line.
+
 ## What the guide's pictures are worth
 
 Nintendo's Player's Guide reproduces its screens as **redrawn art**, not as photographs of the
@@ -707,19 +737,24 @@ Ordered by how visible the difference is.
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
    `CommandSpy` elemental weakness and held-present reporting.
-18. **The department store's stock list is still missing.** The shop's chatter is the cartridge's own now:
-   the lines the shopkeeper says are in a table at $C5:00E1, one entry a line, and each entry is an event
-   flag and the address of the script that says it — "Hello. May I help you?", "Hello there!", "Hey dudes!
-   It's summer!", "Hello, may I take your order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's
-   your mom and dad?", "We've got some really spectacular things!", "We serve water, rice gruel and those
-   sorts of things.", "Welcome, welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the
-   flags as the player goes about, and the port says the line of the first entry whose flag is set, so the
-   shopkeeper greets the player differently depending on where they are. The shop's own script ($C5:E3BC)
-   hands the Lucky sandwich over and the port says the line then. The department store's stock list is the
-   script at $C5:8000: it opens a window and then adds the stock as a choice menu, one entry per thing, but
-   the names are not in the retail's usual text encoding — the list holds "P-TiNStTI", "GtZStTI",
-   "TKSyZyUTI" where the retail's words would be — and the encoding has not been found, so the port
-   cannot show the stock names.
+18. **The shop's stock is the cartridge's own; the window the shop opens over it is still the port's.**
+   The shop's chatter is the cartridge's own now: the lines the shopkeeper says are in a table at
+   $C5:00E1, one entry a line, and each entry is an event flag and the address of the script that says
+   it — "Hello. May I help you?", "Hello there!", "Hey dudes! It's summer!", "Hello, may I take your
+   order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's your mom and dad?", "We've got some
+   really spectacular things!", "We serve water, rice gruel and those sorts of things.", "Welcome,
+   welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the flags as the player
+   goes about, and the port says the line of the first entry whose flag is set, so the shopkeeper
+   greets the player differently depending on where they are. The shop's own script ($C5:E3BC) hands
+   the Lucky sandwich over and the port says the line then. The stock itself is the cartridge's own
+   too: the shop table at $D5:76B2 (seven items a shop) and the item names at $D5:5000, and the port
+   reads both, so the port already shows the shop's real stock in the shop's real order. What this
+   entry used to call the department store's stock list — the script at $C5:8000 — is a different
+   thing: it opens a window and adds thirteen choices whose labels are not in the retail's usual text
+   encoding ("P-TiNStTI", "GtZStTI", "TKSyZyUTI"), but it is not a shop's stock list, and the retail
+   never shows it. What is still the port's own is the list window the shop opens over the stock: the
+   port draws one column with the price beside each item and a cash box in the top right, and the
+   recording of the shop's own list has not been found yet.
 19. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
    the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
    player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.
