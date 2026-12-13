@@ -32,14 +32,22 @@ public sealed class TextWindow
     // digits and the frame's outlines the near-black (15).
     private const int PartyPanel = 10, PartyCream = 13, PartyWhite = 5, PartyInk = 15;
 
-    // The retail party cards: fifty-six by sixty-nine pixels, with a pink panel eight pixels below the card's
-    // top and fifty-three pixels tall, so the card runs off the bottom of the screen. The battle screen holds them
-    // at x=16, sixty pixels apart and twenty pixels above the bottom edge; the overworld command menu holds them
-    // at x=17, fifty-seven pixels apart and just above the bottom edge.
-    private const int PartyCardHeight = 69;
-    private const int PartyPanelInset = 8, PartyPanelTop = 8, PartyPanelHeight = 53;
-    private const int BattlePartyCardTop = 165, BattlePartyCardLeft = 15, BattlePartyCardWidth = 58, BattlePartyCardPitch = 60, PartyCardPopUp = 9;
-    private const int OverworldPartyCardTop = 154, OverworldPartyCardLeft = 16, OverworldPartyCardWidth = 56, OverworldPartyCardPitch = 57;
+    // The retail party card, measured in a recording of the retail game at the game's own resolution: the
+    // card's frame is fifty-four pixels wide and sixty-two tall, and the pink panel inside it is forty by
+    // forty-eight, seven pixels in from the frame on every side. The cards stand fifty-six pixels apart,
+    // the row's top is y=152, and the active character's card pops up eight pixels.
+    //
+    // The retail lays the row out in tiles: the panel is five tiles wide and the cards are seven tiles
+    // apart, so a row of n cards is 7n - 2 tiles wide, and the row is centred on the screen's middle — the
+    // line between tiles 15 and 16 — which puts the first panel at tile 16 - (7n - 2) / 2. The rounding is
+    // the retail's own: a row of an odd number of tiles is centred on a tile and a row of an even number on
+    // the line between two tiles, which is why the row of one and the row of three stand four pixels to the
+    // right of the row of two.
+    private const int PartyCardWidth = 54, PartyCardHeight = 62;
+    private const int PartyPanelInset = 7, PartyPanelHeight = 48;
+    private const int PartyCardPitch = 56, PartyCardTop = 152, PartyCardPopUp = 8;
+    private const int PartyRowTile = 16, PartyPanelTiles = 5, PartyCardPitchTiles = 7;
+    private const int PartyNameAdvance = 6;
 
     // The retail overworld command window and the cash window below it, measured in a recording of the retail
     // game at the game's own resolution: the command window's frame runs x=8..111 and y=7..70, the columns of
@@ -137,6 +145,7 @@ public sealed class TextWindow
 
     private readonly EarthBoundGame _game;
     private readonly GameFont _font;
+    private readonly GameFont _battleFont;
     private readonly GameFont _tinyFont;
     private readonly GameFont _introFont;
     private readonly byte[] _tiles = new byte[MaxTiles * 32];
@@ -148,6 +157,7 @@ public sealed class TextWindow
     {
         _game = game;
         _font = new GameFont(game.Rom, GameFont.Main);
+        _battleFont = new GameFont(game.Rom, GameFont.Battle);
         _tinyFont = new GameFont(game.Rom, GameFont.Tiny);
         _introFont = new GameFont(game.Rom, GameFont.Intro);
     }
@@ -307,7 +317,7 @@ public sealed class TextWindow
                     SetPixel(px + col, py + row, TextWhite, palette: 0, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex, BattlePartyCardTop, BattlePartyCardLeft, BattlePartyCardWidth, BattlePartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex, ref tile);
         Upload();
     }
 
@@ -349,7 +359,7 @@ public sealed class TextWindow
             DrawString(commands[i], x, y, palette: 0, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex, BattlePartyCardTop, BattlePartyCardLeft, BattlePartyCardWidth, BattlePartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex, ref tile);
         Upload();
     }
 
@@ -369,7 +379,7 @@ public sealed class TextWindow
 
         DrawCommandWindows(commands, cursorIndex, money, ref tile);
 
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
@@ -420,37 +430,39 @@ public sealed class TextWindow
 
     /// <summary>
     /// Draws the retail party cards: a pink panel inside a black, cream and white frame, the character's name
-    /// in white at the top, the HP and PP labels beside their numbers, and each number in three cream boxes
-    /// with a dark digit, the value right aligned and the boxes it does not reach left blank.
+    /// in white at the top in the battle font, the HP and PP labels beside their numbers in the main font, and
+    /// each number in three cream boxes with a dark digit, the value right aligned and the boxes it does not
+    /// reach left blank.
     /// </summary>
     private void DrawPartyCards(
         IReadOnlyList<State.CharacterState> party,
         int activeIndex,
-        int rowTop,
-        int cardLeft,
-        int cardWidth,
-        int cardPitch,
         ref int tile)
     {
         int count = Math.Clamp(party.Count, 1, 4);
+        // The row is centred on the screen, in the tiles the retail lays it out in: the panels are five tiles
+        // wide and the cards seven tiles apart, so a row of n cards is 5n + (n - 1) * 2 tiles wide.
+        int rowTiles = count * PartyPanelTiles + (count - 1) * (PartyCardPitchTiles - PartyPanelTiles);
+        int firstPanel = 8 * (PartyRowTile - rowTiles / 2);
         for (int i = 0; i < count; i++)
         {
             var ch = party[i];
-            int left = cardLeft + i * cardPitch;
-            int top = i == activeIndex ? rowTop - PartyCardPopUp : rowTop; // the active character's card pops up
-            DrawPartyCard(left, top, cardWidth, ref tile);
+            int left = firstPanel - PartyPanelInset + i * PartyCardPitch;
+            int top = i == activeIndex ? PartyCardTop - PartyCardPopUp : PartyCardTop; // the active character's card pops up
+            DrawPartyCard(left, top, ref tile);
 
             string header = ch.Hp == 0 ? $"{ch.Name}*"
                 : ch.Status == State.StatusAilment.None ? ch.Name : AilmentName(ch.Status);
-            // The lettering sits in rows three to ten of its cell, so the name is written three pixels below the
-            // top of the pink panel and the HP and PP labels stand on the same lines as their numbers.
-            int panelTop = top + PartyPanelTop;
+            int panelTop = top + PartyPanelInset;
             int panelLeft = left + PartyPanelInset;
-            DrawStringWith(_font, header, panelLeft + 1, panelTop + 3, palette: 0, ref tile, PartyWhite);
-            DrawStringWith(_font, "HP", panelLeft + 1, panelTop + 18, palette: 0, ref tile, PartyWhite);
-            DrawStringWith(_font, "PP", panelLeft + 1, panelTop + 30, palette: 0, ref tile, PartyWhite);
-            DrawPartyNumber((int)ch.Hp, panelLeft + 17, panelTop + 19, ref tile);
-            DrawPartyNumber((int)ch.Pp, panelLeft + 17, panelTop + 31, ref tile);
+            // The retail writes the name in the battle font — the six-pixel letters the battle screens use —
+            // six pixels apart, with the name's cell at the top left of the pink panel, and it writes the
+            // HP and PP labels in the main font, each on the line of the numbers beside it.
+            DrawStringWith(_battleFont, header, panelLeft + 2, panelTop, palette: 0, ref tile, PartyWhite, advance: PartyNameAdvance);
+            DrawStringWith(_font, "HP", panelLeft + 2, panelTop + 16, palette: 0, ref tile, PartyWhite);
+            DrawStringWith(_font, "PP", panelLeft + 2, panelTop + 32, palette: 0, ref tile, PartyWhite);
+            DrawPartyNumber((int)ch.Hp, panelLeft + 17, panelTop + 17, ref tile);
+            DrawPartyNumber((int)ch.Pp, panelLeft + 17, panelTop + 33, ref tile);
         }
     }
 
@@ -472,12 +484,12 @@ public sealed class TextWindow
     }
 
     /// <summary>Draws one party card's frame, its pink panel and the dark corner the numbers sit in.</summary>
-    private void DrawPartyCard(int left, int top, int width, ref int tile)
+    private void DrawPartyCard(int left, int top, ref int tile)
     {
-        int right = left + width - 1;
+        int right = left + PartyCardWidth - 1;
         int bottom = top + PartyCardHeight - 1;
         int innerLeft = left + PartyPanelInset, innerRight = right - PartyPanelInset;
-        int innerTop = top + PartyPanelTop, innerBottom = innerTop + PartyPanelHeight - 1;
+        int innerTop = top + PartyPanelInset, innerBottom = innerTop + PartyPanelHeight - 1;
 
         // The panel: every pixel the pink interior touches is filled with the shared pink tile.
         for (int y = innerTop; y <= innerBottom; y++)
@@ -485,8 +497,8 @@ public sealed class TextWindow
                 SetPixel(x, y, PartyPanel, palette: 0, ref tile);
 
         // The panel's lower right corner is dark: the HP and PP numbers sit in it.
-        for (int y = innerTop + 19; y <= innerBottom; y++)
-            for (int x = innerLeft + 17; x <= innerRight; x++)
+        for (int y = innerTop + 16; y <= innerBottom; y++)
+            for (int x = innerLeft + 16; x <= innerRight; x++)
                 SetPixel(x, y, PartyInk, palette: 0, ref tile);
 
         // The frame: a black outline, two cream bands, two white bands, two more cream bands and a black
@@ -508,8 +520,8 @@ public sealed class TextWindow
         string digits = Math.Clamp(value, 0, 999).ToString();
         for (int i = 0; i < 3; i++)
         {
-            int boxLeft = left + i * 9;
-            FillRect(boxLeft, boxTop, 6, 11, PartyCream, ref tile);
+            int boxLeft = left + i * 8;
+            FillRect(boxLeft, boxTop, 7, 12, PartyCream, ref tile);
             int index = digits.Length - 3 + i;
             if (index >= 0 && index < digits.Length)
                 DrawDigit(digits[index], boxLeft, boxTop, ref tile);
@@ -639,7 +651,7 @@ public sealed class TextWindow
 
         // The party cards stay on the screen under the sheet: the guide's picture of the retail Status screen shows
         // them there, over the map, while the sheet is open.
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
 
         Upload();
     }
@@ -781,7 +793,7 @@ public sealed class TextWindow
             if (start + i == cursorIndex) DrawCursor(FieldPsiMarkX - MarkCursorGap, y + 3, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
@@ -822,7 +834,7 @@ public sealed class TextWindow
             if (start + i == cursorIndex) DrawCursor(FieldPsiMarkX - MarkCursorGap, y + 3, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex, BattlePartyCardTop, BattlePartyCardLeft, BattlePartyCardWidth, BattlePartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex, ref tile);
         Upload();
     }
 
@@ -864,7 +876,7 @@ public sealed class TextWindow
             DrawString(itemNames[i], x, y, palette: 0, ref tile);
         }
 
-        DrawPartyCards(party, activeIndex: -1, OverworldPartyCardTop, OverworldPartyCardLeft, OverworldPartyCardWidth, OverworldPartyCardPitch, ref tile);
+        DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
     }
 
@@ -1139,7 +1151,7 @@ public sealed class TextWindow
     private void DrawRightString(string text, int right, int y, byte palette, ref int tile) =>
         DrawStringWith(_font, text, right - Measure(text) + 1, y, palette, ref tile);
 
-    private void DrawStringWith(GameFont font, string text, int x, int y, byte palette, ref int tile, int colour = TextWhite)
+    private void DrawStringWith(GameFont font, string text, int x, int y, byte palette, ref int tile, int colour = TextWhite, int advance = 0)
     {
         foreach (char c in text)
         {
@@ -1149,7 +1161,7 @@ public sealed class TextWindow
                 for (int col = 0; col < maxCol; col++)
                     if (font.Ink(c, col, row))
                         SetPixel(x + col, y + row, colour, palette, ref tile);
-            x += font.Advance(c);
+            x += advance > 0 ? advance : font.Advance(c);
         }
     }
 
@@ -1230,15 +1242,14 @@ public sealed class TextWindow
     /// </summary>
     private static int PartyFrameColour(int x, int y, int left, int top, int right, int bottom)
     {
-        if (!Inside(x, y, left, top, right, bottom, 8)) return 0;
-        if (!Inside(x, y, left + 1, top + 1, right - 1, bottom - 1, 7)) return PartyInk;
-        if (!Inside(x, y, left + 2, top + 2, right - 2, bottom - 2, 6)) return PartyCream;
-        if (!Inside(x, y, left + 3, top + 3, right - 3, bottom - 3, 5)) return PartyCream;
-        if (!Inside(x, y, left + 4, top + 4, right - 4, bottom - 4, 4)) return PartyWhite;
-        if (!Inside(x, y, left + 5, top + 5, right - 5, bottom - 5, 3)) return PartyWhite;
-        if (!Inside(x, y, left + 6, top + 6, right - 6, bottom - 6, 2)) return PartyCream;
-        if (!Inside(x, y, left + 7, top + 7, right - 7, bottom - 7, 1)) return PartyCream;
-        if (!Inside(x, y, left + 8, top + 8, right - 8, bottom - 8, 0)) return PartyInk;
+        if (!Inside(x, y, left, top, right, bottom, 7)) return 0;
+        if (!Inside(x, y, left + 1, top + 1, right - 1, bottom - 1, 6)) return PartyInk;
+        if (!Inside(x, y, left + 2, top + 2, right - 2, bottom - 2, 5)) return PartyCream;
+        if (!Inside(x, y, left + 3, top + 3, right - 3, bottom - 3, 4)) return PartyCream;
+        if (!Inside(x, y, left + 4, top + 4, right - 4, bottom - 4, 3)) return PartyWhite;
+        if (!Inside(x, y, left + 5, top + 5, right - 5, bottom - 5, 2)) return PartyWhite;
+        if (!Inside(x, y, left + 6, top + 6, right - 6, bottom - 6, 1)) return PartyCream;
+        if (!Inside(x, y, left + 7, top + 7, right - 7, bottom - 7, 0)) return PartyInk;
         return 0;
     }
 

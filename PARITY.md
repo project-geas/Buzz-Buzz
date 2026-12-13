@@ -103,10 +103,24 @@ with the differing pixels marked. What it has settled so far:
   line against the black interior. The guide's redrawn windows show three — a dark line with a
   two-pixel white band — so the guide is a redraw and the recording is the game. The port draws the
   same four rings in the same order, and the corners it rounds off match the recording's.
-- **The overworld party card is not in the port's place, and the retail's rule is not known.** In the
-  recording the cards sit at the bottom of the screen, but not in one fixed column: with two members
-  at x=72 and x=130, with one member at x=100 in one scene and at x=54 in another. The port draws them
-  at x=16.
+- **The party card stands where the retail stands it, and the retail's rule is known.** Measured in the
+  recording of the retail game at its own resolution, the card is a panel forty by forty-eight pixels
+  inside a frame fifty-four wide and sixty-two tall, seven pixels of frame on every side, and the row
+  of cards is laid out in the tiles the retail lays it out in: the panel is five tiles wide, the cards
+  seven tiles apart, and the row is centred on the screen's middle — the line between tiles 15 and 16 —
+  so a row of n cards is 7n - 2 tiles wide and its first panel starts at tile 16 - (7n - 2) / 2. That
+  puts one member's card at x=107, two at x=75 and x=131 and three at x=51, x=107 and x=163, with the
+  panel's top row at 159 and the active character's card eight pixels higher. The rounding is the
+  retail's own: a row of an odd number of tiles is centred on a tile and a row of an even number on
+  the line between two tiles, which is why the row of one and the row of three stand four pixels to
+  the right of the row of two. The battle screen and the overworld hold the row in the same place. The
+  port held the cards at x=16 in a card of its own size, so the row the recording shows was not the
+  row the port drew.
+- **The party card's colours are the port's own.** The recording shows the card's panel in a muted
+  lavender and its frame in a white band between two greys, and none of those colours is in the window
+  flavour's palette the port draws the card with, so the card has a palette of its own in the
+  cartridge that has not been found yet. The port's card is therefore pink where the retail's is
+  lavender.
 - **The field dialogue window is the retail's window, in the retail's place.** Measured in the
   recording at its own resolution, the dialogue box's frame runs x=96..247 and y=7..70, its white
   bands at x=98 and x=245 and at y=9 and y=68, the text is written at x=105 with the lines sixteen
@@ -430,18 +444,23 @@ between two things on the same screen); no absolute colour and no glyph shape is
   destinations whose flag is set, and the party's arrival in a town sets that town's flag.
 - The party card's status names: "Unconscious", "Poisoned", "Sunstroke", "Sniffling" and
   "Mashroomized", read from $C4:5B70 onwards, and the empty goods list's "(Nothing)" ($C4:5C78).
-- The party cards along the bottom of the screen: a pink panel inside an eight-pixel frame — a black
-  outline, two cream bands, two white bands, two more cream bands and a black line against the panel — the
-  panel's lower right corner dark with the numbers in it, the name in white at the top of the panel, the HP
-  and PP labels in white on the same lines as their numbers, and each number in three cream boxes with a dark
-  digit, the value right aligned and the boxes it does not reach left blank. The battle screen's card is
-  fifty-eight pixels wide at x=15, sixty pixels apart, with the active character's card nine pixels higher,
-  and the overworld command menu's is fifty-six pixels wide at x=16, fifty-seven pixels apart; the panels start
-  at row 164 (the active card), 173 (the others) and 162 (the overworld). The cards stay on the screen under
-  the Status sheet, as Nintendo's picture of the retail Status screen shows them. All of it was measured from
-  retail screens, and the colours come from the window flavour's own palette (the pink at 10, the cream at 13, the
-  white at 5 and the digits at 15) — which is why the guide's screenshot, taken with the Mint flavour, shows a
-  cream band that the Plain flavour has no colour for.
+- The party cards along the bottom of the screen: a panel forty by forty-eight pixels inside a frame
+  fifty-four wide and sixty-two tall, seven pixels of frame on every side, the frame's rings from the panel
+  out a dark line, a grey band, a light band, two white bands, a light band and a grey band, the panel's
+  lower right corner dark with the numbers in it, the name in white at the top of the panel in the battle
+  font ($C3:F054 entry 2), the HP and PP labels in white in the main font on the same lines as their
+  numbers, and each number in three cream boxes seven pixels wide with a dark digit, the value right
+  aligned and the boxes it does not reach left blank.
+  The row is laid out in the tiles the retail lays it out in: the panel is five tiles wide, the cards
+  seven tiles apart, and the row is centred on the screen's middle — the line between tiles 15 and 16 —
+  so a row of n cards is 7n - 2 tiles wide and its first panel starts at tile 16 - (7n - 2) / 2. That
+  puts one member's card at x=107, two at x=75 and x=131 and three at x=51, x=107 and x=163, with the
+  panel's top row at 159 and the active character's card eight pixels higher, and the battle screen and
+  the overworld hold the row in the same place. The cards stay on the screen under the Status sheet, as
+  Nintendo's picture of the retail Status screen shows them. The colours come from the window flavour's
+  own palette (the pink at 10, the cream at 13, the white at 5 and the digits at 15) — which is why the
+  guide's screenshot, taken with the Mint flavour, shows a cream band that the Plain flavour has no
+  colour for.
 - The overworld command window and the cash window under it: the command box's interior runs x=13..108,
   y=14..68, its two columns of three start at x=24 and x=73 with the rows sixteen pixels apart and the cursor
   six pixels left of the chosen command, and the cash window's interior runs x=13..67, y=86..104, the dollars

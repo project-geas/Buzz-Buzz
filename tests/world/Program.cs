@@ -1503,9 +1503,10 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-menu.rgba"), game.Display.Video.Render().Pixels);
 
-        // The retail party cards: a pink panel inside an eight-pixel frame, the first card at x=16 and the
-        // second one fifty-seven pixels to its right, the panel's top row at 162 and the number boxes in cream
-        // in the panel's dark lower corner.
+        // The retail party cards: a pink panel inside a seven-pixel frame, the row centred on the screen in
+        // the tiles the retail lays it out in, so a party of two stands at x=73 and x=129 with their panels at
+        // x=80 and x=136, the panel's top row at 159, and the number boxes in cream in the panel's dark lower
+        // corner.
         var menuPixels = game.Display.Video.Render().Pixels;
         void ExpectPixel(int x, int y, int r, int g, int b, string what)
         {
@@ -1515,15 +1516,15 @@ static bool HasVisiblePixels(byte[] rgba)
                 throw new InvalidOperationException(
                     $"The party card's {what} at ({x},{y}) was ({pr},{pg},{pb}), expected ({r},{g},{b}).");
         }
-        ExpectPixel(25, 162, 255, 41, 156, "panel");
-        ExpectPixel(82, 162, 255, 41, 156, "second panel");
-        ExpectPixel(16, 170, 16, 16, 16, "frame outline");
-        int panelTopPixel = ((161 * 256) + 25) * 4;
+        ExpectPixel(100, 159, 255, 41, 156, "panel");
+        ExpectPixel(156, 159, 255, 41, 156, "second panel");
+        ExpectPixel(73, 170, 16, 16, 16, "frame outline");
+        int panelTopPixel = ((158 * 256) + 100) * 4;
         if (menuPixels[panelTopPixel] > 200 && menuPixels[panelTopPixel + 2] > 200 && menuPixels[panelTopPixel + 1] < 120)
             throw new InvalidOperationException("The party card's panel starts a row too high.");
         int digits = 0, boxes = 0;
-        for (int y = 181; y < 192; y++)
-            for (int x = 41; x < 65; x++)
+        for (int y = 176; y < 188; y++)
+            for (int x = 97; x < 121; x++)
             {
                 int at = (y * 256 + x) * 4;
                 int pr = menuPixels[at], pg = menuPixels[at + 1], pb = menuPixels[at + 2];

@@ -120,3 +120,8 @@ for it, plus one.
 A window's frame is four pixels wide, and the rings are the same all the way round: a black
 outline, a grey band, the white band and a grey line against the black interior. The white band is
 the one to measure — the window runs from the pixel before the white band to the pixel after it.
+
+The party cards along the bottom of the screen are laid out in tiles: the panel is five tiles wide,
+the cards seven tiles apart, and the row is centred on the screen's middle, so a row of n cards is
+7n - 2 tiles wide and its first panel starts at tile 16 - (7n - 2) / 2, the division rounding down.
+One member's card is at x=107, two at x=75 and x=131, three at x=51, x=107 and x=163.
