@@ -634,6 +634,14 @@ between two things on the same screen); no absolute colour and no glyph shape is
   marks are rebased as the window scrolls, because the engine counts them in the characters of the text
   they lie in. The port's own reading of the cartridge's scripts is unchanged: the same words, in the same
   order, at the same pace.
+- The entity movement scripts' commands about an actor are the engine's own actor commands. The cartridge's
+  movement scripts say what an actor does — where it is put, how far it moves, how long it waits — and the
+  engine already owns the commands for all of that (`Wol.Engine.World`: `ActorPlace`, `ActorGlide`,
+  `ActorWait`, and the rest of the actor commands, with `ActorPhysicsState` and `MovementClassSet` for the
+  actor's movement). So `EntityScripts` translates the script's command into the engine's command
+  (`EntityScripts.ActorCommands`) instead of carrying it out itself, and the port's own handling of those
+  commands is gone. The cartridge's own parts stay in the game: the 24-bit script address, the thread
+  stack and the cartridge's memory.
 
 ## Still different from retail
 

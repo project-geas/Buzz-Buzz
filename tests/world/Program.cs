@@ -11,6 +11,7 @@ using Wol.Engine.World;
 using Wol.Games.EarthBound;
 using Wol.Games.EarthBound.Audio;
 using Wol.Games.EarthBound.Battle;
+using Wol.Games.EarthBound.Entities;
 using Wol.Games.EarthBound.Fileselect;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.State;
@@ -195,6 +196,37 @@ static bool HasVisiblePixels(byte[] rgba)
         if (depositState.BankMoney != 110_000 || depositState.Money != 40_000)
             throw new InvalidOperationException($"The retail ATM did not move the money: bank={depositState.BankMoney}, cash={depositState.Money}");
     }
+}
+
+// 1b. The entity movement scripts: the cartridge's commands become the engine's own actor commands.
+{
+    // The retail's movement scripts say what an actor does — where it goes, which way it turns, how long
+    // it waits — and the engine owns the commands for all of that. So the script's command is translated
+    // into the engine's actor command rather than carried out by the port.
+    var entities = new EntityTable();
+    var routines = new NativeRoutines();
+    var ram = new Ram(entities);
+    // The title screen's own script reads and writes the frame counter in WRAM ($9F75).
+    ushort quick = 0;
+    ram.Bind(0x9F75, () => quick, value => quick = value);
+    var scripts = new EntityScripts(rom, entities, routines, ram, new Wol.Games.EarthBound.Video.Sprites(_ => ReadOnlySpan<byte>.Empty));
+    scripts.Reset();
+
+    // The title screen's own script ($C4:00D4 entry 0x0314) puts the actor somewhere and waits, so the
+    // translation has something to translate.
+    ushort slot = scripts.Create(0x0314, 0, 0);
+    if (slot == EntityTable.None)
+        throw new InvalidOperationException("The retail's own title script did not create an entity.");
+    scripts.ClearActorCommands();
+    scripts.Frame();
+    var commands = scripts.ActorCommands;
+    if (commands.Count == 0)
+        throw new InvalidOperationException("The retail's movement script produced no engine actor command.");
+    foreach (var command in commands)
+        if (command is not (ActorWait or ActorPlace or ActorGlide or ActorWalkTo or ActorRouteTo
+            or ActorTurn or ActorFace or ActorClip))
+            throw new InvalidOperationException($"The movement script produced an engine command of an unknown kind: {command.GetType().Name}.");
+    Console.WriteLine($"engine actor commands: {commands.Count} from the retail's title script ({string.Join(", ", commands.Select(c => c.GetType().Name))}) OK");
 }
 
 // 2. The retail PSI data: each power's own description, the power shields and the Heal tiers.
