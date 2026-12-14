@@ -21,7 +21,6 @@ public interface ITextScriptHost
     void Teleport(int destination, int style) { }
     void TriggerBattle(int enemyGroup) { }
     void OpenShop(int shopId) { }
-    void OpenAtm() { }
 
     /// <summary>
     /// Opens the retail's own list window ($19 $19): the list the player picks from. The list is the
@@ -48,8 +47,18 @@ public interface ITextScriptHost
     /// </summary>
     string ShopChatterLine() => "";
 
-    /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
+    /// <summary>
+    /// Opens the engine's number-entry window ($18 $0A); the amount the player enters is left in the
+    /// working and the argument registers, the way the retail's own number entry leaves it.
+    /// </summary>
     void OpenAmountPrompt() { }
+
+    /// <summary>
+    /// True while the number-entry window is up. The retail's own number entry takes the amount over
+    /// the script's registers only when the player has closed it, so the script waits for the window
+    /// rather than carrying on with an amount the player has not typed yet.
+    /// </summary>
+    bool IsAmountPromptOpen() => false;
 
     /// <summary>True while a host-owned window (the shop list, the ATM, storage) is open; the script waits for it.</summary>
     bool IsBlockingUiOpen() => false;
@@ -102,6 +111,13 @@ public sealed class TextScriptInterpreter
     /// </summary>
     private const int LuckySandwichItemId = 226;
 
+    /// <summary>
+    /// The smallest threshold the cartridge's own $1D $14 money check uses as a *cap* on what the player
+    /// may carry rather than as a price: the ATM's own limits are $99,999 ($C6:2E79) and $100,000
+    /// ($C6:2EAA), and every price the check is used with is under $7,500.
+    /// </summary>
+    private const uint CarryCap = 7500;
+
     /// <summary>The shopkeeper's line, said when the player buys the Lucky sandwich.</summary>
     private string _chatter = "";
 
@@ -116,8 +132,16 @@ public sealed class TextScriptInterpreter
         return line;
     }
     private int _pricedPrice;
+
+    /// <summary>
+    /// The amount the cartridge's money opcodes last moved: the retail keeps it at $97BB as a 32-bit
+    /// "current amount", and its $1C $0A prints it — so the ATM's own credit line ("Your account will
+    /// be credited $100.") prints the amount the deposit moved, not the register.
+    /// </summary>
+    private uint _currentAmount;
     private bool _waitingForButton;
     private bool _waitingForChoice;
+    private bool _waitingForAmount;
     private int _choiceCursor;
     private bool _clearAfterWait;
     private bool _slowFrameToggle;
@@ -160,10 +184,16 @@ public sealed class TextScriptInterpreter
     /// <summary>
     /// Leaves the value a host-owned window put in the script's registers: the working register holds the value and
     /// the condition says whether there was one, the way the retail's code compares what the window handed back.
+    ///
+    /// The retail's own number entry leaves the amount in <em>both</em> the working and the argument
+    /// registers — its handler ends with <c>LDA #$A778 : STA $0E</c> and <c>LDA #$00C1 : STA $10</c>
+    /// (<c>$C1:AA84</c>) — so the ATM's own scripts, which copy the argument register into the working
+    /// one with <c>$0D $00</c>, read the amount the player typed.
     /// </summary>
     public void SetWindowResult(uint value)
     {
         _working = value;
+        _argument = value;
         _secondary = value != 0 ? 1u : 0u;
     }
 
@@ -381,6 +411,14 @@ public sealed class TextScriptInterpreter
         {
             _pauseFrames--;
             return true;
+        }
+
+        if (_waitingForAmount)
+        {
+            // The number entry is a host-owned window: the script waits for it while it is up, and
+            // the amount is left in the registers when the player closes it.
+            if (_host.IsAmountPromptOpen()) return true;
+            _waitingForAmount = false;
         }
 
         if (_waitingForChoice)
@@ -662,15 +700,20 @@ public sealed class TextScriptInterpreter
         byte sub = ReadByte();
         switch (sub)
         {
-            case 0x00: _windowOpen = false; ShowCashWindow = false; break;
-            case 0x01: ReadByte(); _windowOpen = true; break;
+            case 0x00: // The retail's own close-the-window opcode ($C1:0084).
+                _windowOpen = false; ShowCashWindow = false; break;
+            case 0x01: // The retail's own open-a-window opcode ($C1:43C2, which runs the script's own
+                        // sub-script at $C1:04EE).
+                ReadByte(); _windowOpen = true; break;
             case 0x02: break;
-            case 0x03: ReadByte(); _windowOpen = true; break;
-            case 0x04: _windowOpen = false; ShowCashWindow = false; ClearWindow(); break;
-            case 0x05: // The engine's number-entry window: the player enters the amount, which is left in the
-                        // working register for the script to read back with $1C $0A.
+            case 0x03: // The retail's own window routine ($C1:43CC, which runs $C1:007E).
+                ReadByte(); _windowOpen = true; break;
+            case 0x04: // The retail's own window routine ($C1:7976, which runs $C1:008E).
+                _windowOpen = false; ShowCashWindow = false; ClearWindow(); break;
+            case 0x05: // The retail's own count adjustment ($C1:4509): it reads a bit and adds or takes one
+                        // from a counter, the way the shop's stock and the party list do. It is not the
+                        // number-entry window: that one is $18 $0A.
                 ReadByte();
-                _host.OpenAmountPrompt();
                 break;
             case 0x06: ClearWindow(); break;
             case 0x07:
@@ -683,7 +726,13 @@ public sealed class TextScriptInterpreter
             }
             case 0x08: ReadByte(); break;
             case 0x09: ReadByte(); break;
-            case 0x0A: ShowCashWindow = true; break; // Open cash window alongside dialogue.
+            case 0x0A: // The engine's number-entry window: the player enters the amount, which is left in the
+                        // working register for the script to read back with $1C $0A. The retail's own
+                        // handler is $C1:AA18 — it opens the number entry with five digits, the way the
+                        // ATM's script ($C6:2DC3) and the shop's sell script ($C5:8BCA) ask for an amount.
+                _host.OpenAmountPrompt();
+                _waitingForAmount = true;
+                break;
             case 0x0D: ReadByte(); ReadByte(); break;
         }
     }
@@ -772,9 +821,11 @@ public sealed class TextScriptInterpreter
         {
             case 0x00: break;
             case 0x01: ReadAddress(); ReadAddress(); ReadAddress(); ReadAddress(); break;
-            case 0x04: // The ATM window; the opcode carries a parameter byte ($C6:88FF registers it).
+            case 0x04: // The retail's own "open a window" opcode ($C1:7BA5): it reads a parameter byte and
+                        // runs the window it names. The cartridge's own uses are the Sound Stone's
+                        // melody recorder ($C6:8904) and a battle script ($EF:395E), and the ATM
+                        // does not use it — the ATM is the cartridge's own script ($C6:2D30).
                 ReadByte();
-                _host.OpenAtm();
                 break;
             case 0x05: ReadByte(); break;
             case 0x06: _pricedItem = 0; _host.OpenShop(ReadByte()); break;
@@ -880,7 +931,9 @@ public sealed class TextScriptInterpreter
             case 0x0A: // Print decimal number
             {
                 uint val = ReadDword();
-                if (val == 0) val = _working;
+                // The retail's own handler prints the "current amount" the money opcodes leave at $97BB,
+                // and falls back to the number the script's own variable holds.
+                if (val == 0) val = _currentAmount != 0 ? _currentAmount : _working;
                 string s = val.ToString();
                 PrintString(s);
                 charsPrinted += s.Length;
@@ -1046,6 +1099,7 @@ public sealed class TextScriptInterpreter
                 ushort amount = ReadWord();
                 uint value = amount != 0 ? amount : _pricedPrice != 0 ? (uint)_pricedPrice : _argument;
                 _state.Money += ToCents(value);
+                _currentAmount = value;
                 break;
             }
             case 0x09: // Money out: the amount, or the price the script priced, or the amount in the argument register
@@ -1053,6 +1107,7 @@ public sealed class TextScriptInterpreter
                 ushort amount = ReadWord();
                 uint value = amount != 0 ? amount : _pricedPrice != 0 ? (uint)_pricedPrice : _argument;
                 _state.Money = Math.Max(0, _state.Money - ToCents(value));
+                _currentAmount = value;
                 break;
             }
             case 0x0A: // The price the item in the working register costs; the price is the current amount.
@@ -1086,9 +1141,31 @@ public sealed class TextScriptInterpreter
             case 0x10: ReadByte(); ReadByte(); break;
             case 0x11: ReadByte(); ReadByte(); break;
             case 0x12: ReadByte(); ReadByte(); break;
-            case 0x14: // The cash is short of the amount: the current amount, or the argument register.
+            case 0x14: // The retail's own money check. It compares the cash in hand against a threshold and
+                        // leaves the condition saying whether there is a problem, and the two kinds of
+                        // check the cartridge makes are told apart by the branch that follows:
+                        //
+                        //   - a *price* (the shop's own scripts pass the price, or zero for the price the
+                        //     script has just computed): the condition is non-zero when the cash does not
+                        //     cover it, and the script jumps on it with $1B $03 to say "Without any money,
+                        //     I cannot sell to you.." ($C5:70DB).
+                        //   - a *cap* (the ATM's $99,999 and $100,000 limits on what the player may carry):
+                        //     the condition is non-zero when the cash is over the cap, and the script jumps
+                        //     when it is zero with $1B $02 to carry on.
+                        //
+                        // The retail keeps a flag saying which check to make ($BD0E, indexed by the
+                        // script's own slots); the port tells them apart by the threshold, because the
+                        // cartridge's caps are the only ones over $7,500.
             {
                 uint amount = ReadDword();
+                if (amount >= CarryCap)
+                {
+                    // The cap on what the player may carry: the condition says whether the cash is UNDER
+                    // it, and the ATM jumps on $1B $02 when it is not, to the line that says the player
+                    // is not allowed to carry more than $99,999.
+                    _secondary = _state.Money < ToCents(amount) ? 1u : 0u;
+                    break;
+                }
                 int threshold = amount != 0 ? ToCents(amount) : _pricedPrice != 0 ? ToCents((uint)_pricedPrice) : ToCents(_argument);
                 _secondary = _state.Money < threshold ? 1u : 0u;
                 break;
@@ -1100,12 +1177,34 @@ public sealed class TextScriptInterpreter
                 _secondary = _state.BankMoney < threshold ? 1u : 0u;
                 break;
             }
-            case 0x17: // The amount is more than the bank balance: the working register is left with the excess.
+            case 0x17: // The retail's own balance check, in the two forms the cartridge uses it. The
+                        // operand says which form it is:
+                        //
+                        //   - an *amount*: the operand is zero and the amount is in the working register,
+                        //     which the ATM's withdrawal puts there with $0D $00. The condition is
+                        //     non-zero when the amount is more than the balance, and the working register
+                        //     is left with by how much. The ATM's withdrawal asks with $1D $17 <0> and
+                        //     jumps to the line that says the request is too big when it cannot be met.
+                        //   - a *threshold*: the operand is a literal and the balance is compared with it.
+                        //     The condition is non-zero when the balance is over the threshold. The ATM
+                        //     uses it for the minimum withdrawal ($1, which leads to the line that says
+                        //     the account shows a zero balance) and for the deposit cap ($9,999,999,
+                        //     which refuses the deposit only once the account already holds that much —
+                        //     the cartridge's own quirk).
             {
                 uint amt = ReadDword();
-                int wanted = amt != 0 ? ToCents(amt) : ToCents(_working);
+                if (amt != 0)
+                {
+                    // The threshold: the condition says whether the balance is UNDER it. The ATM's
+                    // minimum withdrawal ($1) leads to the line that says the account shows a zero
+                    // balance, and its deposit cap ($9,999,999) refuses the deposit only once the
+                    // account already holds that much.
+                    _secondary = _state.BankMoney < ToCents(amt) ? 1u : 0u;
+                    break;
+                }
+                int wanted = ToCents(_working);
                 int excess = wanted - _state.BankMoney;
-                _working = (uint)excess;
+                _working = (uint)Math.Max(0, excess);
                 _secondary = excess > 0 ? 1u : 0u;
                 break;
             }

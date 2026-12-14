@@ -235,7 +235,11 @@ between two things on the same screen); no absolute colour and no glyph shape is
 - The overworld map decoder and renderer (32×80 sectors, 256×320 10-bit metatiles, HAL-compressed
   tilesets and arrangements, animated tiles, 8×8 collision) and the sector music.
 - The text/event control-code interpreter, the three compressed text dictionaries ($C8:CDED,
-  $C8:D1ED, $C8:D5ED) and the event flags.
+  $C8:D1ED, $C8:D5ED) and the event flags. The dictionaries are not plain strings: a byte of $50 or
+  more is a character (the byte less $50) and a byte below $50 is an **index into the first table**
+  that stands for a word, and the words may themselves hold further indices — so table 0's entry $95 is
+  `50 50 A4 98 95 50 00` and reads "  the ". The port used to drop those indices, so every field line
+  was missing its words; the decoder now reads the table through itself.
 - The battle engine: rolling HP cards, the retail backgrounds, the enemy sprites, the commands,
   rewards and defeat recovery.
 - The retail's own battle messages. The cartridge keeps a battle action table at $D5:7FE0, twelve
@@ -994,6 +998,29 @@ Ordered by how visible the difference is.
    own menu of what to do — the recording's ATM opens the cartridge's own script ($C6:2D30), while the port's
    overworld ATM opens a simplified menu of its own with fixed amounts — and the storage's dialogue is not in
    the cartridge at all: "Dad's House" is only a place name there ($D5:7AEC).
+   **The ATM's own money checks are now the retail's.** The ATM runs the cartridge's own script
+   ($C6:2D30, the entity's TPT 1375), which holds the greeting, the withdrawal and the deposit as three
+   messages, and the port's own `AtmMenu` is unreachable — the retail's ATM opens no menu of its own.
+   Reading that script turned up three things the port had wrong:
+   - The **number entry is `$18 $0A`, not `$18 $05`**. The retail's handler is `$C1:AA18`, which opens the
+     engine's number entry with five digits; `$18 $05` is the retail's own count adjustment
+     (`$C1:4509`). The number entry leaves the amount in **both** the working and the argument
+     registers (`$C1:AA84` ends with `LDA #$A778 : STA $0E` and `LDA #$00C1 : STA $10`), which is what
+     the ATM's own scripts read.
+   - **`$1D $14` and `$1D $17` each come in two forms**, told apart by the operand: a *price* (the
+     operand is zero and the amount is in the register) is compared against the cash or the balance, and
+     a *cap* (the operand is a literal — the ATM's $99,999 and $100,000 carry limits, its $9,999,999
+     deposit cap) is compared the other way round. The cartridge's own lines settle which is which:
+     "Without any money, I cannot sell to you.." ($C5:70DB) and "You are not allowed to carry more than
+     $99,999." ($C6:2F72).
+   - The ATM's withdrawal therefore now says "Your account currently shows a balance of $1000.",
+     "Please enter the amount of your withdrawal.", "Your account has been debited $100." and
+     "Please take your cash." — the cartridge's own words, in the cartridge's own order — and the
+     deposit says "Please enter the amount of your deposit.", "Your account will be credited $100."
+     and "Thank you very much." The port's own `AtmMenu` is gone: the retail's ATM opens no menu of
+     its own, and the port's was unreachable. The amount the money opcodes move is the "current
+     amount" the retail keeps at $97BB, and its `$1C $0A` prints that, so the credit line shows the
+     amount the deposit moved.
 
 
 20. **The retail's PSI screens are the port's now, and the mark that was unexplained is the level's

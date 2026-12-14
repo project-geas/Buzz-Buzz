@@ -24,8 +24,19 @@ public sealed class CompressedText
 
     public CompressedText(CartridgeRom rom) => _rom = rom;
 
-    /// <summary>The string the table holds at the given index.</summary>
-    public string Decode(int tableIndex, byte index)
+    /// <summary>
+    /// The string the table holds at the given index.
+    ///
+    /// The cartridge's strings are not plain text: each one is a run of bytes, and a byte of $50 or more
+    /// is a character (the byte less $50), while a byte below $50 is an **index into the first table**
+    /// that stands for a word. So table 0's entry $95 is <c>50 50 A4 98 95 50 00</c> — two spaces, then
+    /// the words at $A4, $98 and $95, then a space — and it reads "  the ". The words may themselves
+    /// hold further indices, so the table is read through itself.
+    /// </summary>
+    public string Decode(int tableIndex, byte index) => Decode(tableIndex, index, 0);
+
+    /// <summary>The string at the given index, read through the first table's own words.</summary>
+    private string Decode(int tableIndex, byte index, int depth)
     {
         int tableBase = tableIndex switch
         {
@@ -38,11 +49,12 @@ public sealed class CompressedText
         if (pointer == 0) return "";
         var span = _rom.From(pointer);
         var sb = new StringBuilder();
-        for (int i = 0; i < span.Length && i < 64; i++)
+        for (int i = 0; i < span.Length && i < 256; i++)
         {
             byte b = span[i];
             if (b == 0) break;
             if (b >= 0x50) sb.Append((char)(b - 0x30));
+            else if (depth < 8) sb.Append(Decode(0, b, depth + 1));
         }
         return sb.ToString();
     }

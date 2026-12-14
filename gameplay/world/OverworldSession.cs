@@ -49,7 +49,6 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly TextScriptInterpreter _textScripts;
     private readonly OverworldMenu _menu;
     private readonly ShopMenu _shopMenu;
-    private readonly AtmMenu _atmMenu;
     private readonly ItemListMenu _itemList;
     private readonly ShopChatter _shopChatter;
     private readonly AmountPrompt _amountPrompt;
@@ -116,7 +115,6 @@ public sealed class OverworldSession : ITextScriptHost
     public TextScriptInterpreter TextScripts => _textScripts;
     public OverworldMenu Menu => _menu;
     public ShopMenu ShopMenu => _shopMenu;
-    public AtmMenu AtmMenu => _atmMenu;
     public PhoneMenu PhoneMenu => _phoneMenu;
     public ItemListMenu ItemListMenu => _itemList;
     public AmountPrompt AmountPrompt => _amountPrompt;
@@ -155,7 +153,6 @@ public sealed class OverworldSession : ITextScriptHost
         _textScripts = new TextScriptInterpreter(game.Rom, state, this);
         _menu = new OverworldMenu(state, game.Rom, _items, _expTable, _psiTeleports, _psi, _window, _textScripts, PsiTeleportTo, OpenListWindow);
         _shopMenu = new ShopMenu(state, _shops, _items, _window);
-        _atmMenu = new AtmMenu(state, _window);
         _itemList = new ItemListMenu(state, _items, _window);
         _shopChatter = new ShopChatter(game.Rom);
         _amountPrompt = new AmountPrompt(_window);
@@ -487,10 +484,6 @@ public sealed class OverworldSession : ITextScriptHost
         else if (_phoneMenu.IsOpen)
         {
             _phoneMenu.Step(pressed);
-        }
-        else if (_atmMenu.IsOpen)
-        {
-            _atmMenu.Step(pressed);
         }
         else if (_amountPrompt.IsOpen)
         {
@@ -1161,9 +1154,8 @@ public sealed class OverworldSession : ITextScriptHost
     }
 
     /// <summary>True while a host-owned window is open, so the running script waits for the player.</summary>
-    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _atmMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _itemList.IsOpen || _townMapOpen;
+    public bool IsBlockingUiOpen() => _shopMenu.IsOpen || _amountPrompt.IsOpen || _phoneMenu.IsOpen || _itemList.IsOpen || _townMapOpen;
 
-    public void OpenAtm() => _atmMenu.Open();
 
     /// <summary>
     /// Opens the retail's own list window ($19 $19): the list of the party's members (0) or the items
@@ -1219,6 +1211,9 @@ public sealed class OverworldSession : ITextScriptHost
 
     /// <summary>Opens the engine's number-entry window ($18 $05); the amount the player enters is left in the working register.</summary>
     public void OpenAmountPrompt() => _amountPrompt.Open(_textScripts.VisibleLines());
+
+    /// <summary>True while the retail's number-entry window is up: the script waits for the amount.</summary>
+    public bool IsAmountPromptOpen() => _amountPrompt.IsOpen;
 
     public void OpenPhone() => _phoneMenu.Open();
 
