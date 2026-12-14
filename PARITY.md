@@ -625,6 +625,15 @@ between two things on the same screen); no absolute colour and no glyph shape is
   Dalaam's flag and the teleport menu offered Dalaam instead of Fourside; the list follows the teleport
   table's order now, and Saturn Valley's script is the area script at $EF:3A2E, which raises $D5 like the
   others.
+- The script's dialogue control codes are the engine's own dialogue marks. The cartridge's codes say what
+  the retail's text does — a pause, a wait for a button, a paragraph break — and the engine already owns
+  what each of those means (`Wol.Engine.World.DialogueTokenKind`: `Pause`, `ConfirmPause`, `Page`,
+  `Rate`, `CharacterDelay`, `AutoClose`, `ConfirmWindow`). The interpreter translates each code into the
+  matching engine mark as it reads the script, and hands the engine the words and the marks together
+  (`TextScriptInterpreter.CurrentDialogue`), so the engine lays the text out and runs the reveal. The
+  marks are rebased as the window scrolls, because the engine counts them in the characters of the text
+  they lie in. The port's own reading of the cartridge's scripts is unchanged: the same words, in the same
+  order, at the same pace.
 
 ## Still different from retail
 
