@@ -929,13 +929,19 @@ Ordered by how visible the difference is.
      `$01` (`$C1:4F33`) reads the same byte halved, which is the shop's sell price, and the operand `$02`
      (`$C1:7058`) is a different handler altogether.
    What is left is the third test, `$1D $20`, which asks whether the item still has an effect of its own
-   (`$C1:80A2`: it reads the item's effect data and compares it, and the condition it leaves says whether
-   there is one). So the dispatcher says the **"ate it"** line (`$C9:7BAB`) when the item still has an effect
-   and the **"took it out"** line (the fall-through at `$C9:7B8B`) when it does not — and it never says the
-   drink line. The port now decides the line this way (`ItemTable.LineFor`), and an item that has a script
-   of its own in the use-script table ($D5:80FC) says it instead — that table is the retail's own answer to
-   what an item says when it is used, so the battle's line now comes out of the cartridge and not out of the
-   port's own choice.
+   (`$C1:80A2`: it reads the item's effect data out of the cartridge's own tables, compares it, and leaves
+   the condition saying whether there is one). So the dispatcher says the **"ate it"** line (`$C9:7BAB`)
+   when the item still has an effect and the **"took it out"** line (the fall-through at `$C9:7B8B`) when it
+   does not — and it never says the drink line. The port now decides the line this way
+   (`ItemTable.LineFor`), and an item that has a script of its own in the use-script table ($D5:80FC) says
+   it instead — that table is the retail's own answer to what an item says when it is used, so the battle's
+   line now comes out of the cartridge and not out of the port's own choice.
+   The retail's `$19` family is now read whole, which is what let the branch rule be settled: the family is
+   dispatched by a table of twenty-five handlers at `$C1:800C` (the sub-opcodes `$00` to `$18`), then by a
+   compare chain at `$C1:7FC0` (`$19` to `$25`), and a sub-opcode outside both falls to the default at
+   `$C1:811A`, whose **operand** selects one of fifteen more handlers. So `$19 $25` is two opcodes: the
+   sub-opcode `$25` and an operand byte, and the operand is what says *which* handler runs — which is why
+   `$19 $25 $00` is the price lookup and `$19 $25 $01` the shop's sell price.
 17. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
