@@ -451,6 +451,24 @@ static bool HasVisiblePixels(byte[] rgba)
     if (items.KindFor(28) != 1)
         throw new InvalidOperationException($"The Fry pan's kind was {items.KindFor(28)}, expected 1.");
 
+    // The retail's own classifier for the field equip path ($C1:9EE6) reads the item's type byte and
+    // keeps its top two bits: the wearables (the types $10, $11, $14, $18 and $1C) are group 2, and
+    // the field equip path only goes on to equip an item when the group is 2.
+    foreach (int itemId in new[] { 20, 28, 37, 55, 65, 75 })
+    {
+        var worn = items.Read(itemId);
+        if (ItemTable.EquipGroupFor(worn) != ItemTable.EquipGroupWearable)
+            throw new InvalidOperationException(
+                $"The {worn.Name}'s equip group was {ItemTable.EquipGroupFor(worn)}, expected 2.");
+    }
+    foreach (int itemId in new[] { 89, 107, 119, 128, 132 })
+    {
+        var other = items.Read(itemId);
+        if (ItemTable.EquipGroupFor(other) == ItemTable.EquipGroupWearable)
+            throw new InvalidOperationException(
+                $"The {other.Name} was in the wearables' group, which it is not.");
+    }
+
     var enemies = new EnemyTable(rom);
     var dog = enemies.Read(121);
     var crow = enemies.Read(159);
