@@ -257,6 +257,13 @@ between two things on the same screen); no absolute colour and no glyph shape is
   $1C $0D, the name of the character a line is about from $1C $0E, and the script says how many are with
   the enemy by switching on the number of them — "and its cohort" for two and "and its cohorts" for three
   or more.
+  **The party's own pronoun is now the retail's too.** The retail reads a character's gender with `$1C $14`
+  — the same handler as `$1D $14` ($C1:7E95) — as its own three-way code: one is "he", two is "she" and
+  three is "it". The operand says whose gender: one is the character the line is about and two is the
+  enemy that is acting, whose own code is byte 26 of its row. The retail switches on the code with the
+  table at `$C7:E66E`, whose entries are the words "his", "her" and "such", so the escape message's
+  routine now says "his" where it used to fall out of the script. The four party members are Ness (he),
+  Paula (she), Jeff (he) and Poo (it).
   The cartridge keeps the battle's other, standard messages next to those, and the port uses them too: the
   party's own attack line ($EF:84B6) is "@Ness attacks!", the line for getting away ($EF:84F3) is "@Ness
   tried to get away, / @and did!" and the line for failing to ($EF:8511) is "@Ness tried to get away, /

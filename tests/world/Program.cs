@@ -353,6 +353,11 @@ static bool HasVisiblePixels(byte[] rgba)
     var attack = Retail(0xEF84B6, "Ness");
     if (!attack.Any(l => l.Contains("attacks")))
         throw new InvalidOperationException($"The attack message was '{string.Join(" / ", attack)}'.");
+    // The retail's own pronoun: the routine at $C7:E66E reads the character's gender with $1C $14 and
+    // switches on it with the table whose entries are "his", "her" and "such".
+    var pronoun = Retail(0xC7E66E, "Ness");
+    if (!pronoun.Any(l => l.Contains("his")))
+        throw new InvalidOperationException($"The retail's pronoun was '{string.Join(" / ", pronoun)}'.");
     var escape = Retail(0xEF84F3, "Ness");
     if (!escape.Any(l => l.Contains("tried to get away")) || !escape.Any(l => l.Contains("and did")))
         throw new InvalidOperationException($"The escape message was '{string.Join(" / ", escape)}'.");

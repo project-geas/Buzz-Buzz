@@ -214,6 +214,13 @@ public sealed class TextScriptInterpreter
     /// </summary>
     public string? ActorName { get; set; }
 
+    /// <summary>
+    /// The retail's own three-way gender code for the enemy that is acting, read out of byte 26 of the
+    /// enemy's row. The retail's $1C $14 02 asks for it — the operand one asks for the acting character
+    /// instead — and the battle's own lines print the enemy's possessive with it.
+    /// </summary>
+    public uint ActorGender { get; set; } = 1;
+
     /// <summary>The name of the party member a script is about: the cartridge's $1C $0E prints it.</summary>
     public string? SubjectName { get; set; }
 
@@ -314,7 +321,8 @@ public sealed class TextScriptInterpreter
     /// button in the middle, so the text is taken piece by piece.
     /// </summary>
     public static BattleMessageText RunBattleMessage(CartridgeRom rom, GameState state, int address, string actorName,
-        uint workingRegister, int messageIndex, string? subjectName = null, uint argumentRegister = 0)
+        uint workingRegister, int messageIndex, string? subjectName = null, uint argumentRegister = 0,
+        uint actorGender = 1)
     {
         if (address < 0xC00000) return new BattleMessageText(Array.Empty<string>(), false);
         var interp = new TextScriptInterpreter(rom, state)
@@ -323,6 +331,7 @@ public sealed class TextScriptInterpreter
             SubjectName = subjectName,
             IsBattleMessage = true,
             MessageIndex = messageIndex,
+            ActorGender = actorGender,
         };
         interp.Start(address);
         // The registers are the script's own: starting a script clears them, so they are set afterwards.
@@ -994,10 +1003,18 @@ public sealed class TextScriptInterpreter
             }
             case 0x13: ReadByte(); ReadByte(); break;
             case 0x14:
-                // The cartridge reads a byte here and prints nothing: the routines that use this code
-                // print the name and the pronoun themselves.
-                ReadByte();
+                // The retail reads a character here and prints nothing: the routines that use this code
+                // print the name and the pronoun themselves. What it reads is the character's gender,
+                // as the retail's own three-way code — one is "he", two is "she" and three is "it" — and
+                // the retail reads it with the same handler as $1D $14 ($C1:7E95) and switches on it
+                // with the table at $C7:E66E, whose entries are the words "his", "her" and "such".
+                // The operand says whose gender: one is the character the line is about and two is the
+                // enemy that is acting, whose own code is byte 26 of its row.
+            {
+                byte who = ReadByte();
+                _working = who == 2 ? ActorGender : GenderFor(who == 0 ? (int)_working : who);
                 break;
+            }
             case 0x15:
             {
                 ReadByte();
@@ -1469,6 +1486,21 @@ public sealed class TextScriptInterpreter
                 break;
         }
     }
+
+    /// <summary>
+    /// The retail's own three-way gender code for a character: one is "he", two is "she" and three is
+    /// "it". The retail keeps the code in the character's own data and switches on it with the table at
+    /// $C7:E66E, whose entries are the words "his", "her" and "such". The four party members are Ness
+    /// (he), Paula (she), Jeff (he) and Poo (it); the characters that follow them in the game's own
+    /// numbering — King, Pokey and the rest — are all "he" but none of them is ever named by a line
+    /// that needs a pronoun, so the code past the party is the retail's "he".
+    /// </summary>
+    private static uint GenderFor(int characterId) => characterId switch
+    {
+        2 => 2,   // Paula
+        4 => 3,   // Poo
+        _ => 1,   // Ness and Jeff
+    };
 
     /// <summary>
     /// Prices the item the running script is trading; the price goes to the secondary register. The item's own

@@ -436,7 +436,8 @@ public sealed class BattleEngine
         var action = _actions.Read(actionId);
         if (action.MessageAddress == 0) return Array.Empty<string>();
         var message = TextScriptInterpreter.RunBattleMessage(_enemies.Rom, _state, action.MessageAddress,
-            enemy.Config.Name, enemy.Config.Gender, action.MessageIndex);
+            enemy.Config.Name, enemy.Config.Gender, action.MessageIndex,
+            actorGender: enemy.Config.Gender);
         // A message that names an item belongs to an enemy that takes one — the Mook steals and drinks
         // what it takes — and the port's enemies do not take an item, so that message is not shown.
         if (message.NamedItem) return Array.Empty<string>();
