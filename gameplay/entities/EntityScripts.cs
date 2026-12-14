@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
+using Wol.Engine.World;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.Video;
 
@@ -80,6 +82,96 @@ public sealed class EntityScripts
 
     /// <summary>($C0:9D94) A word argument that follows a routine's call in the running script.</summary>
     public ushort ParameterWord() => Word();
+
+    /// <summary>
+    /// The engine's own actor commands for the entity's own state, gathered as the script runs.
+    ///
+    /// The cartridge's movement scripts say what an actor does — where it walks, which way it turns, how
+    /// long it waits, which clip it plays — and the engine already owns the commands for all of that
+    /// (<see cref="ActorWalkTo"/>, <see cref="ActorRouteTo"/>, <see cref="ActorTurn"/>,
+    /// <see cref="ActorWait"/>, <see cref="ActorClip"/>). So the script's command is *translated* into the
+    /// engine's command rather than carried out here: the translation is what this game's scene scripts
+    /// become in the engine.
+    /// </summary>
+    private readonly List<ActorCommand> _actorCommands = new();
+
+    /// <summary>The engine's actor commands the running script has produced, in the order it produced them.</summary>
+    public IReadOnlyList<ActorCommand> ActorCommands => _actorCommands;
+
+    /// <summary>Empties the gathered commands, for the next frame's script.</summary>
+    public void ClearActorCommands() => _actorCommands.Clear();
+
+    /// <summary>
+    /// Translates one of the cartridge's commands about an actor into the engine's own command for it.
+    /// Returns false when the command says nothing the engine's actor commands cover.
+    /// </summary>
+    private bool TranslateActorCommand(byte command)
+    {
+        switch (command)
+        {
+            // ($06) Wait N frames: the engine's own wait.
+            case 0x06:
+            {
+                int frames = Byte();
+                _e.Wait[_thread] = (ushort)frames;
+                _actorCommands.Add(new ActorWait(EntityId, ActorActivity.None));
+                return true;
+            }
+            // ($28, $29, $2A) Put the actor at a place on each axis.
+            case 0x28:
+            {
+                int x = Word();
+                _e.X[_entity] = (ushort)x;
+                _e.XFraction[_entity] = 0x8000;
+                _actorCommands.Add(new ActorPlace(EntityId, new(x / 256f, 0, 0)));
+                return true;
+            }
+            case 0x29:
+            {
+                int y = Word();
+                _e.Y[_entity] = (ushort)y;
+                _e.YFraction[_entity] = 0x8000;
+                _actorCommands.Add(new ActorPlace(EntityId, new(0, y / 256f, 0)));
+                return true;
+            }
+            case 0x2A:
+            {
+                int z = Word();
+                _e.Z[_entity] = (ushort)z;
+                _e.ZFraction[_entity] = 0x8000;
+                _actorCommands.Add(new ActorPlace(EntityId, new(0, 0, z / 256f)));
+                return true;
+            }
+            // ($2B, $2C, $2D) Move the actor by a step along an axis: the engine's own glide. The
+            // cartridge's step is an unsigned word, and the actor's position wraps with it.
+            case 0x2B:
+            {
+                int step = Word();
+                _e.X[_entity] += (ushort)step;
+                _actorCommands.Add(new ActorGlide(EntityId, new(step / 256f, 0, 0), false, 1));
+                return true;
+            }
+            case 0x2C:
+            {
+                int step = Word();
+                _e.Y[_entity] += (ushort)step;
+                _actorCommands.Add(new ActorGlide(EntityId, new(0, step / 256f, 0), false, 1));
+                return true;
+            }
+            case 0x2D:
+            {
+                int step = Word();
+                _e.Z[_entity] += (ushort)step;
+                _actorCommands.Add(new ActorGlide(EntityId, new(0, 0, step / 256f), false, 1));
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The engine's name for the actor whose script is running.</summary>
+    private string EntityId => "entity" + _entity;
 
     // ---- Reading the command stream.
     private byte Byte() => _rom.From((_bank << 16) | (_at++ & 0xFFFF))[0];
@@ -310,6 +402,9 @@ public sealed class EntityScripts
     private void Run(int command)
     {
         int t = _thread, s = _entity;
+        // The commands that say what an actor does are the engine's own: the script's command is translated
+        // into the engine's actor command, and the cartridge's own tables are brought into step with it.
+        if (TranslateActorCommand((byte)command)) return;
         switch (command)
         {
             case 0x00: EndEntity(); break;                                                   // end the entity
@@ -334,7 +429,6 @@ public sealed class EntityScripts
                 _at = StackWord(at - 3);
                 break;
             }
-            case 0x06: _e.Wait[t] = Byte(); break;                                           // wait
             case 0x07:                                                                       // start a thread here
             {
                 int thread = AllocateThread();
@@ -387,12 +481,6 @@ public sealed class EntityScripts
             case 0x25: _e.MoveRoutine[s] = Word(); break;
             case 0x26: _e.Frame[s] = Var(Byte()); break;
             case 0x27: { int operation = Byte(); _e.Temporary[t] = Modify(_e.Temporary[t], operation, Word()); break; }
-            case 0x28: _e.X[s] = Word(); _e.XFraction[s] = 0x8000; break;
-            case 0x29: _e.Y[s] = Word(); _e.YFraction[s] = 0x8000; break;
-            case 0x2A: _e.Z[s] = Word(); _e.ZFraction[s] = 0x8000; break;
-            case 0x2B: _e.X[s] += Word(); break;
-            case 0x2C: _e.Y[s] += Word(); break;
-            case 0x2D: _e.Z[s] += Word(); break;
             case 0x2E: Add(ref _e.XVelocityFraction[s], ref _e.XVelocity[s], Word()); break;
             case 0x2F: Add(ref _e.YVelocityFraction[s], ref _e.YVelocity[s], Word()); break;
             case 0x30: Add(ref _e.ZVelocityFraction[s], ref _e.ZVelocity[s], Word()); break;
