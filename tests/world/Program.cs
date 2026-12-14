@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Wol.Engine.World;
 using Wol.Games.EarthBound;
 using Wol.Games.EarthBound.Audio;
 using Wol.Games.EarthBound.Battle;
@@ -51,6 +52,32 @@ static bool HasVisiblePixels(byte[] rgba)
     if (interp.CurrentText.Length == 0)
         throw new InvalidOperationException("Retail text script $C8:43F6 produced no text.");
     Console.WriteLine($"text interpreter: compressed tables $15-$17 OK; $C8:43F6 -> {interp.CurrentText.Replace("\n", " / ")[..Math.Min(60, interp.CurrentText.Length)]}...");
+
+    // The cartridge's dialogue control codes are translated into the engine's own dialogue marks, so the
+    // engine owns what a pause, a page break and a wait for a button mean. The script $C8:43F6 waits for
+    // a button, so the marks the interpreter hands the engine must include a confirm pause.
+    {
+        var markedState = GameState.CreateNew(0, 0, 0, 0);
+        var marked = new TextScriptInterpreter(rom, markedState);
+        marked.Start(0xC843F6);
+        for (int f = 0; f < 120 && marked.IsRunning; f++)
+            marked.StepFrame(f % 15 == 14 ? EarthBoundGame.ButtonA : (ushort)0);
+        var controls = marked.DialogueControls;
+        if (!controls.Any(control => control.Kind == DialogueTokenKind.ConfirmPause))
+            throw new InvalidOperationException(
+                $"The retail script's wait for a button was not translated into the engine's confirm pause: {string.Join(", ", controls.Select(c => c.Kind.ToString()))}.");
+        if (!controls.Any(control => control.Kind == DialogueTokenKind.Page))
+            throw new InvalidOperationException(
+                $"The retail script's line break was not translated into the engine's page mark: {string.Join(", ", controls.Select(c => c.Kind.ToString()))}.");
+        // The engine's own dialogue text takes the words and the marks together.
+        var dialogue = marked.CurrentDialogue();
+        if (dialogue.Text != marked.CurrentText)
+            throw new InvalidOperationException("The engine's dialogue text does not match the script's text.");
+        foreach (var control in controls)
+            if (control.Offset < 0 || control.Offset >= dialogue.Utf16Offsets.Length)
+                throw new InvalidOperationException($"The engine's dialogue mark at {control.Offset} lies outside the text.");
+        Console.WriteLine($"engine dialogue marks: {controls.Length} marks from $C8:43F6 ({string.Join(", ", controls.Select(c => c.Kind.ToString()).Distinct())}) OK");
+    }
 
     // The retail scripts name their own choice options: the shop script ($C5:D389, TPT 714) offers Buy and Sell,
     // and the ATM script ($C6:2D30, TPT 1375) offers Withdrawal and Deposit. The labels are inline script text.

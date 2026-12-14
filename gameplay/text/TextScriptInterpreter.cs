@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Wol.Engine.World;
 using Wol.Games.EarthBound.Battle;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.State;
@@ -126,6 +127,17 @@ public sealed class TextScriptInterpreter
     private bool _running;
     private int _messageCount;
 
+    /// <summary>
+    /// The engine's own dialogue marks, taken from the cartridge's control codes as they are read: the
+    /// controls the retail's scripts use, in the engine's vocabulary. The engine owns what each mark means
+    /// — the pause, the text rate, the wait for a button, the page break — so the interpreter only has to
+    /// say which mark the cartridge's script used and where in the text it falls.
+    /// </summary>
+    private readonly List<DialogueToken> _controls = new();
+
+    /// <summary>The number of characters the window holds, which is where the next mark falls.</summary>
+    private int _printedChars;
+
     public bool IsRunning => _running;
     public bool WindowOpen => _windowOpen;
     public bool WaitingForButton => _waitingForButton;
@@ -135,6 +147,15 @@ public sealed class TextScriptInterpreter
     public uint WorkingRegister { get => _working; set => _working = value; }
     public uint ArgumentRegister { get => _argument; set => _argument = value; }
     public uint SecondaryRegister { get => _secondary; set => _secondary = value; }
+
+    /// <summary>
+    /// The engine's dialogue marks for the text the script has shown, ready for the engine's own layout.
+    /// The marks are the cartridge's control codes translated into the engine's vocabulary: a wait for a
+    /// button is a <see cref="DialogueTokenKind.ConfirmPause"/>, the text rate is a
+    /// <see cref="DialogueTokenKind.Rate"/>, a pause is a <see cref="DialogueTokenKind.Pause"/> and a
+    /// paragraph break is a <see cref="DialogueTokenKind.Page"/>.
+    /// </summary>
+    public DialogueToken[] DialogueControls => _controls.ToArray();
 
     /// <summary>
     /// Leaves the value a host-owned window put in the script's registers: the working register holds the value and
@@ -189,6 +210,12 @@ public sealed class TextScriptInterpreter
 
     /// <summary>All text printed so far in the current window, joined by newlines.</summary>
     public string CurrentText => string.Join("\n", VisibleLines());
+
+    /// <summary>
+    /// The text the script has shown, in the engine's own dialogue form: the words and the engine's marks,
+    /// so the engine can lay the text out and run the pause, the rate and the wait for a button itself.
+    /// </summary>
+    public DialogueText CurrentDialogue() => new(CurrentText, _controls.ToArray());
 
     /// <summary>True when the message that ran named an item.</summary>
     public bool NamedItem { get; private set; }
@@ -325,6 +352,8 @@ public sealed class TextScriptInterpreter
         _lines.Clear();
         _currentLine.Clear();
         _choices.Clear();
+        _controls.Clear();
+        _printedChars = 0;
         _pc = NormalizeAddress(address);
         _working = 0;
         _argument = 0;
@@ -550,8 +579,13 @@ public sealed class TextScriptInterpreter
                 break;
 
             case 0x10: // Pause N frames
-                _pauseFrames = ReadByte();
+            {
+                // The engine's own pause mark: the engine owns what a pause means and how long it lasts.
+                int frames = ReadByte();
+                _pauseFrames = frames;
+                AddControl(new DialogueToken(DialogueTokenKind.Pause, _printedChars, frames));
                 break;
+            }
 
             case 0x11: // Open choice menu
                 if (_choices.Count > 0)
@@ -569,12 +603,14 @@ public sealed class TextScriptInterpreter
                 _waitingForButton = true;
                 _clearAfterWait = false;
                 ShowPromptArrow = false;
+                AddControl(new DialogueToken(DialogueTokenKind.ConfirmPause, _printedChars));
                 break;
 
             case 0x14: // Wait for button (keep window, blinking arrow)
                 _waitingForButton = true;
                 _clearAfterWait = false;
                 ShowPromptArrow = true;
+                AddControl(new DialogueToken(DialogueTokenKind.ConfirmPause, _printedChars));
                 break;
 
             case 0x15: // Compressed text table 0
@@ -1391,18 +1427,43 @@ public sealed class TextScriptInterpreter
         return resolved is >= 1 and <= 4 ? _state.Characters[resolved - 1] : _state.Leader;
     }
 
-    private void PrintChar(char c) => _currentLine.Append(c);
+    private void PrintChar(char c)
+    {
+        _currentLine.Append(c);
+        _printedChars++;
+    }
 
     private void PrintString(string text)
     {
-        foreach (char c in text) _currentLine.Append(c);
+        foreach (char c in text) { _currentLine.Append(c); _printedChars++; }
     }
+
+    /// <summary>
+    /// Records one of the engine's dialogue marks, at the place in the text where the cartridge's control
+    /// code stood. The engine reads the marks back when it lays the text out.
+    /// </summary>
+    private void AddControl(DialogueToken control) => _controls.Add(control);
 
     private void NewLine()
     {
+        // The paragraph break is the engine's own page mark, and it falls where the newline falls: the
+        // engine counts its marks in the characters of the text they lie in, so the mark stands at the
+        // line's end and the newline itself is the character after it.
+        AddControl(new DialogueToken(DialogueTokenKind.Page, _printedChars));
         _lines.Add(_currentLine.ToString());
         _currentLine.Clear();
-        while (_lines.Count > 4) _lines.RemoveAt(0);
+        while (_lines.Count > 4)
+        {
+            // The window lost its first line, so every mark moves back by that line's length and the
+            // newline that followed it: the marks always lie in the text the window holds, because the
+            // engine lays the text out from them.
+            int dropped = _lines[0].Length + 1;
+            _lines.RemoveAt(0);
+            for (int i = 0; i < _controls.Count; i++)
+                _controls[i] = _controls[i] with { Offset = Math.Max(0, _controls[i].Offset - dropped) };
+            _printedChars = Math.Max(0, _printedChars - dropped);
+        }
+        _printedChars++;
     }
 
     private void ClearWindow()
@@ -1417,6 +1478,8 @@ public sealed class TextScriptInterpreter
         if (kept.Count > 0) LastClearedText = string.Join("\n", kept);
         _lines.Clear();
         _currentLine.Clear();
+        _controls.Clear();
+        _printedChars = 0;
     }
 
     private void Jump(int target)
