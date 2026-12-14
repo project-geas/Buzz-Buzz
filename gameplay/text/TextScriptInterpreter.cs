@@ -143,6 +143,7 @@ public sealed class TextScriptInterpreter
     private bool _waitingForChoice;
     private bool _waitingForAmount;
     private int _choiceCursor;
+
     private bool _clearAfterWait;
     private bool _slowFrameToggle;
     public bool ShowPromptArrow { get; private set; }
@@ -435,7 +436,7 @@ public sealed class TextScriptInterpreter
                     _choiceCursor = (_choiceCursor + 1) % _choices.Count;
                 else if ((newlyPressed & (EarthBoundGame.ButtonA | EarthBoundGame.ButtonL)) != 0)
                 {
-                    _working = (uint)_choices[_choiceCursor].ResultValue;
+                _working = (uint)_choices[_choiceCursor].ResultValue;
                     _choices.Clear();
                     _waitingForChoice = false;
                 }
@@ -632,7 +633,6 @@ public sealed class TextScriptInterpreter
                     _choiceCursor = 0;
                 }
                 break;
-
             case 0x12: // Clear line
                 _currentLine.Clear();
                 break;
