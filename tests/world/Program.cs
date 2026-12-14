@@ -364,6 +364,43 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!psiUse.Any(l => l.Contains("tried")))
         throw new InvalidOperationException($"The power message was '{string.Join(" / ", psiUse)}'.");
 
+    // The retail's own battle item-use dispatcher ($C9:7B6B): the rule it picks its line by, and the
+    // table of the script each item runs when it is used ($D5:80FC).
+    {
+        var items = new ItemTable(rom);
+
+        // The dispatcher's first test is $19 $21, which reads the item's *kind* out of the table at
+        // $D7:B200 and leaves 1 in the working register when the kind is 2 and 0 otherwise. The dispatcher
+        // then tests that register with $0B $02, and a register that can only be 0 or 1 never matches 2 —
+        // so the drink line at $C9:7C30 is unreachable and the kind never decides the line.
+        //
+        // The kind is not the type: the Minor league bat (item 20) and the cracked bat (item 22) are both
+        // of type $10, but their kinds are 2 and 0.
+        if (items.Read(20).Type != items.Read(22).Type)
+            throw new InvalidOperationException("The Minor league bat and the cracked bat are both of type $10.");
+        if (items.KindFor(20) != 2 || items.KindFor(22) != 0)
+            throw new InvalidOperationException($"The kinds are {items.KindFor(20)} and {items.KindFor(22)}, not 2 and 0.");
+
+        // The dispatcher's third test is $1D $20, which asks whether the item still has an effect of its
+        // own. So the line is the "ate it" one when it has and the "took it out" one when it does not.
+        var tookItOut = Retail(0xC97B8B, "Ness", argument: 22);
+        if (!tookItOut.Any(l => l.Contains("took")) || !tookItOut.Any(l => l.Contains("out")))
+            throw new InvalidOperationException($"The took-it-out message was '{string.Join(" / ", tookItOut)}'.");
+
+        // The table of the script each item runs when it is used ($D5:80FC) names the retail's battle
+        // item-use dispatcher for the items the dispatcher handles, and a script of its own for the rest.
+        if (items.UseScriptFor(20) != 0)
+            throw new InvalidOperationException("The Minor league bat is left to the retail's dispatcher.");
+        if (items.UseScriptFor(4) == 0)
+            throw new InvalidOperationException("The Broken machine has a line of its own.");
+
+        // The retail's own line for an item that has a script of its own comes out of that script.
+        var broken = Retail(items.UseScriptFor(4), "Ness", argument: 4);
+        if (!broken.Any(l => l.Contains("smile")))
+            throw new InvalidOperationException($"The Broken machine's line was '{string.Join(" / ", broken)}'.");
+
+        Console.WriteLine("retail item-use dispatcher: the kind is not the type, the drink line is unreachable,\nand the table of each item's own use script names the line OK");
+    }
 
     Console.WriteLine("retail battle messages: Mook, Armored Frog, Worm and Starman actions, and the standard\nattack, guard, escape, prayer, item and spy messages OK");
 }

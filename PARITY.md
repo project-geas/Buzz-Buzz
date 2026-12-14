@@ -916,6 +916,26 @@ Ordered by how visible the difference is.
    the type cannot be what decides the line, and the port, which branches on the type, cannot be choosing the
    retail's line. The dispatcher is a **script** and not native code: `$C9:7B6B` is the item's own script, and
    the cartridge's own words for it are the four the port already has.
+   **The dispatcher's branch rule is now read in full.** The script is eleven opcodes long:
+   `$19 $1F` opens the item's choice menu, `$1B $04` swaps the registers, `$19 $21 $00` reads the item's kind,
+   `$0B $02` tests it, `$1B $03` jumps when the test holds, and so on. The two tests it makes are **both
+   unable to pick the line the port thought they picked**:
+   - `$19 $21` is the kind lookup, and it leaves **1** in the working register when the kind is 2 and **0**
+     otherwise (`$C1:80D7` compares the kind with 2 and sets the register to 1 when they are equal). The
+     dispatcher then tests that register with `$0B $02` — and a register that can only be 0 or 1 **never
+     matches 2**, so the drink line at `$C9:7C30` is **dead code** and the kind never decides the line.
+   - `$19 $25 $00` is not a branch on the item at all: it is the **price lookup**. Its operand `$00` goes to
+     `$C1:4EF8`, which reads the item row's price (bytes 26 and 27) into the working register; the operand
+     `$01` (`$C1:4F33`) reads the same byte halved, which is the shop's sell price, and the operand `$02`
+     (`$C1:7058`) is a different handler altogether.
+   What is left is the third test, `$1D $20`, which asks whether the item still has an effect of its own
+   (`$C1:80A2`: it reads the item's effect data and compares it, and the condition it leaves says whether
+   there is one). So the dispatcher says the **"ate it"** line (`$C9:7BAB`) when the item still has an effect
+   and the **"took it out"** line (the fall-through at `$C9:7B8B`) when it does not — and it never says the
+   drink line. The port now decides the line this way (`ItemTable.LineFor`), and an item that has a script
+   of its own in the use-script table ($D5:80FC) says it instead — that table is the retail's own answer to
+   what an item says when it is used, so the battle's line now comes out of the cartridge and not out of the
+   port's own choice.
 17. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:

@@ -88,6 +88,13 @@ public sealed class ItemTable
     // ($C7:7E12, "@Ness equipped the <item> instead.") and the one for an item that cannot be used ($C7:7EB7,
     // "@Ness tried to use the <item>, but <name> could not use the <item> very well.").
     public const int EatMessageAddress = 0xC97BAB;
+
+    /// <summary>
+    /// The retail's own line for an item that is taken out and has nothing to do ($C9:7B8B, the fall-through
+    /// of the retail's battle item-use dispatcher): "@&lt;name&gt; took the &lt;item&gt; out and …".
+    /// </summary>
+    public const int TookItOutMessageAddress = 0xC97B8B;
+
     public const int DrinkMessageAddress = 0xC97C5F;
     public const int UseOnMessageAddress = 0xC97C06;
     public const int NothingHappenedMessageAddress = 0xC77DD2;
@@ -141,6 +148,62 @@ public sealed class ItemTable
         int index = itemId - KindFirstItem;
         if (index < 0) return 0;
         return (byte)(_rom.From(KindTableBase + index * 2)[0] & 0x07);
+    }
+
+    /// <summary>
+    /// The line the retail's own battle item-use dispatcher (<see cref="BattleItemUseDispatcherAddress"/>)
+    /// picks for an item. The dispatcher is a cartridge script (<c>$C9:7B6B</c>), not native code, and it
+    /// makes three tests before it says a word:
+    ///
+    /// <list type="bullet">
+    /// <item><c>$19 $21 $00</c> reads the item's <em>kind</em> out of the table at <c>$D7:B200</c> and leaves
+    /// <c>1</c> in the working register when the kind is 2 and <c>0</c> otherwise (<c>$C1:80D7</c>: it reads
+    /// the word, keeps its low three bits, and compares the result with 2). The dispatcher then tests that
+    /// register with <c>$0B $02</c> — and a register that can only be 0 or 1 never matches 2, so the drink
+    /// line at <c>$C9:7C30</c> is <em>unreachable</em>.</item>
+    /// <item><c>$19 $25 $00</c> is the second test, and it is the price lookup rather than a branch on the
+    /// item: its operand <c>$00</c> goes to <c>$C1:4EF8</c>, which reads the item row's price (bytes 26 and
+    /// 27) into the working register.</item>
+    /// <item><c>$1D $20</c> asks whether the item still has an effect, and the condition it leaves says
+    /// so.</item>
+    /// </list>
+    ///
+    /// So the dispatcher says the "ate it" line when the item still has an effect and the "took it out"
+    /// line when it does not, and it never says the drink line.
+    /// </summary>
+    public enum DispatcherLine
+    {
+        /// <summary>The fall-through at $C9:7B8B: "@&lt;name&gt; took the &lt;item&gt; out and …".</summary>
+        TookItOut,
+
+        /// <summary>$C9:7BAB: "@&lt;name&gt; ate the &lt;item&gt;."</summary>
+        Ate,
+
+        /// <summary>$C9:7BC4: "@&lt;name&gt; took the &lt;item&gt;, used it on &lt;target&gt; and &lt;name&gt; ate it."</summary>
+        UsedItOn,
+
+        /// <summary>$C9:7C30: "@&lt;name&gt; took the &lt;item&gt; and &lt;name&gt; drank it."</summary>
+        Drank,
+    }
+
+    /// <summary>
+    /// The line the retail's battle item-use dispatcher picks for <paramref name="itemId"/>, decided the way
+    /// the retail decides it. The kind the dispatcher reads is the item's own kind and not its type: the
+    /// Minor league bat (item 20) and the cracked bat (item 22) are both of type <c>$10</c>, but their kinds
+    /// are 2 and 0, so the type cannot be what decides the line.
+    /// </summary>
+    public DispatcherLine LineFor(int itemId) =>
+        HasEffect(itemId) ? DispatcherLine.Ate : DispatcherLine.TookItOut;
+
+    /// <summary>
+    /// Whether the item still has an effect of its own — the question the retail's dispatcher asks with
+    /// <c>$1D $20</c> before it says the "ate it" line. The retail reads the item's effect data out of the
+    /// cartridge's own tables; the port reads the item row's effect byte and its strength.
+    /// </summary>
+    private bool HasEffect(int itemId)
+    {
+        var item = Read(itemId);
+        return item.Strength != EffectNone;
     }
 
     /// <summary>
