@@ -130,6 +130,9 @@ public sealed class ItemTable
     /// <summary>The item the table's first word is for (the Franklin badge).</summary>
     public const int KindFirstItem = 1;
 
+    /// <summary>The kind the retail's dispatcher gives an item of kind 2: the one it eats.</summary>
+    public const byte KindEaten = 2;
+
     /// <summary>
     /// The kind the retail's dispatcher gives <paramref name="itemId"/>, read from the cartridge's own table.
     /// </summary>
@@ -180,6 +183,27 @@ public sealed class ItemTable
 
     /// <summary>Whether the item is flagged non-transferable in retail (e.g., ATM card, Sound Stone).</summary>
     public static bool IsUngivable(ItemConfig item) => (item.UseMask & CannotGive) != 0;
+
+    /// <summary>
+    /// The group the retail's own field equip path puts an item in, read from the item's type byte
+    /// (byte 25) by the cartridge's classifier at <c>$C1:9EE6</c>: it keeps the type's top two bits and
+    /// gives a code — 1 for the types whose top bits are clear (the key items), 2 for the wearables
+    /// (the types <c>$10</c>, <c>$11</c>, <c>$14</c>, <c>$18</c> and <c>$1C</c>), 3 for the food and the
+    /// drink (<c>$20</c>, <c>$24</c>, <c>$28</c> and <c>$2C</c>) and 4 for the medicines and the battle
+    /// items (<c>$30</c> and up). The field equip path at <c>$C1:3FD8</c> goes on to equip an item only
+    /// when the code is 2, that is, when the item is one of the wearables; every other item is refused.
+    /// </summary>
+    public static byte EquipGroupFor(ItemConfig item) => (byte)(item.Type & 0x30) switch
+    {
+        0x00 => 1,
+        0x10 => 2,
+        0x20 => 3,
+        0x30 => 4,
+        _ => 0,
+    };
+
+    /// <summary>The group the retail's field equip path gives the wearables.</summary>
+    public const byte EquipGroupWearable = 2;
 
     /// <summary>
     /// Whether a battle item (type 0x34/0x35) is reusable in retail ($D5:5000): bit 0x80 of UseMask marks

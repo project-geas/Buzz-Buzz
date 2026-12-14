@@ -856,6 +856,18 @@ Ordered by how visible the difference is.
    equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
+   The path itself is now read in full. The field's code at `$C1:3FCA` calls the mask check, and when the
+   mask refuses the character it runs the **text-script index 20** (`$C1:4009` loads `#$0014` and calls
+   `$C3:E521`, the routine that starts a script by index), so the refusal is a script and not a line the
+   port picks. The same code, when the mask allows the character, calls the cartridge's own **classifier**
+   at `$C1:9EE6`, which reads the item's **type byte** (byte 25) and keeps its top two bits: the types
+   `$10`, `$11`, `$14`, `$18` and `$1C` — that is, exactly the five wearable types the cartridge has — give
+   the group 2, and the field's code only goes on to equip an item when the group is 2. The port reads that
+   classifier now (`ItemTable.EquipGroupFor`), and the group's own members are exactly the wearable types
+   the port already lists, so the rule the retail follows and the rule the port follows are the same rule.
+   What is still open is the script index 20 itself: the four refusal scripts ($C7:7E12, $C7:7E34,
+   $C7:7E86 and $C7:7EB7) are reached by falling through from the script above them, and none of them is
+   named by a call or a jump anywhere in the cartridge, so the choice among them is still the port's own.
 16. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes
@@ -880,6 +892,13 @@ Ordered by how visible the difference is.
    does: the wearables (the bats, the fry pans, the beams, the teddy bears) are kind 2, the charms and the
    pendants kind 1, the "Broken" items kind 0. The port reads this table now (`ItemTable.KindFor`), but the
    dispatcher's own choice of branch is still the port's own.
+   **The dispatcher's branch is by kind and not by type.** The kind and the type are two different tables and
+   they do not agree: the nineteen items the use-script table ($D5:80FC) sends to the dispatcher include the
+   Minor league bat (item 20), the Great league bat (item 21), the cracked bat (item 22) and the pop gun
+   (item 39), and all four are of type `$10` or `$11` — the same type — but their kinds are 2, 2, 0 and 0. So
+   the type cannot be what decides the line, and the port, which branches on the type, cannot be choosing the
+   retail's line. The dispatcher is a **script** and not native code: `$C9:7B6B` is the item's own script, and
+   the cartridge's own words for it are the four the port already has.
 17. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:

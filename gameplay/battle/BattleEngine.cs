@@ -932,7 +932,9 @@ public sealed class BattleEngine
                 // The retail's own table of the script each item runs when it is used ($D5:80FC) gives a few
                 // items a line of their own - the "Broken" items say what they do ("@Ness started laughing
                 // hysterically!") and the rest are left to the retail's battle item-use dispatcher, which
-                // picks a line by the item's type.
+                // picks its line by the item's own *kind* (the retail's table at $D7:B200), not by its type.
+                // The kind cuts across the types: the Minor league bat (item 20) and the Fried egg (item 89)
+                // are both of their own kind but not the same one, so the type does not decide the line.
                 // Only consume the item if it is actually usable and not a reusable Jeff tool.
                 switch (item.Type)
                 {
