@@ -249,6 +249,8 @@ public sealed class TextScriptInterpreter
     /// <summary>All text printed so far in the current window, joined by newlines.</summary>
     public string CurrentText => string.Join("\n", VisibleLines());
 
+
+
     /// <summary>
     /// The text the script has shown, in the engine's own dialogue form: the words and the engine's marks,
     /// so the engine can lay the text out and run the pause, the rate and the wait for a button itself.
@@ -1232,7 +1234,11 @@ public sealed class TextScriptInterpreter
                 _secondary = 1;
                 break;
             }
-            case 0x20: break;
+            // The retail's own "does the item still have an effect" ($1D $20, the handler at $C1:80A2):
+            // the condition says whether the item does anything at all. The battle item-use dispatcher
+            // ($C9:7B6B) asks it before it says the "ate it" line, and the eat line's own tail asks it
+            // again before it says the item was only taken out.
+            case 0x20: _secondary = _items.HasEffectForScript(_argument) ? 1u : 0u; break;
             case 0x21: _working = (uint)Random.Shared.Next(ReadByte() + 1); break;
             case 0x22: break;
             case 0x23: ReadByte(); break;

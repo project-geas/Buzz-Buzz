@@ -243,13 +243,22 @@ public sealed class ItemTable
     /// <summary>
     /// Whether the item still has an effect of its own — the question the retail's dispatcher asks with
     /// <c>$1D $20</c> before it says the "ate it" line. The retail reads the item's effect data out of the
-    /// cartridge's own tables; the port reads the item row's effect byte and its strength.
+    /// cartridge's own tables; the port reads the item row's own restore values, which is what says
+    /// whether the item does anything: the Cookie restores hit points (bytes 32 and 33 are not zero) and
+    /// the Wet towel restores neither, so the retail says the Cookie was eaten and the towel was only
+    /// taken out.
     /// </summary>
     private bool HasEffect(int itemId)
     {
         var item = Read(itemId);
-        return item.Strength != EffectNone;
+        return item.RestoreHpUnits != 0 || item.RestorePp != 0 || item.Strength != EffectNone;
     }
+
+    /// <summary>
+    /// Whether the item the script names does anything, which is what the retail's own <c>$1D $20</c>
+    /// asks: the condition says whether the item has an effect of its own.
+    /// </summary>
+    public bool HasEffectForScript(uint itemId) => HasEffect((int)itemId);
 
     /// <summary>
     /// The script the retail runs when <paramref name="itemId"/> is used, or 0 when the item has none of its own
