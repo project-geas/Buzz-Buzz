@@ -938,6 +938,29 @@ Ordered by how visible the difference is.
    knows where a script ends from the script's own record, and the port does not. **The port's top-level
    $01 is also the retail's own "open the window"** ($C1:7959 hands back the routine at $C1:43C2), while
    the port reads it as a new paragraph line.
+   **The retail's scripts are packed, and the end of one is in its own record.** The eat script ($C9:7BAB)
+   ends with a conditional jump, and the script that follows it in the ROM ($C9:7BC0) begins with a $03;
+   the equip script ($C7:7E12) ends with a $02 and the script after it ($C7:7E34) begins with the same
+   preamble. So the port cannot tell where a script ends by looking at the bytes: the cartridge reads
+   the script's own record, whose byte 6 is the operand's width and whose byte 10 is the kind of
+   operand, and the counter at $0006 is what the $02 opcode advances.
+   **Three of the opcodes the shop's flow depends on are the port's own, and they have to be right
+   together.** `$0E` loads a byte into the secondary register (the port does this), `$0D $01` copies the
+   *secondary* register into the working one (the port copies the argument register), and `$1D $19 <n>`
+   is the retail's own "is the menu's cursor on option n?" ($C1:6172) — the retail's cursor ($98A4) is
+   zero until a menu opens and one-based after that, and it keeps the place of the last menu that was
+   open. The shop's buy script asks with `$1D $19 $02` — option two, "No" — and jumps away when the
+   player picked it, so the sale only goes ahead on "Yes"; the port answers "yes" unconditionally. With
+   the two register changes in place the shop's sell list opens the party's members rather than the
+   items, because the sell flow ($C5:E41C, $C5:E499) sets the working register through the `$18 $02`
+   and `$18 $05` window routines, which the port implements as no-ops. So the register model — what
+   `$18 $xx` does to the registers — has to be right before the shop's flow is.
+   **The retail's `$18` is not a sub-opcode family but one opcode with a kind.** `$C1:5384` reads the
+   operand byte (except for `$18 $00`, which takes none), puts it in the working and argument registers,
+   and then calls the routine that the *kind* names — the kind table is the jump table at `$C4:045D`, whose
+   third entry is `$C3:12C2`, the routine the shop's own `$18 $02` and `$18 $05` run. The port reads
+   `$18` as a family of sub-opcodes and does the window handling itself, so the shop's sell flow, which
+   sets the working register through `$18 $02` and `$18 $05`, never gets the number that names the list.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
