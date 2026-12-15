@@ -147,6 +147,22 @@ static bool HasVisiblePixels(byte[] rgba)
     var chatterLine = TextScriptInterpreter.FieldLine(rom, state, spoken.Value.ScriptAddress, "Ness");
     if (chatterLine.Length == 0)
         throw new InvalidOperationException("The retail shop chatter's line said nothing.");
+    // The table holds two sections, and the retail walks them in order: it tries the first and, when no
+    // flag in it is set, moves on to the next. The first section's flags are $02 to $0F, $44 to $46 and
+    // $DE; the second's are $55 to $58, $8D and $DB to $DD.
+    var sections = chatterLines.Select(line => line.Section).Distinct().OrderBy(section => section).ToArray();
+    if (sections.Length != 2)
+        throw new InvalidOperationException($"The retail shop chatter holds {sections.Length} sections, expected two.");
+    if (chatterLines.Count(line => line.Section == sections[0]) != 18
+        || chatterLines.Count(line => line.Section == sections[1]) != 8)
+        throw new InvalidOperationException($"The retail shop chatter's sections hold {chatterLines.Count(line => line.Section == sections[0])} and {chatterLines.Count(line => line.Section == sections[1])} lines, expected eighteen and eight.");
+    // A flag in the second section is spoken when the first section has none set.
+    int secondFlag = chatterLines.First(line => line.Section == sections[1]).Flag;
+    state.SetFlag(secondFlag, true);
+    var fromSecond = chatter.LineFor(flag => state.GetFlag(flag));
+    if (fromSecond is null || fromSecond.Value.Flag != secondFlag)
+        throw new InvalidOperationException($"The retail shop chatter did not move on to the second section: it said ${fromSecond?.Flag:X2}.");
+    state.SetFlag(secondFlag, false);
 
 
     // The retail's ATM runs its own script (TPT 1375, $C6:2D30): it asks for the amount of a withdrawal or
