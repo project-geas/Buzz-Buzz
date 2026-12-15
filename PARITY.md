@@ -928,6 +928,16 @@ Ordered by how visible the difference is.
    *effect kind* (byte 31) where the retail reads the item's own restore values (bytes 32 and 33): the
    Cookie restores hit points and the Wet towel restores neither, so the retail says the Cookie was
    eaten and the towel was only taken out.
+   **The shop's sale does not go through, and the reason is known.** The retail's own buy script
+   ($C5:E3BC) is a long sequence of messages — the first one ends at $C5:E3C8 with the retail's $02, and
+   the script carries on to the sale. The port reads $02 as the end of the script, so the sale never
+   happens and the shop reads its Buy/Sell choice and its item list and then stops. The cartridge's $02
+   is not that: $C1:795E adds the opcode to a per-script counter at $0006 and calls $C2:0A20, and the
+   script's own record says how long it is — the record's byte 6 is the operand's width (the port reads
+   a fixed width per opcode instead) and the record's byte 10 is the *kind* of operand. So the retail
+   knows where a script ends from the script's own record, and the port does not. **The port's top-level
+   $01 is also the retail's own "open the window"** ($C1:7959 hands back the routine at $C1:43C2), while
+   the port reads it as a new paragraph line.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
