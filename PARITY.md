@@ -955,6 +955,12 @@ Ordered by how visible the difference is.
    items, because the sell flow ($C5:E41C, $C5:E499) sets the working register through the `$18 $02`
    and `$18 $05` window routines, which the port implements as no-ops. So the register model — what
    `$18 $xx` does to the registers — has to be right before the shop's flow is.
+   **The retail's `$18` is not a sub-opcode family but one opcode with a kind.** `$C1:5384` reads the
+   operand byte (except for `$18 $00`, which takes none), puts it in the working and argument registers,
+   and then calls the routine that the *kind* names — the kind table is the jump table at `$C4:045D`, whose
+   third entry is `$C3:12C2`, the routine the shop's own `$18 $02` and `$18 $05` run. The port reads
+   `$18` as a family of sub-opcodes and does the window handling itself, so the shop's sell flow, which
+   sets the working register through `$18 $02` and `$18 $05`, never gets the number that names the list.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
