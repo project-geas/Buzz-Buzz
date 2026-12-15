@@ -1082,7 +1082,8 @@ public sealed class OverworldMenu
         var item = _items.Read(id);
         if (ItemTable.IsUndroppable(item))
         {
-            _feedback = $"You can't drop the {item.Name}.";
+            // The retail's own line for an item that must not be thrown away ($C7:C60B).
+            ShowItemMessage(holder, id, ItemTable.CannotDropMessageAddress);
             return;
         }
         holder.Inventory[invSlot] = 0;

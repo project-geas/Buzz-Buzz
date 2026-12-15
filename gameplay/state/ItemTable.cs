@@ -104,7 +104,17 @@ public sealed class ItemTable
     /// </summary>
     public const int CuredMessageAddress = 0xEF6E82;
     public const int EquippedMessageAddress = 0xC77E12;
+    /// <summary>
+    /// The retail's own line for an item that cannot be used here ($C7:7EB7): "@&lt;name&gt; tried to use
+    /// the &lt;item&gt;. But &lt;name&gt; could not use the &lt;item&gt; very well."
+    /// </summary>
     public const int CannotUseMessageAddress = 0xC77EB7;
+
+    /// <summary>
+    /// The retail's own line for an item that must not be thrown away ($C7:C60B): "@You shouldn't throw
+    /// the &lt;item&gt; away."
+    /// </summary>
+    public const int CannotDropMessageAddress = 0xC7C60B;
 
     // The cartridge's own line for an item that was not meant for the character who tried to wear it
     // ($C7:7E86): "@Ness tried to equip the <item>. But <item> wasn't meant for Ness."
