@@ -240,6 +240,16 @@ between two things on the same screen); no absolute colour and no glyph shape is
   that stands for a word, and the words may themselves hold further indices — so table 0's entry $95 is
   `50 50 A4 98 95 50 00` and reads "  the ". The port used to drop those indices, so every field line
   was missing its words; the decoder now reads the table through itself.
+  **The opcodes `$0E` and `$0F` are the port's own, and the cartridge's are something else.** The
+  cartridge's opcode table is the chain at `$C1:7D8D`, reached through the two earlier chains
+  (`$C1:7918` for `$01`–`$0A` and `$0D`, `$C1:79A5` for `$18`–`$28`) and their shared default at
+  `$C1:7C31`. It sends `$0E` to `$C1:7EC6` and `$0F` to `$C1:7EED`, and both of those **load a value
+  into the working register** — `$0E` reads its operand and copies the *register* it names, `$0F` calls
+  a routine and copies what it returns. The port instead reads a byte into the secondary register for
+  `$0E` and increments the secondary register for `$0F`, which is not what the cartridge does. The
+  opcodes are rare in the scripts (a handful of uses each), so nothing the player reads is wrong because
+  of it, but the register model they imply — the game's own variables, addressed by number — is not in
+  the port.
 - The battle engine: rolling HP cards, the retail backgrounds, the enemy sprites, the commands,
   rewards and defeat recovery.
 - The retail's own battle messages. The cartridge keeps a battle action table at $D5:7FE0, twelve
