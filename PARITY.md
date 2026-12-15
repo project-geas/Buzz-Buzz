@@ -806,12 +806,13 @@ Ordered by how visible the difference is.
    the Broken machine's $EF:8109, "@<name> flashed a menacing smile!" — in the field and in a battle alike, and
    the condiments that go with a food have theirs (the Tin of Cocoa's is $EF:8CAC and the Carton of cream's
    $EF:8CC7); the rest go through the retail's battle item-use dispatcher, which picks a line by the item's
-   type. What is left of the port's own wording is: "Nothing
-   equipped there.", "Sound
+   type. What is left of the port's own wording is: "Sound
    Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
    "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the Town Map here." and
-   "THE END?"; retail's screens carry different text. The empty goods list is the cartridge's own: the label at
+   "THE END?"; retail's screens carry different text. The Equip page's own labels are the cartridge's now
+   too: the table at $C4:5C2E holds "Weapon", "Body", "Arms" and "Other" for the four slots, and the
+   "None" of an empty slot is at $C4:5C82, right after the "(Nothing)" of an empty list at $C4:5C78. The empty goods list is the cartridge's own: the label at
    $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list. The shop's own
    wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
    the buying and says every line the player reads ("I'm sorry, but you don't have enough money.",

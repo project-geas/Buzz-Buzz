@@ -248,6 +248,9 @@ public sealed class ItemTable
     // holds there runs on into the word "None" that follows it, so the label is the first nine bytes of it.
     public const int EmptyListText = 0xC45C78, EmptyListLength = 9;
 
+    // The retail's own label for a slot with nothing in it, right after the "(Nothing)" above: "None".
+    public const int EmptySlotText = 0xC45C82, EmptySlotLength = 4;
+
     // The retail says, in byte 28 of the item's row, which of the party members may use the item: one bit
     // for each of the four characters and bit $80 for the items that may also be used on another member.
     // The cartridge's own check is at $C3:EE14: it reads byte 28 of the row and ANDs it with the
@@ -402,9 +405,21 @@ public sealed class ItemTable
         return new string(characters);
     }
 
+    /// <summary>
+    /// The retail's own label for a slot with nothing in it: "None", read from $C4:5C82, right after the
+    /// "(Nothing)" of an empty list at $C4:5C78.
+    /// </summary>
+    public string EmptySlotName()
+    {
+        var bytes = _rom.From(EmptySlotText);
+        var characters = new char[EmptySlotLength];
+        for (int i = 0; i < EmptySlotLength; i++) characters[i] = (char)(bytes[i] - 0x30);
+        return new string(characters);
+    }
+
     public ItemConfig Read(int itemId)
     {
-        if (itemId <= 0 || itemId >= Count) return new ItemConfig(0, "(None)", 0xFF, 0, 0, 0, 0, 0, 0);
+        if (itemId <= 0 || itemId >= Count) return new ItemConfig(0, EmptySlotName(), 0xFF, 0, 0, 0, 0, 0, 0);
         var e = _rom.From(TableBase + itemId * Stride);
         var sb = new StringBuilder(25);
         for (int i = 0; i < 25; i++)

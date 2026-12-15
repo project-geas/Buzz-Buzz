@@ -730,7 +730,9 @@ public sealed class OverworldMenu
             2 => leader.EquippedArms,
             _ => leader.EquippedOther,
         };
-        if (equipped == 0) { _feedback = "Nothing equipped there."; return; }
+        // A slot with nothing in it has nothing to take off, and the retail's page says so with the slot's own
+        // label ("None"), so there is nothing to say here either.
+        if (equipped == 0) return;
         int empty = Array.IndexOf(leader.Inventory, (byte)0);
         // The retail's own lines: the bag is full, the item is taken off the character.
         if (empty < 0)
