@@ -752,6 +752,16 @@ public sealed class BattleEngine
                         _targetPsiIndex = slotIdx;
                         DrawAllyTargetSubmenu();
                     }
+                    else if (item.Type is ItemTable.TypeWeapon or ItemTable.TypeBeamWeapon
+                        && AliveEnemyCount > 1)
+                    {
+                        // A weapon used out of the bag strikes an enemy, so the player picks one.
+                        _phase = Phase.ChooseTarget;
+                        _subCursor = 0;
+                        _targetCommand = CommandGoods;
+                        _targetPsiIndex = slotIdx;
+                        DrawTargetSubmenu();
+                    }
                     else if (item.Type is ItemTable.TypeBattleItem or ItemTable.TypeBattleItemAlt
                         && AliveEnemyCount > 1
                         && item.ActionId is not (247 or 176 or 179 or 181 or 184))
@@ -988,6 +998,42 @@ public sealed class BattleEngine
                         actionLines = RetailMessage(condimentScript != 0 ? condimentScript
                             : ItemTable.NothingHappenedMessageAddress, actor.Name,
                             workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
+                        break;
+                    }
+                    case ItemTable.TypeWeapon:
+                    case ItemTable.TypeBeamWeapon:
+                    {
+                        // A weapon used out of the bag strikes an enemy with it, the way the equipped
+                        // weapon does: the retail's own line for it is in the table of what each item
+                        // says when it is used ("@Ness fired the Yo-yo!"), and the strike is the
+                        // equipped weapon's own rule — the miss rate in the item's row and the
+                        // offense against the enemy's defense.
+                        actor.Inventory[subChoice] = 0;
+                        var alive = AliveEnemies();
+                        if (alive.Count > 0)
+                        {
+                            var target = alive[Math.Clamp(_chosenTarget >= 0 ? _chosenTarget : 0, 0, alive.Count - 1)];
+                            _chosenTarget = -1;
+                            int missSixteenths = item.ExtraParam > 0 ? Math.Clamp((int)item.ExtraParam, 0, 14) : 0;
+                            if (missSixteenths > 0 && _rng.Next(16) < missSixteenths)
+                            {
+                                actionLines = RetailMessage(MissMessageAddress, actor.Name);
+                                break;
+                            }
+                            int offense = actor.EffectiveOffense(_items) * (_offenseBoost[charIdx] ? 2 : 1);
+                            int defense = target.Config.Defense;
+                            if (target.DefenseDown) defense /= 2;
+                            int damage = Math.Max(1, offense * 2 - defense);
+                            damage += _rng.Next(-damage / 4, damage / 4 + 1);
+                            target.Hp = Math.Max(0, target.Hp - Math.Max(1, damage));
+                            _enemyFlashFrames = 14;
+                        }
+                        int weaponScript = _items.BattleUseScriptFor(itemId);
+                        actionLines = weaponScript != 0
+                            ? RetailMessage(weaponScript, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId)
+                            : RetailMessage(UsedItemMessageAddress, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     }
                     case ItemTable.TypeBattleItem:

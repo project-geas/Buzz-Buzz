@@ -946,7 +946,11 @@ Ordered by how visible the difference is.
    ($EF:8E3C), and the charms say what they did to the enemy ("@Ness used the Travel charm! @Then,
    something sticky stuck to the enemy!", $C9:7D75). The port read only the first kind, so every one of
    those items said the generic "@Ness used the <item>!" instead; `ItemTable.BattleUseScriptFor` now reads
-   the second.
+   the second. **A weapon used out of the bag now strikes an enemy with it.** The port had no case for
+   the weapons at all (the types $10 and $11 — the bats and the guns), so using a Yo-yo in a battle
+   consumed the item and said a line but never hit anything; now the player picks the enemy and the
+   strike follows the equipped weapon's own rule, the miss rate in the item's row and the offense
+   against the enemy's defense.
    What is still open is the script index 20 itself: the four refusal scripts ($C7:7E12, $C7:7E34,
    $C7:7E86 and $C7:7EB7) are reached by falling through from the script above them, and none of them is
    named by a call or a jump anywhere in the cartridge, so the choice among them is still the port's own.

@@ -611,6 +611,8 @@ static bool HasVisiblePixels(byte[] rgba)
     // item says when it is used ($D5:80FC) keeps those in the records that start with $00.
     if (items.BattleUseScriptFor(49) != 0xC97DF5)
         throw new InvalidOperationException($"The Yo-yo's battle line was ${items.BattleUseScriptFor(49):X6}.");
+    if (items.BattleUseScriptFor(49) != 0xC97DF5)
+        throw new InvalidOperationException($"The Yo-yo's battle line was ${items.BattleUseScriptFor(49):X6}.");
     if (items.BattleUseScriptFor(50) != 0xC97E24)
         throw new InvalidOperationException($"The Slingshot's battle line was ${items.BattleUseScriptFor(50):X6}.");
     // The retail's own "does the item still have an effect" ($1D $20): the Cookie restores hit points
