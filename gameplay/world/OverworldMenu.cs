@@ -1100,7 +1100,8 @@ public sealed class OverworldMenu
         var item = _items.Read(id);
         if (giver == receiver || ItemTable.IsUngivable(item))
         {
-            _feedback = $"Can't give the {item.Name}.";
+            // The retail's own line for an item that only the leader may carry ($C7:C6C9).
+            ShowItemMessage(giver, id, ItemTable.CannotGiveMessageAddress, receiver);
             return;
         }
         int empty = Array.IndexOf(receiver.Inventory, (byte)0);

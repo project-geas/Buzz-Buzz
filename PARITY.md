@@ -815,10 +815,11 @@ Ordered by how visible the difference is.
    "None" of an empty slot is at $C4:5C82, right after the "(Nothing)" of an empty list at $C4:5C78. A
    character who is cured is the cartridge's own line too ($EF:6E82): "<name> much better!". An item that
    must not be thrown away is the cartridge's line as well ($C7:C60B): "@You shouldn't throw the <item>
-   away." An item that
+   away." An item that only the leader may carry is the cartridge's line too ($C7:C6C9): "@<name> is the
+   only one who should carry the <item>." An item that
    cannot be used where the player stands is the cartridge's line as well ($C7:7EB7): "<name> tried to use
    the <item>. But <name> could not use the <item> very well." — which is what the Town Map says when
-   there is no town to map. The empty goods list is the cartridge's own: the label at
+   there is no town to map. The cartridge's own "can't be used here." is at $C7:C6FA. The empty goods list is the cartridge's own: the label at
    $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list. The shop's own
    wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
    the buying and says every line the player reads ("I'm sorry, but you don't have enough money.",

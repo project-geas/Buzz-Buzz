@@ -116,6 +116,18 @@ public sealed class ItemTable
     /// </summary>
     public const int CannotDropMessageAddress = 0xC7C60B;
 
+    /// <summary>
+    /// The retail's own line for an item that only the leader may carry ($C7:C6C9): "@&lt;name&gt; is the only
+    /// one who should carry the &lt;item&gt;."
+    /// </summary>
+    public const int CannotGiveMessageAddress = 0xC7C6C9;
+
+    /// <summary>
+    /// The retail's own line for an item that cannot be used where the player stands ($C7:C6FA): "can't be
+    /// used here."
+    /// </summary>
+    public const int CannotUseHereMessageAddress = 0xC7C6FA;
+
     // The cartridge's own line for an item that was not meant for the character who tried to wear it
     // ($C7:7E86): "@Ness tried to equip the <item>. But <item> wasn't meant for Ness."
     public const int NotMeantForMessageAddress = 0xC77E86;
