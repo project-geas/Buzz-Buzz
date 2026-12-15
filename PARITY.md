@@ -935,6 +935,16 @@ Ordered by how visible the difference is.
    the Buy/Sell choice comes after it. The port read $06 as a jump, so the shop's script never came back.
    With the call, the shop asks "Do you want to buy it?" ($C6:5D5C) with a Yes/No menu, and the sale
    goes through on "Yes": the money is taken and the item lands in the bag.
+   **What the charms and the pendants do to the enemy is still the port's own.** The cartridge's own
+   line for each says what it did — the Travel charm's is "@Then, something sticky stuck to the enemy!"
+   ($C9:7D75), the Great charm's "@Suddenly, some Trout Yogurt was produced!" ($C9:7DA3), the Crystal
+   charm's "@Ness took a snake out of the <charm> and threw it!" ($C9:7ED1), the Night pendant's "@Suddenly,
+   something unknown burst from the box." ($C9:7D43), the Rain pendant's "@The brightness of Ness's teeth
+   made the enemy scared!" ($C9:7EFA) and the Star pendant's "@Yoicks!! Ness turned into a gigantic,
+   fire-breathing dragon!" ($C9:7CCA) — and the port now says every one of those lines. The *effect* is
+   applied by the cartridge's battle code and not by the script, so the port has no table for it yet:
+   the charms all carry the same action id ($00F0), so what each does is told by the item, and the
+   table that says so has not been found.
    The cartridge's $02 is still not the port's: $C1:795E adds the opcode to a per-script counter at
    $0006 and calls $C2:0A20, and the script's own record says how long it is — the record's byte 6 is
    the operand's width (the port reads a fixed width per opcode instead) and the record's byte 10 is the
