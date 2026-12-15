@@ -403,6 +403,11 @@ static bool HasVisiblePixels(byte[] rgba)
     var cured = Retail(0xEF6E82, "Ness", subject: "Paula");
     if (!cured.Any(l => l.Contains("Paula")) || !cured.Any(l => l.Contains("much better")))
         throw new InvalidOperationException($"The cured message was '{string.Join(" / ", cured)}'.");
+    // The retail's own line for an item that cannot be used here ($C7:7EB7): "<name> tried to use the
+    // <item>. But <name> could not use the <item> very well."
+    var cannotUseItem = Retail(0xC77EB7, "Ness", working: 202, argument: 202);
+    if (!cannotUseItem.Any(l => l.Contains("could not use")) || !cannotUseItem.Any(l => l.Contains("Town map")))
+        throw new InvalidOperationException($"The cannot-use message was '{string.Join(" / ", cannotUseItem)}'.");
     var mirror = Retail(0xEF6A99, "Poo", subject: "Coil Snake");
     if (!mirror.Any(l => l.Contains("Yikes")) || !mirror.Any(l => l.Contains("turned into")) ||
         !mirror.Any(l => l.Contains("Coil Snake")))

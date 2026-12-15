@@ -809,11 +809,14 @@ Ordered by how visible the difference is.
    type. What is left of the port's own wording is: "Sound
    Stone (0/8): ...", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
-   "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the Town Map here." and
+   "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)" and
    "THE END?"; retail's screens carry different text. The Equip page's own labels are the cartridge's now
    too: the table at $C4:5C2E holds "Weapon", "Body", "Arms" and "Other" for the four slots, and the
    "None" of an empty slot is at $C4:5C82, right after the "(Nothing)" of an empty list at $C4:5C78. A
-   character who is cured is the cartridge's own line too ($EF:6E82): "<name> much better!". The empty goods list is the cartridge's own: the label at
+   character who is cured is the cartridge's own line too ($EF:6E82): "<name> much better!". An item that
+   cannot be used where the player stands is the cartridge's line as well ($C7:7EB7): "<name> tried to use
+   the <item>. But <name> could not use the <item> very well." — which is what the Town Map says when
+   there is no town to map. The empty goods list is the cartridge's own: the label at
    $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list. The shop's own
    wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
    the buying and says every line the player reads ("I'm sorry, but you don't have enough money.",

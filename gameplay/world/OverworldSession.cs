@@ -1298,8 +1298,20 @@ public sealed class OverworldSession : ITextScriptHost
             return;
         }
         _townMapIllustrated = false;
-        _window.DrawDialogue(new[] { "You can't use the Town Map here." }, showPrompt: true);
+        // The retail's own line for an item that cannot be used here ($C7:7EB7): "@<name> tried to use the
+        // <item>. But <name> could not use the <item> very well."
+        _textScripts.ActorName = _state.Leader.Name;
+        _textScripts.SubjectName = _state.Leader.Name;
+        _textScripts.Start(ItemTable.CannotUseMessageAddress);
+        _textScripts.WorkingRegister = TownMapItemId;
+        _textScripts.ArgumentRegister = TownMapItemId;
+        _dialogueWasOpen = true;
+        _lastRenderedDialogue = "";
+        _lastRenderedCursor = -1;
     }
+
+    /// <summary>The cartridge's own number for the Town Map, the item that opens the retail's map.</summary>
+    private const uint TownMapItemId = 202;
 
     /// <summary>Teleports the party to a retail PSI Teleport destination (0 = Onett, 1 = Twoson, etc.).</summary>
     public void PsiTeleportTo(int destinationIndex)
