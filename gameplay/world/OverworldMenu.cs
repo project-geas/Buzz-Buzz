@@ -28,6 +28,10 @@ public sealed class OverworldMenu
     private const int EquipSlotLabelBase = 0xC45C2E, EquipSlotLabelStride = 0x0F;
     private static readonly int[] EquipSlotLabelLengths = { 6, 4, 4, 5 };
 
+    // The cartridge's own names for the two statistics, from the status template at $EF:A414 and $EF:A420.
+    private const int OffenseLabelText = 0xEFA414, OffenseLabelLength = 8;
+    private const int DefenseLabelText = 0xEFA420, DefenseLabelLength = 8;
+
     // The retail command names, in ten-byte slots at $EF:A37A: Talk to, Goods, PSI, Equip, Check and Status.
     // The command window's two columns show them as Talk to / PSI / Check down the left and Goods / Equip /
     // Status down the right.
@@ -161,7 +165,15 @@ public sealed class OverworldMenu
         for (int i = 0; i < EquipSlotLabels.Length; i++)
             EquipSlotLabels[i] = RetailName(rom, EquipSlotLabelBase + i * EquipSlotLabelStride,
                 EquipSlotLabelLengths[i]);
+        _offenseLabel = RetailName(rom, OffenseLabelText, OffenseLabelLength);
+        _defenseLabel = RetailName(rom, DefenseLabelText, DefenseLabelLength);
     }
+
+    /// <summary>The cartridge's own name for the offense statistic, read from the status template.</summary>
+    private readonly string _offenseLabel;
+
+    /// <summary>The cartridge's own name for the defense statistic, read from the status template.</summary>
+    private readonly string _defenseLabel;
 
     /// <summary>The retail's own names for the four equipment slots: Weapon, Body, Arms and Other.</summary>
     public string[] EquipSlotLabels { get; } = new string[4];
@@ -847,7 +859,11 @@ public sealed class OverworldMenu
                 int newStr = cur < candidates.Count ? viewed.EquipPrimaryStat(_items.Read(viewed.Inventory[candidates[cur]])) : 0;
                 int newOff = _equipSlot == 0 ? oldOff - curStr + newStr : oldOff;
                 int newDef = _equipSlot != 0 ? oldDef - curStr + newStr : oldDef;
-                string preview = _equipSlot == 0 ? $"Offense {oldOff}->{newOff}" : $"Defense {oldDef}->{newDef}";
+                // The cartridge's own names for the two statistics, from the status template ($EF:A414 and
+                // $EF:A420), so the preview says what the retail's own status screen says.
+                string preview = _equipSlot == 0
+                    ? $"{_offenseLabel} {oldOff}->{newOff}"
+                    : $"{_defenseLabel} {oldDef}->{newDef}";
 
                 int start = Math.Clamp(cur - 1, 0, Math.Max(0, total - 3));
                 int count = Math.Min(3, total - start);
