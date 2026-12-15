@@ -590,6 +590,13 @@ static bool HasVisiblePixels(byte[] rgba)
     // becomes money.
     if (new ItemTable(rom).Read(17).Price != 18)
         throw new InvalidOperationException("The Cracked bat's price was not the $18 the shop list shows.");
+    // The retail's own battle line for an item that has one of its own: the Yo-yo says "@Ness fired the
+    // Yo-yo!" and the Slingshot "@Ness lashed out with the Slingshot!". The cartridge's table of what each
+    // item says when it is used ($D5:80FC) keeps those in the records that start with $00.
+    if (items.BattleUseScriptFor(49) != 0xC97DF5)
+        throw new InvalidOperationException($"The Yo-yo's battle line was ${items.BattleUseScriptFor(49):X6}.");
+    if (items.BattleUseScriptFor(50) != 0xC97E24)
+        throw new InvalidOperationException($"The Slingshot's battle line was ${items.BattleUseScriptFor(50):X6}.");
     if (new ItemTable(rom).Read(37).Price != 150)
         throw new InvalidOperationException("The Stun gun's price was not the $150.");
     if (GameState.MoneyText(18) != "$0.18" || GameState.MoneyText(150) != "$1.50" || GameState.MoneyText(0) != "$0.00")

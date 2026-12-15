@@ -901,6 +901,15 @@ Ordered by how visible the difference is.
    the group 2, and the field's code only goes on to equip an item when the group is 2. The port reads that
    classifier now (`ItemTable.EquipGroupFor`), and the group's own members are exactly the wearable types
    the port already lists, so the rule the retail follows and the rule the port follows are the same rule.
+   **The table of what each item says when it is used holds two kinds of record, and the port read one.**
+   The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
+   the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
+   in the records that start with $00: the Yo-yo says "@Ness fired the Yo-yo!" ($C9:7DF5), the Slingshot
+   "@Ness lashed out with the Slingshot!" ($C9:7E24), the Spectrum beam "@Ness used the Spectrum beam!"
+   ($EF:8E3C), and the charms say what they did to the enemy ("@Ness used the Travel charm! @Then,
+   something sticky stuck to the enemy!", $C9:7D75). The port read only the first kind, so every one of
+   those items said the generic "@Ness used the <item>!" instead; `ItemTable.BattleUseScriptFor` now reads
+   the second.
    What is still open is the script index 20 itself: the four refusal scripts ($C7:7E12, $C7:7E34,
    $C7:7E86 and $C7:7EB7) are reached by falling through from the script above them, and none of them is
    named by a call or a jump anywhere in the cartridge, so the choice among them is still the port's own.

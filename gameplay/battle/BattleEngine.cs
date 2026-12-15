@@ -1009,10 +1009,17 @@ public sealed class BattleEngine
                         // - the "Broken" items say what they do ("@Ness started laughing hysterically!") -
                         // and the rest are left to the retail's battle item-use dispatcher, which picks its
                         // line by the item's own kind and never by its type.
+                        //
+                        // The guns and the charms have their own battle line in the same table, in the
+                        // records that start with $00: the Yo-yo says "@Ness fired the Yo-yo!", the
+                        // Slingshot "@Ness lashed out with the Slingshot!", and a charm says what it did
+                        // to the enemy. Without it they all said the generic "@Ness used the <item>!".
                         actor.Inventory[subChoice] = 0;
-                        if (ownScript != 0)
+                        int battleScript = _items.BattleUseScriptFor(itemId);
+                        if (ownScript != 0 || battleScript != 0)
                         {
-                            actionLines = RetailMessage(ownScript, actor.Name,
+                            int script = ownScript != 0 ? ownScript : battleScript;
+                            actionLines = RetailMessage(script, actor.Name,
                                 workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                             break;
                         }

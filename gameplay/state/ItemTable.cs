@@ -265,6 +265,27 @@ public sealed class ItemTable
         return script == BattleItemUseDispatcherAddress ? 0 : script;
     }
 
+    /// <summary>
+    /// The line the retail says when <paramref name="itemId"/> is used **in a battle**, or 0 when the item
+    /// has no line of its own and the retail's own generic battle line is used instead.
+    ///
+    /// The retail's table of what each item says when it is used ($D5:80FC, twelve bytes an entry) holds
+    /// two kinds of record, told apart by the first byte: a record that starts with $01 is the item's line
+    /// wherever it is used, and a record that starts with $00 is the item's line **in a battle** — the Yo-yo
+    /// says "@Ness fired the Yo-yo!", the Slingshot "@Ness lashed out with the Slingshot!", and the
+    /// charms say what they did to the enemy. The port read only the first kind, so every one of those
+    /// items said the generic "@Ness used the <item>!" instead.
+    /// </summary>
+    public int BattleUseScriptFor(int itemId)
+    {
+        int index = itemId - UseScriptFirstItem;
+        if (index < 0) return 0;
+        var entry = _rom.From(UseScriptTableBase + index * UseScriptStride);
+        if (entry[0] != 0x00) return 0;
+        int script = entry[4] | (entry[5] << 8) | (entry[6] << 16);
+        return script == BattleItemUseDispatcherAddress ? 0 : script;
+    }
+
     // The retail's own label for a list with nothing in it, at $C4:5C78: "(Nothing)". The string the cartridge
     // holds there runs on into the word "None" that follows it, so the label is the first nine bytes of it.
     public const int EmptyListText = 0xC45C78, EmptyListLength = 9;
