@@ -973,7 +973,10 @@ Ordered by how visible the difference is.
    ($EF:8E3C), and the charms say what they did to the enemy ("@Ness used the Travel charm! @Then,
    something sticky stuck to the enemy!", $C9:7D75). The port read only the first kind, so every one of
    those items said the generic "@Ness used the <item>!" instead; `ItemTable.BattleUseScriptFor` now reads
-   the second. **A weapon used out of the bag now strikes an enemy with it.** The port had no case for
+   the second. **What the charms do to the enemy is still the port's own.** The charm's line is the
+   cartridge's ("@Ness used the Travel charm! @Then, something sticky stuck to the enemy!", $C9:7D75), but
+   the effect itself is applied by the cartridge's battle code and not by the script, so the port has no
+   table for it yet. **A weapon used out of the bag now strikes an enemy with it.** The port had no case for
    the weapons at all (the types $10 and $11 — the bats and the guns), so using a Yo-yo in a battle
    consumed the item and said a line but never hit anything; now the player picks the enemy and the
    strike follows the equipped weapon's own rule, the miss rate in the item's row and the offense
