@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Wol.Games.EarthBound.Installation;
 using Wol.Games.EarthBound.Text;
 
@@ -32,7 +33,7 @@ public sealed class ShopChatter
     public const int EntrySize = 7;
 
     /// <summary>One line: the event flag it answers to and the script that says it.</summary>
-    public readonly record struct Line(int Flag, int ScriptAddress);
+    public readonly record struct Line(int Flag, int ScriptAddress, int Section);
 
     private readonly CartridgeRom _rom;
 
@@ -45,22 +46,31 @@ public sealed class ShopChatter
         var data = _rom.From(TableAddress);
         for (int i = 0; i + EntrySize <= data.Length; i += EntrySize)
         {
-            if (data[i] != 0x06 || data[i + 2] != 0x01) break;
+            if (data[i] != 0x06) break;
             int flag = data[i + 1];
+            // The byte after the flag is the *section* the line belongs to, not a marker: the table
+            // holds two sections, the first with eighteen lines and the second with eight.
+            int section = data[i + 2];
             int address = TextScriptInterpreter.NormalizeAddress(data[i + 3] | (data[i + 4] << 8) | (data[i + 5] << 16));
-            lines.Add(new Line(flag, address));
+            lines.Add(new Line(flag, address, section));
         }
         return lines;
     }
 
     /// <summary>
-    /// The line the shopkeeper says: the first one whose flag the game has set. The retail walks its table the
-    /// same way, taking the first entry whose flag is set.
+    /// The line the shopkeeper says: the first one of the first section whose flag the game has set, and
+    /// if that section has none, the first one of the next section.
+    ///
+    /// The retail's own shop script ($C5:D389) walks the sections in order: it tries the first section and,
+    /// when no flag in it is set, moves on to the next. The port read only the first section, so a player
+    /// whose flags were all in the second section heard nothing.
     /// </summary>
     public Line? LineFor(Func<int, bool> isSet)
     {
-        foreach (Line line in Lines())
-            if (isSet(line.Flag)) return line;
+        var lines = Lines();
+        foreach (int section in lines.Select(line => line.Section).Distinct())
+            foreach (Line line in lines.Where(line => line.Section == section))
+                if (isSet(line.Flag)) return line;
         return null;
     }
 }

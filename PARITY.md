@@ -928,6 +928,16 @@ Ordered by how visible the difference is.
    *effect kind* (byte 31) where the retail reads the item's own restore values (bytes 32 and 33): the
    Cookie restores hit points and the Wet towel restores neither, so the retail says the Cookie was
    eaten and the towel was only taken out.
+   **The shop's sale does not go through, and the reason is known.** The retail's own buy script
+   ($C5:E3BC) is a long sequence of messages — the first one ends at $C5:E3C8 with the retail's $02, and
+   the script carries on to the sale. The port reads $02 as the end of the script, so the sale never
+   happens and the shop reads its Buy/Sell choice and its item list and then stops. The cartridge's $02
+   is not that: $C1:795E adds the opcode to a per-script counter at $0006 and calls $C2:0A20, and the
+   script's own record says how long it is — the record's byte 6 is the operand's width (the port reads
+   a fixed width per opcode instead) and the record's byte 10 is the *kind* of operand. So the retail
+   knows where a script ends from the script's own record, and the port does not. **The port's top-level
+   $01 is also the retail's own "open the window"** ($C1:7959 hands back the routine at $C1:43C2), while
+   the port reads it as a new paragraph line.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
@@ -936,7 +946,11 @@ Ordered by how visible the difference is.
    ($EF:8E3C), and the charms say what they did to the enemy ("@Ness used the Travel charm! @Then,
    something sticky stuck to the enemy!", $C9:7D75). The port read only the first kind, so every one of
    those items said the generic "@Ness used the <item>!" instead; `ItemTable.BattleUseScriptFor` now reads
-   the second.
+   the second. **A weapon used out of the bag now strikes an enemy with it.** The port had no case for
+   the weapons at all (the types $10 and $11 — the bats and the guns), so using a Yo-yo in a battle
+   consumed the item and said a line but never hit anything; now the player picks the enemy and the
+   strike follows the equipped weapon's own rule, the miss rate in the item's row and the offense
+   against the enemy's defense.
    What is still open is the script index 20 itself: the four refusal scripts ($C7:7E12, $C7:7E34,
    $C7:7E86 and $C7:7EB7) are reached by falling through from the script above them, and none of them is
    named by a call or a jump anywhere in the cartridge, so the choice among them is still the port's own.
@@ -1009,7 +1023,12 @@ Ordered by how visible the difference is.
    really spectacular things!", "We serve water, rice gruel and those sorts of things.", "Welcome,
    welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the flags as the player
    goes about, and the port says the line of the first entry whose flag is set, so the shopkeeper
-   greets the player differently depending on where they are. The shop's own script ($C5:E3BC) hands
+   greets the player differently depending on where they are. **The table holds two sections, and the
+   retail walks them in order.** The record is `06 <flag> <section> <script>`, so the byte the port read
+   as a marker is the *section*: the first section has eighteen lines (flags $02–$0F, $44–$46 and $DE)
+   and the second has eight ($55–$58, $8D and $DB–$DD). The retail's shop script tries the first
+   section and, when no flag in it is set, moves on to the next; the port read only the first, so a
+   player whose flags were all in the second section heard nothing. The shop's own script ($C5:E3BC) hands
    the Lucky sandwich over and the port says the line then. The stock itself is the cartridge's own
    too: the shop table at $D5:76B2 (seven items a shop) and the item names at $D5:5000, and the port
    reads both, so the port already shows the shop's real stock in the shop's real order. What this
