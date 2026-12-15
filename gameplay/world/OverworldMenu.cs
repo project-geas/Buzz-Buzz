@@ -566,7 +566,8 @@ public sealed class OverworldMenu
                     }
                 }
                 var labelTarget = psi.Effect.Target == PsiTarget.AllAllies ? member : selectedTarget;
-                _feedback = $"{labelTarget.Name} feels much better!";
+                // The retail's own line for a character who is cured ($EF:6E80).
+                ShowCharacterMessage(labelTarget, ItemTable.CuredMessageAddress);
                 break;
             }
             case PsiEffectKind.Overworld:
@@ -1030,6 +1031,18 @@ public sealed class OverworldMenu
     /// item that cannot be used ($C7:7EB7). The item's id travels in the argument register, the way the
     /// cartridge's own scripts read it, and $1C $0D prints the name of the character using the item.
     /// </summary>
+    /// <summary>
+    /// Runs one of the retail's own scripts that names only a character — the cure line ($EF:6E80) says
+    /// "&lt;name&gt; much better!" with the character's own name and nothing else.
+    /// </summary>
+    private void ShowCharacterMessage(CharacterState holder, int messageAddress)
+    {
+        Close();
+        _scripts.Start(messageAddress);
+        _scripts.ActorName = holder.Name;
+        _scripts.SubjectName = holder.Name;
+    }
+
     private void ShowItemMessage(CharacterState holder, int itemId, int messageAddress, CharacterState? target = null)
     {
         var leader = holder;

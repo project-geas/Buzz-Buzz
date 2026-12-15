@@ -399,6 +399,10 @@ static bool HasVisiblePixels(byte[] rgba)
     var noRoom = Retail(0xC7E56C, "Ness", subject: "Ness", argument: 88);
     if (!noRoom.Any(l => l.Contains("no room")))
         throw new InvalidOperationException($"The no-room message was '{string.Join(" / ", noRoom)}'.");
+    // The retail's own line for a character who is cured ($EF:6E80): "<name> much better!".
+    var cured = Retail(0xEF6E82, "Ness", subject: "Paula");
+    if (!cured.Any(l => l.Contains("Paula")) || !cured.Any(l => l.Contains("much better")))
+        throw new InvalidOperationException($"The cured message was '{string.Join(" / ", cured)}'.");
     var mirror = Retail(0xEF6A99, "Poo", subject: "Coil Snake");
     if (!mirror.Any(l => l.Contains("Yikes")) || !mirror.Any(l => l.Contains("turned into")) ||
         !mirror.Any(l => l.Contains("Coil Snake")))

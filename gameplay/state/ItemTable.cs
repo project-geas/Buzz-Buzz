@@ -98,6 +98,11 @@ public sealed class ItemTable
     public const int DrinkMessageAddress = 0xC97C5F;
     public const int UseOnMessageAddress = 0xC97C06;
     public const int NothingHappenedMessageAddress = 0xC77DD2;
+
+    /// <summary>
+    /// The retail's own line for a character who is cured ($EF:6E80): "&lt;name&gt; much better!".
+    /// </summary>
+    public const int CuredMessageAddress = 0xEF6E82;
     public const int EquippedMessageAddress = 0xC77E12;
     public const int CannotUseMessageAddress = 0xC77EB7;
 
