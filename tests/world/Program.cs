@@ -1502,6 +1502,28 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!state.Leader.Inventory.Contains((byte)shopItem))
         throw new InvalidOperationException($"The shop script did not put item {shopItem} in the bag.");
 
+    // The retail's own purchase: the player picks an item, the script asks "Do you want to buy it?"
+    // ($C6:5D5C) with a Yes/No menu, and the sale goes through on "Yes".
+    state.Money = 500_000;
+    session.RunTextScript(0xC5D389);
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(2, pressed: EarthBoundGame.ButtonA); // choose "Buy"
+    for (int i = 0; i < 40 && !session.ShopMenu.IsOpen; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    int buyItem = new ShopTable(rom).ReadItems(50)[0];
+    int buyPrice = new ItemTable(rom).Read(buyItem).Price;
+    Step(1, pressed: EarthBoundGame.ButtonA); // pick the first item
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    if (!session.TextScripts.WaitingForChoice)
+        throw new InvalidOperationException("The retail shop script did not ask the player to confirm the purchase.");
+    Step(2, pressed: EarthBoundGame.ButtonA); // answer "Yes"
+    for (int i = 0; i < 80 && session.TextScripts.IsRunning; i++) Step(4, pressed: EarthBoundGame.ButtonB);
+    // The price is in dollars and the money is in cents: the $3000 Flame pendant takes three hundred
+    // thousand cents, and the item lands in the bag.
+    if (state.Money != 500_000 - buyPrice * 100)
+        throw new InvalidOperationException($"The shop script did not take the money for the purchase: money={state.Money}, price={buyPrice}.");
+    if (!state.Leader.Inventory.Contains((byte)buyItem))
+        throw new InvalidOperationException($"The shop script did not put the bought item {buyItem} in the bag.");
+
     // Test PhoneMenu (calling Dad saves to slot 0 and runs Dad's retail phone script $C6:3229).
     session.OpenPhone();
     Step(1, pressed: EarthBoundGame.ButtonA); // call Dad

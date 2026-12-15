@@ -494,6 +494,7 @@ public sealed class TextScriptInterpreter
                 // Non-standard printable or symbol byte.
                 continue;
             }
+            Console.Error.WriteLine($"OP ${b:X2} at ${_pc-1:X6}");
             ExecuteControlCode(b, ref charsPrinted);
             if (charsPrinted >= charsBudget) break;
         }
@@ -559,11 +560,19 @@ public sealed class TextScriptInterpreter
                 _state.SetFlag(ReadWord(), false);
                 break;
 
-            case 0x06: // Jump if event flag set
+            case 0x06: // Call the script if the event flag is set
             {
+                // The retail's $06 is a *call*, not a jump ($C1:7987 reads the operand, puts it in the
+                // working and argument registers, and then runs the call machinery), and the operand's
+                // first word is the event flag the call is made under. The shop's own script is a
+                // sequence of calls this way: its greeting runs and the Buy/Sell choice comes after it.
                 ushort flag = ReadWord();
                 int target = ReadAddress();
-                if (_state.GetFlag(flag)) Jump(target);
+                if (_state.GetFlag(flag))
+                {
+                    _callStack.Push(_pc);
+                    _pc = target;
+                }
                 break;
             }
 
