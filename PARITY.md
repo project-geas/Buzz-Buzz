@@ -928,14 +928,18 @@ Ordered by how visible the difference is.
    *effect kind* (byte 31) where the retail reads the item's own restore values (bytes 32 and 33): the
    Cookie restores hit points and the Wet towel restores neither, so the retail says the Cookie was
    eaten and the towel was only taken out.
-   **The shop's sale does not go through, and the reason is known.** The retail's own buy script
-   ($C5:E3BC) is a long sequence of messages — the first one ends at $C5:E3C8 with the retail's $02, and
-   the script carries on to the sale. The port reads $02 as the end of the script, so the sale never
-   happens and the shop reads its Buy/Sell choice and its item list and then stops. The cartridge's $02
-   is not that: $C1:795E adds the opcode to a per-script counter at $0006 and calls $C2:0A20, and the
-   script's own record says how long it is — the record's byte 6 is the operand's width (the port reads
-   a fixed width per opcode instead) and the record's byte 10 is the *kind* of operand. So the retail
-   knows where a script ends from the script's own record, and the port does not. **The port's top-level
+   **The shop's sale now goes through.** The reason the port stopped after the item list was that the
+   retail's **$06 is a call, not a jump**: $C1:7987 reads the operand, puts it in the working and
+   argument registers, and then runs the call machinery, so the script it runs comes back to the one that
+   called it. The shop's own script ($C5:E3BC) is a sequence of calls this way — its greeting runs and
+   the Buy/Sell choice comes after it. The port read $06 as a jump, so the shop's script never came back.
+   With the call, the shop asks "Do you want to buy it?" ($C6:5D5C) with a Yes/No menu, and the sale
+   goes through on "Yes": the money is taken and the item lands in the bag.
+   The cartridge's $02 is still not the port's: $C1:795E adds the opcode to a per-script counter at
+   $0006 and calls $C2:0A20, and the script's own record says how long it is — the record's byte 6 is
+   the operand's width (the port reads a fixed width per opcode instead) and the record's byte 10 is the
+   *kind* of operand. So the retail knows where a script ends from the script's own record, and the port
+   does not. **The port's top-level
    $01 is also the retail's own "open the window"** ($C1:7959 hands back the routine at $C1:43C2), while
    the port reads it as a new paragraph line.
    **The retail's scripts are packed, and the end of one is in its own record.** The eat script ($C9:7BAB)
