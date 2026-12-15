@@ -922,6 +922,12 @@ Ordered by how visible the difference is.
    the group 2, and the field's code only goes on to equip an item when the group is 2. The port reads that
    classifier now (`ItemTable.EquipGroupFor`), and the group's own members are exactly the wearable types
    the port already lists, so the rule the retail follows and the rule the port follows are the same rule.
+   **The retail's own "$1D $20" — does the item still have an effect — is now the port's.** The
+   dispatcher ($C9:7B6B) asks it before it says the "ate it" line, and the eat line's own tail asks it
+   again before it says the item was only taken out. The port had it as a no-op, and it read the item's
+   *effect kind* (byte 31) where the retail reads the item's own restore values (bytes 32 and 33): the
+   Cookie restores hit points and the Wet towel restores neither, so the retail says the Cookie was
+   eaten and the towel was only taken out.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
