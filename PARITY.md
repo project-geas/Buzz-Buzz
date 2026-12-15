@@ -1019,7 +1019,12 @@ Ordered by how visible the difference is.
    really spectacular things!", "We serve water, rice gruel and those sorts of things.", "Welcome,
    welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the flags as the player
    goes about, and the port says the line of the first entry whose flag is set, so the shopkeeper
-   greets the player differently depending on where they are. The shop's own script ($C5:E3BC) hands
+   greets the player differently depending on where they are. **The table holds two sections, and the
+   retail walks them in order.** The record is `06 <flag> <section> <script>`, so the byte the port read
+   as a marker is the *section*: the first section has eighteen lines (flags $02–$0F, $44–$46 and $DE)
+   and the second has eight ($55–$58, $8D and $DB–$DD). The retail's shop script tries the first
+   section and, when no flag in it is set, moves on to the next; the port read only the first, so a
+   player whose flags were all in the second section heard nothing. The shop's own script ($C5:E3BC) hands
    the Lucky sandwich over and the port says the line then. The stock itself is the cartridge's own
    too: the shop table at $D5:76B2 (seven items a shop) and the item names at $D5:5000, and the port
    reads both, so the port already shows the shop's real stock in the shop's real order. What this
