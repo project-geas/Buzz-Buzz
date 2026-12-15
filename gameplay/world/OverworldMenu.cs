@@ -23,6 +23,11 @@ public sealed class OverworldMenu
     // Retail "None" label for unequipping ($C4:5C82, right after "(Nothing)" at $C4:5C78).
     private const int EquipNoneText = 0xC45C82, EquipNoneLength = 4;
 
+    // The retail's own labels for the four equipment slots, in the cartridge's own table at $C4:5C2E:
+    // "Weapon", "Body", "Arms" and "Other", each six bytes of padding and then the name.
+    private const int EquipSlotLabelBase = 0xC45C2E, EquipSlotLabelStride = 0x0F;
+    private static readonly int[] EquipSlotLabelLengths = { 6, 4, 4, 5 };
+
     // The retail command names, in ten-byte slots at $EF:A37A: Talk to, Goods, PSI, Equip, Check and Status.
     // The command window's two columns show them as Talk to / PSI / Check down the left and Goods / Equip /
     // Status down the right.
@@ -151,7 +156,15 @@ public sealed class OverworldMenu
         for (int i = 0; i < GoodsActionCount; i++)
             _goodsActions[i] = RetailName(rom, GoodsActionNames + i * GoodsActionNameLength, GoodsActionNameLength);
         _equipNoneLabel = RetailName(rom, EquipNoneText, EquipNoneLength);
+        // The retail's own labels for the four equipment slots, in the cartridge's own table at $C4:5C2E:
+        // "Weapon", "Body", "Arms" and "Other". Each is six bytes of padding and then the name.
+        for (int i = 0; i < EquipSlotLabels.Length; i++)
+            EquipSlotLabels[i] = RetailName(rom, EquipSlotLabelBase + i * EquipSlotLabelStride,
+                EquipSlotLabelLengths[i]);
     }
+
+    /// <summary>The retail's own names for the four equipment slots: Weapon, Body, Arms and Other.</summary>
+    public string[] EquipSlotLabels { get; } = new string[4];
 
     /// <summary>One of the retail strings the cartridge holds at <paramref name="address"/>, read as ASCII + $30.</summary>
     private static string RetailName(CartridgeRom rom, int address, int length)
@@ -808,12 +821,13 @@ public sealed class OverworldMenu
             case Page.Equip:
             {
                 var viewed = ViewedMember();
+                // The retail's own names for the four slots, read from the cartridge's own table.
                 _window.DrawDialogue(new[]
                 {
-                    $"{viewed.Name} Weapons: " + _items.Read(viewed.EquippedWeapon).Name,
-                    "Body: " + _items.Read(viewed.EquippedBody).Name,
-                    "Arms: " + _items.Read(viewed.EquippedArms).Name,
-                    "Others: " + _items.Read(viewed.EquippedOther).Name,
+                    $"{viewed.Name} " + EquipSlotLabels[0] + ": " + _items.Read(viewed.EquippedWeapon).Name,
+                    EquipSlotLabels[1] + ": " + _items.Read(viewed.EquippedBody).Name,
+                    EquipSlotLabels[2] + ": " + _items.Read(viewed.EquippedArms).Name,
+                    EquipSlotLabels[3] + ": " + _items.Read(viewed.EquippedOther).Name,
                 }, cursorLine: _subCursor);
                 break;
             }
