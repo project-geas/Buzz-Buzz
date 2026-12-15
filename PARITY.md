@@ -240,6 +240,27 @@ between two things on the same screen); no absolute colour and no glyph shape is
   that stands for a word, and the words may themselves hold further indices — so table 0's entry $95 is
   `50 50 A4 98 95 50 00` and reads "  the ". The port used to drop those indices, so every field line
   was missing its words; the decoder now reads the table through itself.
+  **The operand's width is set per script, and the port assumes one width for all of them.** This is
+  the biggest gap in the interpreter. The cartridge reads an operand's width from the *running script's
+  own record* — `$C1:0FA3` (the handler for `$06`) reads the script's record at `$8958` and calls
+  `$C1:0F40` for the width before reading the operand, and `$C1:0026` (the routine the `$0F` opcode
+  calls) reads the flag at the script's position plus `$B4A8` to decide between one byte and two.
+  So a script whose operands are one byte and a script whose operands are two parse differently, and
+  the port — which reads a fixed width per opcode — drifts out of step on the second kind. That is
+  why the retail's own shop script ($C5:D389) reads its Buy/Sell choice and its item list correctly
+  but then stops before it can sell: the script's operands after the list are two bytes wide and the
+  port reads one. The per-script width table has not been found yet; the two places that hold it
+  ($8958 and the flag at $B4A8) are the places to look.
+  **The opcodes `$0E` and `$0F` are the port's own, and the cartridge's are something else.** The
+  cartridge's opcode table is the chain at `$C1:7D8D`, reached through the two earlier chains
+  (`$C1:7918` for `$01`–`$0A` and `$0D`, `$C1:79A5` for `$18`–`$28`) and their shared default at
+  `$C1:7C31`. It sends `$0E` to `$C1:7EC6` and `$0F` to `$C1:7EED`, and both of those **load a value
+  into the working register** — `$0E` reads its operand and copies the *register* it names, `$0F` calls
+  a routine and copies what it returns. The port instead reads a byte into the secondary register for
+  `$0E` and increments the secondary register for `$0F`, which is not what the cartridge does. The
+  opcodes are rare in the scripts (a handful of uses each), so nothing the player reads is wrong because
+  of it, but the register model they imply — the game's own variables, addressed by number — is not in
+  the port.
 - The battle engine: rolling HP cards, the retail backgrounds, the enemy sprites, the commands,
   rewards and defeat recovery.
 - The retail's own battle messages. The cartridge keeps a battle action table at $D5:7FE0, twelve
@@ -901,6 +922,12 @@ Ordered by how visible the difference is.
    the group 2, and the field's code only goes on to equip an item when the group is 2. The port reads that
    classifier now (`ItemTable.EquipGroupFor`), and the group's own members are exactly the wearable types
    the port already lists, so the rule the retail follows and the rule the port follows are the same rule.
+   **The retail's own "$1D $20" — does the item still have an effect — is now the port's.** The
+   dispatcher ($C9:7B6B) asks it before it says the "ate it" line, and the eat line's own tail asks it
+   again before it says the item was only taken out. The port had it as a no-op, and it read the item's
+   *effect kind* (byte 31) where the retail reads the item's own restore values (bytes 32 and 33): the
+   Cookie restores hit points and the Wet towel restores neither, so the retail says the Cookie was
+   eaten and the towel was only taken out.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*

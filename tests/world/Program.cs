@@ -597,6 +597,13 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"The Yo-yo's battle line was ${items.BattleUseScriptFor(49):X6}.");
     if (items.BattleUseScriptFor(50) != 0xC97E24)
         throw new InvalidOperationException($"The Slingshot's battle line was ${items.BattleUseScriptFor(50):X6}.");
+    // The retail's own "does the item still have an effect" ($1D $20): the Cookie restores hit points
+    // and the Wet towel restores neither, so the retail says the Cookie was eaten and the towel was
+    // only taken out.
+    if (!items.HasEffectForScript(88))
+        throw new InvalidOperationException("The retail says the Cookie has an effect of its own.");
+    if (items.HasEffectForScript(127))
+        throw new InvalidOperationException("The retail says the Wet towel has no effect of its own.");
     if (new ItemTable(rom).Read(37).Price != 150)
         throw new InvalidOperationException("The Stun gun's price was not the $150.");
     if (GameState.MoneyText(18) != "$0.18" || GameState.MoneyText(150) != "$1.50" || GameState.MoneyText(0) != "$0.00")
