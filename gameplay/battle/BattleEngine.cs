@@ -436,7 +436,8 @@ public sealed class BattleEngine
         var action = _actions.Read(actionId);
         if (action.MessageAddress == 0) return Array.Empty<string>();
         var message = TextScriptInterpreter.RunBattleMessage(_enemies.Rom, _state, action.MessageAddress,
-            enemy.Config.Name, enemy.Config.Gender, action.MessageIndex);
+            enemy.Config.Name, enemy.Config.Gender, action.MessageIndex,
+            actorGender: enemy.Config.Gender);
         // A message that names an item belongs to an enemy that takes one — the Mook steals and drinks
         // what it takes — and the port's enemies do not take an item, so that message is not shown.
         if (message.NamedItem) return Array.Empty<string>();
@@ -936,6 +937,12 @@ public sealed class BattleEngine
                 // The kind cuts across the types: the Minor league bat (item 20) and the Fried egg (item 89)
                 // are both of their own kind but not the same one, so the type does not decide the line.
                 // Only consume the item if it is actually usable and not a reusable Jeff tool.
+                //
+                // An item that has a script of its own in that table says it: the table is the retail's own
+                // answer to what an item says when it is used. The line therefore comes from the cartridge
+                // and not from the port's own choice of one — but the item's effect is still the port's own
+                // work, because the cartridge's script says the line and does not carry the effect out.
+                int ownScript = _items.UseScriptFor(itemId);
                 switch (item.Type)
                 {
                     case ItemTable.TypeFood:
@@ -976,7 +983,7 @@ public sealed class BattleEngine
                         // The retail's own table of the script each item runs when it is used ($D5:80FC) gives
                         // the condiments that go with a food a line of their own: the Tin of Cocoa's is
                         // $EF:8CAC, "@<name> knitted its brow!", and the Carton of cream's $EF:8CC7.
-                        int condimentScript = _items.UseScriptFor(itemId);
+                        int condimentScript = ownScript;
                         actor.Inventory[subChoice] = 0;
                         actionLines = RetailMessage(condimentScript != 0 ? condimentScript
                             : ItemTable.NothingHappenedMessageAddress, actor.Name,
@@ -987,21 +994,39 @@ public sealed class BattleEngine
                     case ItemTable.TypeBattleItemAlt:
                         if (!ItemTable.IsReusableBattleItem(item)) actor.Inventory[subChoice] = 0;
                         ApplyBattleItemEffect(actor, charIdx, item);
-                        actionLines = RetailMessage(UsedItemMessageAddress, actor.Name,
-                            workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
+                        // A battle item that has a script of its own in the retail's table says it, and the
+                        // rest are left to the retail's battle item-use dispatcher, which says the item was
+                        // used ($EF:8E27, "@<name> used the <item>!").
+                        actionLines = ownScript != 0
+                            ? RetailMessage(ownScript, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId)
+                            : RetailMessage(UsedItemMessageAddress, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     default:
                     {
-                        // The retail's own table of the script each item runs when it is used ($D5:80FC) gives
-                        // the items the port has no other use for a line of their own - the "Broken" items say
-                        // what they do ("@Ness started laughing hysterically!") - and the rest are left to the
-                        // retail's battle item-use dispatcher, which picks a line by the item's type.
-                        int itemScript = _items.UseScriptFor(itemId);
+                        // The items the port has no other use for keep their own line from the retail's table
+                        // - the "Broken" items say what they do ("@Ness started laughing hysterically!") -
+                        // and the rest are left to the retail's battle item-use dispatcher, which picks its
+                        // line by the item's own kind and never by its type.
+                        //
+                        // The guns and the charms have their own battle line in the same table, in the
+                        // records that start with $00: the Yo-yo says "@Ness fired the Yo-yo!", the
+                        // Slingshot "@Ness lashed out with the Slingshot!", and a charm says what it did
+                        // to the enemy. Without it they all said the generic "@Ness used the <item>!".
                         actor.Inventory[subChoice] = 0;
-                        actionLines = itemScript != 0
-                            ? RetailMessage(itemScript, actor.Name,
+                        int battleScript = _items.BattleUseScriptFor(itemId);
+                        if (ownScript != 0 || battleScript != 0)
+                        {
+                            int script = ownScript != 0 ? ownScript : battleScript;
+                            actionLines = RetailMessage(script, actor.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
+                            break;
+                        }
+                        actionLines = _items.LineFor(itemId) == ItemTable.DispatcherLine.Ate
+                            ? RetailMessage(ItemTable.EatMessageAddress, actor.Name,
                                 workingRegister: (uint)itemId, argumentRegister: (uint)itemId)
-                            : RetailMessage(ItemTable.CannotUseMessageAddress, actor.Name,
+                            : RetailMessage(ItemTable.TookItOutMessageAddress, actor.Name,
                                 workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     }

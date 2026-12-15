@@ -47,6 +47,15 @@ static bool HasVisiblePixels(byte[] rgba)
     if (interp.Compressed.Decode(2, 0x00) != "also")
         throw new InvalidOperationException($"Compressed table 2 [00] was '{interp.Compressed.Decode(2, 0x00)}', expected 'also'.");
 
+    // The cartridge's strings are not plain text: a byte below $50 is an index into the first table
+    // that stands for a word, and the words may hold further indices. Table 0's entry $95 is
+    // "50 50 A4 98 95 50 00" — two spaces, the words at $A4, $98 and $95, then a space — and it
+    // reads "  the ". The port used to drop those indices, so every field line was missing its words.
+    if (interp.Compressed.Decode(0, 0x95) != "  the ")
+        throw new InvalidOperationException($"Compressed table 0 [95] was '{interp.Compressed.Decode(0, 0x95)}', expected '  the '.");
+    if (interp.Compressed.Decode(2, 0xA2) != " use")
+        throw new InvalidOperationException($"Compressed table 2 [A2] was '{interp.Compressed.Decode(2, 0xA2)}', expected ' use'.");
+
     interp.Start(0xC843F6);
     for (int f = 0; f < 120 && interp.IsRunning; f++)
         interp.StepFrame(f % 15 == 14 ? EarthBoundGame.ButtonA : (ushort)0);
@@ -145,7 +154,7 @@ static bool HasVisiblePixels(byte[] rgba)
     {
         // Every screen the script shows, with the retail's own line breaks taken out, so that a message the
         // cartridge breaks over two lines is still one string.
-        List<string> AtmScript(int choice, int amount, GameState state)
+        List<string> AtmScript(int choice, int amount, GameState state, out int prompts)
         {
             var host = new AmountHost { Amount = (uint)amount };
             var interp = new TextScriptInterpreter(rom, state, host);
@@ -163,12 +172,23 @@ static bool HasVisiblePixels(byte[] rgba)
                 throw new InvalidOperationException("The retail ATM did not offer its transaction menu.");
             if (choice == 1) interp.StepFrame(EarthBoundGame.ButtonDown);
             interp.StepFrame(EarthBoundGame.ButtonA);
-            for (int f = 0; f < 600 && interp.IsRunning; f++)
+            // The number entry is a host-owned window: the script waits for it while it is open, and the
+            // player closes it when they have typed the amount. The retail's ATM asks for the amount of
+            // each transaction and asks again when the transaction is done, so the player types the amount
+            // once and then cancels the next one to leave the machine.
+            bool typed = false;
+            for (int f = 0; f < 900 && interp.IsRunning; f++)
             {
                 Record();
+                if (host.Open)
+                {
+                    if (!typed) { typed = true; host.Close(); }
+                    else host.Cancel();
+                }
                 interp.StepFrame(f % 8 == 0 ? EarthBoundGame.ButtonA : (ushort)0);
             }
             Record();
+            prompts = host.Prompts;
             return said;
         }
 
@@ -177,7 +197,16 @@ static bool HasVisiblePixels(byte[] rgba)
         var withdrawState = GameState.CreateNew(0, 0, 0, 0);
         withdrawState.BankMoney = 100_000;
         withdrawState.Money = 50_000;
-        var withdraw = AtmScript(0, 100, withdrawState);
+        var withdraw = AtmScript(0, 100, withdrawState, out var withdrawPrompts);
+        // The amount is asked for by the retail's own number-entry opcode, $18 $0A: the handler is
+        // $C1:AA18, which opens the engine's number entry with five digits. It is not $18 $05, which
+        // is the retail's own count adjustment ($C1:4509). The ATM's script holds the greeting, the
+        // withdrawal and the deposit as three messages, and the player is asked once for the amount of
+        // each transaction the script runs through.
+        if (withdrawPrompts < 1)
+            throw new InvalidOperationException($"The retail ATM asked for the amount {withdrawPrompts} times.");
+        if (!withdraw.Any(l => l.Contains("Pleaseentertheamountofyourwithdrawal.")))
+            throw new InvalidOperationException($"The retail ATM did not ask for the withdrawal: {string.Join(" / ", withdraw)}");
         if (!withdraw.Any(l => l.Contains("Youraccounthasbeendebited$100.")))
             throw new InvalidOperationException($"The retail ATM did not report the withdrawal: {string.Join(" / ", withdraw)}");
         if (!withdraw.Any(l => l.Contains("Pleasetakeyourcash.")))
@@ -188,7 +217,11 @@ static bool HasVisiblePixels(byte[] rgba)
         var depositState = GameState.CreateNew(0, 0, 0, 0);
         depositState.BankMoney = 100_000;
         depositState.Money = 50_000;
-        var deposit = AtmScript(1, 100, depositState);
+        var deposit = AtmScript(1, 100, depositState, out var depositPrompts);
+        if (depositPrompts < 1)
+            throw new InvalidOperationException($"The retail ATM asked for the amount {depositPrompts} times.");
+        if (!deposit.Any(l => l.Contains("Pleaseentertheamountofyourdeposit.")))
+            throw new InvalidOperationException($"The retail ATM did not ask for the deposit: {string.Join(" / ", deposit)}");
         if (!deposit.Any(l => l.Contains("Youraccountwillbecredited$100.")))
             throw new InvalidOperationException($"The retail ATM did not report the deposit: {string.Join(" / ", deposit)}");
         if (!deposit.Any(l => l.Contains("Thankyouverymuch.")))
@@ -320,6 +353,11 @@ static bool HasVisiblePixels(byte[] rgba)
     var attack = Retail(0xEF84B6, "Ness");
     if (!attack.Any(l => l.Contains("attacks")))
         throw new InvalidOperationException($"The attack message was '{string.Join(" / ", attack)}'.");
+    // The retail's own pronoun: the routine at $C7:E66E reads the character's gender with $1C $14 and
+    // switches on it with the table whose entries are "his", "her" and "such".
+    var pronoun = Retail(0xC7E66E, "Ness");
+    if (!pronoun.Any(l => l.Contains("his")))
+        throw new InvalidOperationException($"The retail's pronoun was '{string.Join(" / ", pronoun)}'.");
     var escape = Retail(0xEF84F3, "Ness");
     if (!escape.Any(l => l.Contains("tried to get away")) || !escape.Any(l => l.Contains("and did")))
         throw new InvalidOperationException($"The escape message was '{string.Join(" / ", escape)}'.");
@@ -350,6 +388,26 @@ static bool HasVisiblePixels(byte[] rgba)
     var couldNotUse = Retail(0xC77EB6, "Ness", argument: 127);
     if (!couldNotUse.Any(l => l.Contains("could not use")))
         throw new InvalidOperationException($"The could-not-use message was '{string.Join(" / ", couldNotUse)}'.");
+    // The retail's own lines for the Goods window: taking an item off a character ($C7:E5A1), a bag with
+    // no room ($C7:E51C and $C7:E56C), and a character who rearranges what they carry ($C7:E4FC).
+    var tookOff = Retail(0xC7E5A1, "Ness", argument: 88);
+    if (!tookOff.Any(l => l.Contains("took")) || !tookOff.Any(l => l.Contains("from")))
+        throw new InvalidOperationException($"The took-off message was '{string.Join(" / ", tookOff)}'.");
+    var bagFull = Retail(0xC7E51C, "Ness", argument: 88);
+    if (!bagFull.Any(l => l.Contains("too much stuff")))
+        throw new InvalidOperationException($"The bag-full message was '{string.Join(" / ", bagFull)}'.");
+    var noRoom = Retail(0xC7E56C, "Ness", subject: "Ness", argument: 88);
+    if (!noRoom.Any(l => l.Contains("no room")))
+        throw new InvalidOperationException($"The no-room message was '{string.Join(" / ", noRoom)}'.");
+    // The retail's own line for a character who is cured ($EF:6E80): "<name> much better!".
+    var cured = Retail(0xEF6E82, "Ness", subject: "Paula");
+    if (!cured.Any(l => l.Contains("Paula")) || !cured.Any(l => l.Contains("much better")))
+        throw new InvalidOperationException($"The cured message was '{string.Join(" / ", cured)}'.");
+    // The retail's own line for an item that cannot be used here ($C7:7EB7): "<name> tried to use the
+    // <item>. But <name> could not use the <item> very well."
+    var cannotUseItem = Retail(0xC77EB7, "Ness", working: 202, argument: 202);
+    if (!cannotUseItem.Any(l => l.Contains("could not use")) || !cannotUseItem.Any(l => l.Contains("Town map")))
+        throw new InvalidOperationException($"The cannot-use message was '{string.Join(" / ", cannotUseItem)}'.");
     var mirror = Retail(0xEF6A99, "Poo", subject: "Coil Snake");
     if (!mirror.Any(l => l.Contains("Yikes")) || !mirror.Any(l => l.Contains("turned into")) ||
         !mirror.Any(l => l.Contains("Coil Snake")))
@@ -364,6 +422,43 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!psiUse.Any(l => l.Contains("tried")))
         throw new InvalidOperationException($"The power message was '{string.Join(" / ", psiUse)}'.");
 
+    // The retail's own battle item-use dispatcher ($C9:7B6B): the rule it picks its line by, and the
+    // table of the script each item runs when it is used ($D5:80FC).
+    {
+        var items = new ItemTable(rom);
+
+        // The dispatcher's first test is $19 $21, which reads the item's *kind* out of the table at
+        // $D7:B200 and leaves 1 in the working register when the kind is 2 and 0 otherwise. The dispatcher
+        // then tests that register with $0B $02, and a register that can only be 0 or 1 never matches 2 —
+        // so the drink line at $C9:7C30 is unreachable and the kind never decides the line.
+        //
+        // The kind is not the type: the Minor league bat (item 20) and the cracked bat (item 22) are both
+        // of type $10, but their kinds are 2 and 0.
+        if (items.Read(20).Type != items.Read(22).Type)
+            throw new InvalidOperationException("The Minor league bat and the cracked bat are both of type $10.");
+        if (items.KindFor(20) != 2 || items.KindFor(22) != 0)
+            throw new InvalidOperationException($"The kinds are {items.KindFor(20)} and {items.KindFor(22)}, not 2 and 0.");
+
+        // The dispatcher's third test is $1D $20, which asks whether the item still has an effect of its
+        // own. So the line is the "ate it" one when it has and the "took it out" one when it does not.
+        var tookItOut = Retail(0xC97B8B, "Ness", argument: 22);
+        if (!tookItOut.Any(l => l.Contains("took")) || !tookItOut.Any(l => l.Contains("out")))
+            throw new InvalidOperationException($"The took-it-out message was '{string.Join(" / ", tookItOut)}'.");
+
+        // The table of the script each item runs when it is used ($D5:80FC) names the retail's battle
+        // item-use dispatcher for the items the dispatcher handles, and a script of its own for the rest.
+        if (items.UseScriptFor(20) != 0)
+            throw new InvalidOperationException("The Minor league bat is left to the retail's dispatcher.");
+        if (items.UseScriptFor(4) == 0)
+            throw new InvalidOperationException("The Broken machine has a line of its own.");
+
+        // The retail's own line for an item that has a script of its own comes out of that script.
+        var broken = Retail(items.UseScriptFor(4), "Ness", argument: 4);
+        if (!broken.Any(l => l.Contains("smile")))
+            throw new InvalidOperationException($"The Broken machine's line was '{string.Join(" / ", broken)}'.");
+
+        Console.WriteLine("retail item-use dispatcher: the kind is not the type, the drink line is unreachable,\nand the table of each item's own use script names the line OK");
+    }
 
     Console.WriteLine("retail battle messages: Mook, Armored Frog, Worm and Starman actions, and the standard\nattack, guard, escape, prayer, item and spy messages OK");
 }
@@ -495,6 +590,13 @@ static bool HasVisiblePixels(byte[] rgba)
     // becomes money.
     if (new ItemTable(rom).Read(17).Price != 18)
         throw new InvalidOperationException("The Cracked bat's price was not the $18 the shop list shows.");
+    // The retail's own battle line for an item that has one of its own: the Yo-yo says "@Ness fired the
+    // Yo-yo!" and the Slingshot "@Ness lashed out with the Slingshot!". The cartridge's table of what each
+    // item says when it is used ($D5:80FC) keeps those in the records that start with $00.
+    if (items.BattleUseScriptFor(49) != 0xC97DF5)
+        throw new InvalidOperationException($"The Yo-yo's battle line was ${items.BattleUseScriptFor(49):X6}.");
+    if (items.BattleUseScriptFor(50) != 0xC97E24)
+        throw new InvalidOperationException($"The Slingshot's battle line was ${items.BattleUseScriptFor(50):X6}.");
     if (new ItemTable(rom).Read(37).Price != 150)
         throw new InvalidOperationException("The Stun gun's price was not the $150.");
     if (GameState.MoneyText(18) != "$0.18" || GameState.MoneyText(150) != "$1.50" || GameState.MoneyText(0) != "$0.00")
@@ -1375,19 +1477,6 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!state.Leader.Inventory.Contains((byte)shopItem))
         throw new InvalidOperationException($"The shop script did not put item {shopItem} in the bag.");
 
-    // Test AtmMenu: withdraw $10 from a $200 bank balance, then close. The money is in cents, the way the
-    // cartridge holds it, so the amounts here are cents too.
-    state.BankMoney = 20_000;
-    state.Money = 10_000;
-    session.OpenAtm();
-    Step(1, pressed: EarthBoundGame.ButtonA); // Withdraw
-    Step(1, pressed: EarthBoundGame.ButtonA); // $10
-    Step(1, pressed: EarthBoundGame.ButtonA); // dismiss feedback
-    Step(1, pressed: EarthBoundGame.ButtonB); // back to root
-    Step(1, pressed: EarthBoundGame.ButtonB); // close ATM
-    if (state.BankMoney != 19_000 || state.Money != 11_000 || session.AtmMenu.IsOpen)
-        throw new InvalidOperationException($"ATM withdraw failed: bank={state.BankMoney}, cash={state.Money}");
-
     // Test PhoneMenu (calling Dad saves to slot 0 and runs Dad's retail phone script $C6:3229).
     session.OpenPhone();
     Step(1, pressed: EarthBoundGame.ButtonA); // call Dad
@@ -1841,8 +1930,8 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-shop.rgba"), game.Display.Video.Render().Pixels);
         Step(1, pressed: EarthBoundGame.ButtonB); // close the list
-        // Capture ATM menu, Phone directory, and Town Map overlay!
-        session.AtmMenu.Open();
+        // Capture the ATM (the cartridge's own script, $C6:2D30), Phone directory, and Town Map overlay!
+        session.RunTextScript(0xC62D30); // the retail's ATM script
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-atm.rgba"), game.Display.Video.Render().Pixels);
         Step(1, pressed: EarthBoundGame.ButtonB);
@@ -2472,9 +2561,34 @@ sealed class AmountHost : ITextScriptHost
     public uint Amount;
     public int Prompts;
     public TextScriptInterpreter? Interpreter;
+
+    /// <summary>
+    /// True while the number entry is open, the way the retail's own host is: the interpreter's loop
+    /// stops while a host-owned window is up, so the opcode that opened it is not run again.
+    /// </summary>
+    public bool Open { get; private set; }
+
     public void OpenAmountPrompt()
     {
         Prompts++;
+        Open = true;
         if (Interpreter != null) Interpreter.SetWindowResult(Amount);
     }
+
+    bool ITextScriptHost.IsAmountPromptOpen() => Open;
+
+    /// <summary>The player closes the number entry; the script carries on from where it stopped.</summary>
+    public void Close() => Open = false;
+
+    /// <summary>
+    /// The player cancels the number entry: the amount is nothing, and the retail's own scripts read the
+    /// zero as "the player did not type an amount" and say so.
+    /// </summary>
+    public void Cancel()
+    {
+        Open = false;
+        if (Interpreter != null) Interpreter.SetWindowResult(0);
+    }
+
+    bool ITextScriptHost.IsBlockingUiOpen() => Open;
 }

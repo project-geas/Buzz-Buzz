@@ -88,15 +88,67 @@ public sealed class ItemTable
     // ($C7:7E12, "@Ness equipped the <item> instead.") and the one for an item that cannot be used ($C7:7EB7,
     // "@Ness tried to use the <item>, but <name> could not use the <item> very well.").
     public const int EatMessageAddress = 0xC97BAB;
+
+    /// <summary>
+    /// The retail's own line for an item that is taken out and has nothing to do ($C9:7B8B, the fall-through
+    /// of the retail's battle item-use dispatcher): "@&lt;name&gt; took the &lt;item&gt; out and …".
+    /// </summary>
+    public const int TookItOutMessageAddress = 0xC97B8B;
+
     public const int DrinkMessageAddress = 0xC97C5F;
     public const int UseOnMessageAddress = 0xC97C06;
     public const int NothingHappenedMessageAddress = 0xC77DD2;
+
+    /// <summary>
+    /// The retail's own line for a character who is cured ($EF:6E80): "&lt;name&gt; much better!".
+    /// </summary>
+    public const int CuredMessageAddress = 0xEF6E82;
     public const int EquippedMessageAddress = 0xC77E12;
+    /// <summary>
+    /// The retail's own line for an item that cannot be used here ($C7:7EB7): "@&lt;name&gt; tried to use
+    /// the &lt;item&gt;. But &lt;name&gt; could not use the &lt;item&gt; very well."
+    /// </summary>
     public const int CannotUseMessageAddress = 0xC77EB7;
+
+    /// <summary>
+    /// The retail's own line for an item that must not be thrown away ($C7:C60B): "@You shouldn't throw
+    /// the &lt;item&gt; away."
+    /// </summary>
+    public const int CannotDropMessageAddress = 0xC7C60B;
+
+    /// <summary>
+    /// The retail's own line for an item that only the leader may carry ($C7:C6C9): "@&lt;name&gt; is the only
+    /// one who should carry the &lt;item&gt;."
+    /// </summary>
+    public const int CannotGiveMessageAddress = 0xC7C6C9;
 
     // The cartridge's own line for an item that was not meant for the character who tried to wear it
     // ($C7:7E86): "@Ness tried to equip the <item>. But <item> wasn't meant for Ness."
     public const int NotMeantForMessageAddress = 0xC77E86;
+
+    /// <summary>
+    /// The retail's own line for an item taken off a character ($C7:E5A1): "@Ness took the &lt;item&gt; from
+    /// Ness's stuff." It is the retail's line for the Goods window's remove action.
+    /// </summary>
+    public const int TookOffMessageAddress = 0xC7E5A1;
+
+    /// <summary>
+    /// The retail's own line for an item that will not fit in the bag ($C7:E51C): "@Ness tried to take the
+    /// &lt;item&gt; from Ness's stuff, but he was already carrying too much stuff."
+    /// </summary>
+    public const int BagFullMessageAddress = 0xC7E51C;
+
+    /// <summary>
+    /// The retail's own line for an item put into a bag that has no room ($C7:E56C): "@Ness tried to add
+    /// Ness's &lt;item&gt; to Ness's stuff, but there was no room for it."
+    /// </summary>
+    public const int NoRoomMessageAddress = 0xC7E56C;
+
+    /// <summary>
+    /// The retail's own line for a character who rearranges what they carry ($C7:E4FC): "rearranged Ness's
+    /// items and the &lt;item&gt; moved."
+    /// </summary>
+    public const int RearrangedMessageAddress = 0xC7E4FC;
 
     /// <summary>
     /// The retail's own table of the script each item runs when it is used ($D5:80FC): twelve-byte records of
@@ -144,6 +196,62 @@ public sealed class ItemTable
     }
 
     /// <summary>
+    /// The line the retail's own battle item-use dispatcher (<see cref="BattleItemUseDispatcherAddress"/>)
+    /// picks for an item. The dispatcher is a cartridge script (<c>$C9:7B6B</c>), not native code, and it
+    /// makes three tests before it says a word:
+    ///
+    /// <list type="bullet">
+    /// <item><c>$19 $21 $00</c> reads the item's <em>kind</em> out of the table at <c>$D7:B200</c> and leaves
+    /// <c>1</c> in the working register when the kind is 2 and <c>0</c> otherwise (<c>$C1:80D7</c>: it reads
+    /// the word, keeps its low three bits, and compares the result with 2). The dispatcher then tests that
+    /// register with <c>$0B $02</c> — and a register that can only be 0 or 1 never matches 2, so the drink
+    /// line at <c>$C9:7C30</c> is <em>unreachable</em>.</item>
+    /// <item><c>$19 $25 $00</c> is the second test, and it is the price lookup rather than a branch on the
+    /// item: its operand <c>$00</c> goes to <c>$C1:4EF8</c>, which reads the item row's price (bytes 26 and
+    /// 27) into the working register.</item>
+    /// <item><c>$1D $20</c> asks whether the item still has an effect, and the condition it leaves says
+    /// so.</item>
+    /// </list>
+    ///
+    /// So the dispatcher says the "ate it" line when the item still has an effect and the "took it out"
+    /// line when it does not, and it never says the drink line.
+    /// </summary>
+    public enum DispatcherLine
+    {
+        /// <summary>The fall-through at $C9:7B8B: "@&lt;name&gt; took the &lt;item&gt; out and …".</summary>
+        TookItOut,
+
+        /// <summary>$C9:7BAB: "@&lt;name&gt; ate the &lt;item&gt;."</summary>
+        Ate,
+
+        /// <summary>$C9:7BC4: "@&lt;name&gt; took the &lt;item&gt;, used it on &lt;target&gt; and &lt;name&gt; ate it."</summary>
+        UsedItOn,
+
+        /// <summary>$C9:7C30: "@&lt;name&gt; took the &lt;item&gt; and &lt;name&gt; drank it."</summary>
+        Drank,
+    }
+
+    /// <summary>
+    /// The line the retail's battle item-use dispatcher picks for <paramref name="itemId"/>, decided the way
+    /// the retail decides it. The kind the dispatcher reads is the item's own kind and not its type: the
+    /// Minor league bat (item 20) and the cracked bat (item 22) are both of type <c>$10</c>, but their kinds
+    /// are 2 and 0, so the type cannot be what decides the line.
+    /// </summary>
+    public DispatcherLine LineFor(int itemId) =>
+        HasEffect(itemId) ? DispatcherLine.Ate : DispatcherLine.TookItOut;
+
+    /// <summary>
+    /// Whether the item still has an effect of its own — the question the retail's dispatcher asks with
+    /// <c>$1D $20</c> before it says the "ate it" line. The retail reads the item's effect data out of the
+    /// cartridge's own tables; the port reads the item row's effect byte and its strength.
+    /// </summary>
+    private bool HasEffect(int itemId)
+    {
+        var item = Read(itemId);
+        return item.Strength != EffectNone;
+    }
+
+    /// <summary>
     /// The script the retail runs when <paramref name="itemId"/> is used, or 0 when the item has none of its own
     /// and the retail runs <see cref="BattleItemUseDispatcherAddress"/> instead.
     /// </summary>
@@ -157,9 +265,33 @@ public sealed class ItemTable
         return script == BattleItemUseDispatcherAddress ? 0 : script;
     }
 
+    /// <summary>
+    /// The line the retail says when <paramref name="itemId"/> is used **in a battle**, or 0 when the item
+    /// has no line of its own and the retail's own generic battle line is used instead.
+    ///
+    /// The retail's table of what each item says when it is used ($D5:80FC, twelve bytes an entry) holds
+    /// two kinds of record, told apart by the first byte: a record that starts with $01 is the item's line
+    /// wherever it is used, and a record that starts with $00 is the item's line **in a battle** — the Yo-yo
+    /// says "@Ness fired the Yo-yo!", the Slingshot "@Ness lashed out with the Slingshot!", and the
+    /// charms say what they did to the enemy. The port read only the first kind, so every one of those
+    /// items said the generic "@Ness used the <item>!" instead.
+    /// </summary>
+    public int BattleUseScriptFor(int itemId)
+    {
+        int index = itemId - UseScriptFirstItem;
+        if (index < 0) return 0;
+        var entry = _rom.From(UseScriptTableBase + index * UseScriptStride);
+        if (entry[0] != 0x00) return 0;
+        int script = entry[4] | (entry[5] << 8) | (entry[6] << 16);
+        return script == BattleItemUseDispatcherAddress ? 0 : script;
+    }
+
     // The retail's own label for a list with nothing in it, at $C4:5C78: "(Nothing)". The string the cartridge
     // holds there runs on into the word "None" that follows it, so the label is the first nine bytes of it.
     public const int EmptyListText = 0xC45C78, EmptyListLength = 9;
+
+    // The retail's own label for a slot with nothing in it, right after the "(Nothing)" above: "None".
+    public const int EmptySlotText = 0xC45C82, EmptySlotLength = 4;
 
     // The retail says, in byte 28 of the item's row, which of the party members may use the item: one bit
     // for each of the four characters and bit $80 for the items that may also be used on another member.
@@ -315,9 +447,21 @@ public sealed class ItemTable
         return new string(characters);
     }
 
+    /// <summary>
+    /// The retail's own label for a slot with nothing in it: "None", read from $C4:5C82, right after the
+    /// "(Nothing)" of an empty list at $C4:5C78.
+    /// </summary>
+    public string EmptySlotName()
+    {
+        var bytes = _rom.From(EmptySlotText);
+        var characters = new char[EmptySlotLength];
+        for (int i = 0; i < EmptySlotLength; i++) characters[i] = (char)(bytes[i] - 0x30);
+        return new string(characters);
+    }
+
     public ItemConfig Read(int itemId)
     {
-        if (itemId <= 0 || itemId >= Count) return new ItemConfig(0, "(None)", 0xFF, 0, 0, 0, 0, 0, 0);
+        if (itemId <= 0 || itemId >= Count) return new ItemConfig(0, EmptySlotName(), 0xFF, 0, 0, 0, 0, 0, 0);
         var e = _rom.From(TableBase + itemId * Stride);
         var sb = new StringBuilder(25);
         for (int i = 0; i < 25; i++)

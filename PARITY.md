@@ -235,7 +235,11 @@ between two things on the same screen); no absolute colour and no glyph shape is
 - The overworld map decoder and renderer (32×80 sectors, 256×320 10-bit metatiles, HAL-compressed
   tilesets and arrangements, animated tiles, 8×8 collision) and the sector music.
 - The text/event control-code interpreter, the three compressed text dictionaries ($C8:CDED,
-  $C8:D1ED, $C8:D5ED) and the event flags.
+  $C8:D1ED, $C8:D5ED) and the event flags. The dictionaries are not plain strings: a byte of $50 or
+  more is a character (the byte less $50) and a byte below $50 is an **index into the first table**
+  that stands for a word, and the words may themselves hold further indices — so table 0's entry $95 is
+  `50 50 A4 98 95 50 00` and reads "  the ". The port used to drop those indices, so every field line
+  was missing its words; the decoder now reads the table through itself.
 - The battle engine: rolling HP cards, the retail backgrounds, the enemy sprites, the commands,
   rewards and defeat recovery.
 - The retail's own battle messages. The cartridge keeps a battle action table at $D5:7FE0, twelve
@@ -253,6 +257,13 @@ between two things on the same screen); no absolute colour and no glyph shape is
   $1C $0D, the name of the character a line is about from $1C $0E, and the script says how many are with
   the enemy by switching on the number of them — "and its cohort" for two and "and its cohorts" for three
   or more.
+  **The party's own pronoun is now the retail's too.** The retail reads a character's gender with `$1C $14`
+  — the same handler as `$1D $14` ($C1:7E95) — as its own three-way code: one is "he", two is "she" and
+  three is "it". The operand says whose gender: one is the character the line is about and two is the
+  enemy that is acting, whose own code is byte 26 of its row. The retail switches on the code with the
+  table at `$C7:E66E`, whose entries are the words "his", "her" and "such", so the escape message's
+  routine now says "his" where it used to fall out of the script. The four party members are Ness (he),
+  Paula (she), Jeff (he) and Poo (it).
   The cartridge keeps the battle's other, standard messages next to those, and the port uses them too: the
   party's own attack line ($EF:84B6) is "@Ness attacks!", the line for getting away ($EF:84F3) is "@Ness
   tried to get away, / @and did!" and the line for failing to ($EF:8511) is "@Ness tried to get away, /
@@ -786,7 +797,7 @@ Ordered by how visible the difference is.
    onwards); the port restarts the attract instead.
 10. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
-   rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
+   rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the Goods window's own lines are the cartridge's now too: taking an item off a character is $C7:E5A1, "@Ness took the <item> from Ness's stuff.", a bag with no room is $C7:E51C, "@Ness tried to take the <item> from Ness's stuff, but he was already carrying too much stuff.", and a give that has nowhere to go is $C7:E56C, "@Ness tried to add Ness's <item> to Ness's stuff, but there was no room for it." — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
    ($C8:FAAA) when a power has too few points. The items that have a line of their own now say it too: the
    retail's own table of the script each item runs when it is used (**$D5:80FC**, twelve-byte records of
@@ -795,12 +806,20 @@ Ordered by how visible the difference is.
    the Broken machine's $EF:8109, "@<name> flashed a menacing smile!" — in the field and in a battle alike, and
    the condiments that go with a food have theirs (the Tin of Cocoa's is $EF:8CAC and the Carton of cream's
    $EF:8CC7); the rest go through the retail's battle item-use dispatcher, which picks a line by the item's
-   type. What is left of the port's own wording is: "Your bag is
-   full!", "Nothing equipped there.", "Unequipped <item>.", "Sound
-   Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
+   type. What is left of the port's own wording is: "Sound
+   Stone (0/8): ...", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
-   "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the Town Map here." and
-   "THE END?"; retail's screens carry different text. The empty goods list is the cartridge's own: the label at
+   "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)" and
+   "THE END?"; retail's screens carry different text. The Equip page's own labels are the cartridge's now
+   too: the table at $C4:5C2E holds "Weapon", "Body", "Arms" and "Other" for the four slots, and the
+   "None" of an empty slot is at $C4:5C82, right after the "(Nothing)" of an empty list at $C4:5C78. A
+   character who is cured is the cartridge's own line too ($EF:6E82): "<name> much better!". An item that
+   must not be thrown away is the cartridge's line as well ($C7:C60B): "@You shouldn't throw the <item>
+   away." An item that only the leader may carry is the cartridge's line too ($C7:C6C9): "@<name> is the
+   only one who should carry the <item>." An item that
+   cannot be used where the player stands is the cartridge's line as well ($C7:7EB7): "<name> tried to use
+   the <item>. But <name> could not use the <item> very well." — which is what the Town Map says when
+   there is no town to map. The empty goods list is the cartridge's own: the label at
    $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list. The shop's own
    wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
    the buying and says every line the player reads ("I'm sorry, but you don't have enough money.",
@@ -882,6 +901,15 @@ Ordered by how visible the difference is.
    the group 2, and the field's code only goes on to equip an item when the group is 2. The port reads that
    classifier now (`ItemTable.EquipGroupFor`), and the group's own members are exactly the wearable types
    the port already lists, so the rule the retail follows and the rule the port follows are the same rule.
+   **The table of what each item says when it is used holds two kinds of record, and the port read one.**
+   The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
+   the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
+   in the records that start with $00: the Yo-yo says "@Ness fired the Yo-yo!" ($C9:7DF5), the Slingshot
+   "@Ness lashed out with the Slingshot!" ($C9:7E24), the Spectrum beam "@Ness used the Spectrum beam!"
+   ($EF:8E3C), and the charms say what they did to the enemy ("@Ness used the Travel charm! @Then,
+   something sticky stuck to the enemy!", $C9:7D75). The port read only the first kind, so every one of
+   those items said the generic "@Ness used the <item>!" instead; `ItemTable.BattleUseScriptFor` now reads
+   the second.
    What is still open is the script index 20 itself: the four refusal scripts ($C7:7E12, $C7:7E34,
    $C7:7E86 and $C7:7EB7) are reached by falling through from the script above them, and none of them is
    named by a call or a jump anywhere in the cartridge, so the choice among them is still the port's own.
@@ -916,6 +944,32 @@ Ordered by how visible the difference is.
    the type cannot be what decides the line, and the port, which branches on the type, cannot be choosing the
    retail's line. The dispatcher is a **script** and not native code: `$C9:7B6B` is the item's own script, and
    the cartridge's own words for it are the four the port already has.
+   **The dispatcher's branch rule is now read in full.** The script is eleven opcodes long:
+   `$19 $1F` opens the item's choice menu, `$1B $04` swaps the registers, `$19 $21 $00` reads the item's kind,
+   `$0B $02` tests it, `$1B $03` jumps when the test holds, and so on. The two tests it makes are **both
+   unable to pick the line the port thought they picked**:
+   - `$19 $21` is the kind lookup, and it leaves **1** in the working register when the kind is 2 and **0**
+     otherwise (`$C1:80D7` compares the kind with 2 and sets the register to 1 when they are equal). The
+     dispatcher then tests that register with `$0B $02` — and a register that can only be 0 or 1 **never
+     matches 2**, so the drink line at `$C9:7C30` is **dead code** and the kind never decides the line.
+   - `$19 $25 $00` is not a branch on the item at all: it is the **price lookup**. Its operand `$00` goes to
+     `$C1:4EF8`, which reads the item row's price (bytes 26 and 27) into the working register; the operand
+     `$01` (`$C1:4F33`) reads the same byte halved, which is the shop's sell price, and the operand `$02`
+     (`$C1:7058`) is a different handler altogether.
+   What is left is the third test, `$1D $20`, which asks whether the item still has an effect of its own
+   (`$C1:80A2`: it reads the item's effect data out of the cartridge's own tables, compares it, and leaves
+   the condition saying whether there is one). So the dispatcher says the **"ate it"** line (`$C9:7BAB`)
+   when the item still has an effect and the **"took it out"** line (the fall-through at `$C9:7B8B`) when it
+   does not — and it never says the drink line. The port now decides the line this way
+   (`ItemTable.LineFor`), and an item that has a script of its own in the use-script table ($D5:80FC) says
+   it instead — that table is the retail's own answer to what an item says when it is used, so the battle's
+   line now comes out of the cartridge and not out of the port's own choice.
+   The retail's `$19` family is now read whole, which is what let the branch rule be settled: the family is
+   dispatched by a table of twenty-five handlers at `$C1:800C` (the sub-opcodes `$00` to `$18`), then by a
+   compare chain at `$C1:7FC0` (`$19` to `$25`), and a sub-opcode outside both falls to the default at
+   `$C1:811A`, whose **operand** selects one of fifteen more handlers. So `$19 $25` is two opcodes: the
+   sub-opcode `$25` and an operand byte, and the operand is what says *which* handler runs — which is why
+   `$19 $25 $00` is the price lookup and `$19 $25 $01` the shop's sell price.
 17. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
@@ -968,6 +1022,29 @@ Ordered by how visible the difference is.
    own menu of what to do — the recording's ATM opens the cartridge's own script ($C6:2D30), while the port's
    overworld ATM opens a simplified menu of its own with fixed amounts — and the storage's dialogue is not in
    the cartridge at all: "Dad's House" is only a place name there ($D5:7AEC).
+   **The ATM's own money checks are now the retail's.** The ATM runs the cartridge's own script
+   ($C6:2D30, the entity's TPT 1375), which holds the greeting, the withdrawal and the deposit as three
+   messages, and the port's own `AtmMenu` is unreachable — the retail's ATM opens no menu of its own.
+   Reading that script turned up three things the port had wrong:
+   - The **number entry is `$18 $0A`, not `$18 $05`**. The retail's handler is `$C1:AA18`, which opens the
+     engine's number entry with five digits; `$18 $05` is the retail's own count adjustment
+     (`$C1:4509`). The number entry leaves the amount in **both** the working and the argument
+     registers (`$C1:AA84` ends with `LDA #$A778 : STA $0E` and `LDA #$00C1 : STA $10`), which is what
+     the ATM's own scripts read.
+   - **`$1D $14` and `$1D $17` each come in two forms**, told apart by the operand: a *price* (the
+     operand is zero and the amount is in the register) is compared against the cash or the balance, and
+     a *cap* (the operand is a literal — the ATM's $99,999 and $100,000 carry limits, its $9,999,999
+     deposit cap) is compared the other way round. The cartridge's own lines settle which is which:
+     "Without any money, I cannot sell to you.." ($C5:70DB) and "You are not allowed to carry more than
+     $99,999." ($C6:2F72).
+   - The ATM's withdrawal therefore now says "Your account currently shows a balance of $1000.",
+     "Please enter the amount of your withdrawal.", "Your account has been debited $100." and
+     "Please take your cash." — the cartridge's own words, in the cartridge's own order — and the
+     deposit says "Please enter the amount of your deposit.", "Your account will be credited $100."
+     and "Thank you very much." The port's own `AtmMenu` is gone: the retail's ATM opens no menu of
+     its own, and the port's was unreachable. The amount the money opcodes move is the "current
+     amount" the retail keeps at $97BB, and its `$1C $0A` prints that, so the credit line shows the
+     amount the deposit moved.
 
 
 20. **The retail's PSI screens are the port's now, and the mark that was unexplained is the level's

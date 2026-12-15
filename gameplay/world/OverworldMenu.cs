@@ -23,6 +23,15 @@ public sealed class OverworldMenu
     // Retail "None" label for unequipping ($C4:5C82, right after "(Nothing)" at $C4:5C78).
     private const int EquipNoneText = 0xC45C82, EquipNoneLength = 4;
 
+    // The retail's own labels for the four equipment slots, in the cartridge's own table at $C4:5C2E:
+    // "Weapon", "Body", "Arms" and "Other", each six bytes of padding and then the name.
+    private const int EquipSlotLabelBase = 0xC45C2E, EquipSlotLabelStride = 0x0F;
+    private static readonly int[] EquipSlotLabelLengths = { 6, 4, 4, 5 };
+
+    // The cartridge's own names for the two statistics, from the status template at $EF:A414 and $EF:A420.
+    private const int OffenseLabelText = 0xEFA414, OffenseLabelLength = 8;
+    private const int DefenseLabelText = 0xEFA420, DefenseLabelLength = 8;
+
     // The retail command names, in ten-byte slots at $EF:A37A: Talk to, Goods, PSI, Equip, Check and Status.
     // The command window's two columns show them as Talk to / PSI / Check down the left and Goods / Equip /
     // Status down the right.
@@ -151,7 +160,23 @@ public sealed class OverworldMenu
         for (int i = 0; i < GoodsActionCount; i++)
             _goodsActions[i] = RetailName(rom, GoodsActionNames + i * GoodsActionNameLength, GoodsActionNameLength);
         _equipNoneLabel = RetailName(rom, EquipNoneText, EquipNoneLength);
+        // The retail's own labels for the four equipment slots, in the cartridge's own table at $C4:5C2E:
+        // "Weapon", "Body", "Arms" and "Other". Each is six bytes of padding and then the name.
+        for (int i = 0; i < EquipSlotLabels.Length; i++)
+            EquipSlotLabels[i] = RetailName(rom, EquipSlotLabelBase + i * EquipSlotLabelStride,
+                EquipSlotLabelLengths[i]);
+        _offenseLabel = RetailName(rom, OffenseLabelText, OffenseLabelLength);
+        _defenseLabel = RetailName(rom, DefenseLabelText, DefenseLabelLength);
     }
+
+    /// <summary>The cartridge's own name for the offense statistic, read from the status template.</summary>
+    private readonly string _offenseLabel;
+
+    /// <summary>The cartridge's own name for the defense statistic, read from the status template.</summary>
+    private readonly string _defenseLabel;
+
+    /// <summary>The retail's own names for the four equipment slots: Weapon, Body, Arms and Other.</summary>
+    public string[] EquipSlotLabels { get; } = new string[4];
 
     /// <summary>One of the retail strings the cartridge holds at <paramref name="address"/>, read as ASCII + $30.</summary>
     private static string RetailName(CartridgeRom rom, int address, int length)
@@ -553,7 +578,8 @@ public sealed class OverworldMenu
                     }
                 }
                 var labelTarget = psi.Effect.Target == PsiTarget.AllAllies ? member : selectedTarget;
-                _feedback = $"{labelTarget.Name} feels much better!";
+                // The retail's own line for a character who is cured ($EF:6E80).
+                ShowCharacterMessage(labelTarget, ItemTable.CuredMessageAddress);
                 break;
             }
             case PsiEffectKind.Overworld:
@@ -717,16 +743,23 @@ public sealed class OverworldMenu
             2 => leader.EquippedArms,
             _ => leader.EquippedOther,
         };
-        if (equipped == 0) { _feedback = "Nothing equipped there."; return; }
+        // A slot with nothing in it has nothing to take off, and the retail's page says so with the slot's own
+        // label ("None"), so there is nothing to say here either.
+        if (equipped == 0) return;
         int empty = Array.IndexOf(leader.Inventory, (byte)0);
-        if (empty < 0) { _feedback = "Your bag is full!"; return; }
+        // The retail's own lines: the bag is full, the item is taken off the character.
+        if (empty < 0)
+        {
+            ShowItemMessage(leader, equipped, ItemTable.BagFullMessageAddress);
+            return;
+        }
 
         leader.Inventory[empty] = equipped;
         if (slotIndex == 0) leader.EquippedWeapon = 0;
         else if (slotIndex == 1) leader.EquippedBody = 0;
         else if (slotIndex == 2) leader.EquippedArms = 0;
         else leader.EquippedOther = 0;
-        _feedback = $"Unequipped {_items.Read(equipped).Name}.";
+        ShowItemMessage(leader, equipped, ItemTable.TookOffMessageAddress);
     }
 
     private void Redraw()
@@ -803,12 +836,13 @@ public sealed class OverworldMenu
             case Page.Equip:
             {
                 var viewed = ViewedMember();
+                // The retail's own names for the four slots, read from the cartridge's own table.
                 _window.DrawDialogue(new[]
                 {
-                    $"{viewed.Name} Weapons: " + _items.Read(viewed.EquippedWeapon).Name,
-                    "Body: " + _items.Read(viewed.EquippedBody).Name,
-                    "Arms: " + _items.Read(viewed.EquippedArms).Name,
-                    "Others: " + _items.Read(viewed.EquippedOther).Name,
+                    $"{viewed.Name} " + EquipSlotLabels[0] + ": " + _items.Read(viewed.EquippedWeapon).Name,
+                    EquipSlotLabels[1] + ": " + _items.Read(viewed.EquippedBody).Name,
+                    EquipSlotLabels[2] + ": " + _items.Read(viewed.EquippedArms).Name,
+                    EquipSlotLabels[3] + ": " + _items.Read(viewed.EquippedOther).Name,
                 }, cursorLine: _subCursor);
                 break;
             }
@@ -825,7 +859,11 @@ public sealed class OverworldMenu
                 int newStr = cur < candidates.Count ? viewed.EquipPrimaryStat(_items.Read(viewed.Inventory[candidates[cur]])) : 0;
                 int newOff = _equipSlot == 0 ? oldOff - curStr + newStr : oldOff;
                 int newDef = _equipSlot != 0 ? oldDef - curStr + newStr : oldDef;
-                string preview = _equipSlot == 0 ? $"Offense {oldOff}->{newOff}" : $"Defense {oldDef}->{newDef}";
+                // The cartridge's own names for the two statistics, from the status template ($EF:A414 and
+                // $EF:A420), so the preview says what the retail's own status screen says.
+                string preview = _equipSlot == 0
+                    ? $"{_offenseLabel} {oldOff}->{newOff}"
+                    : $"{_defenseLabel} {oldDef}->{newDef}";
 
                 int start = Math.Clamp(cur - 1, 0, Math.Max(0, total - 3));
                 int count = Math.Min(3, total - start);
@@ -1009,6 +1047,18 @@ public sealed class OverworldMenu
     /// item that cannot be used ($C7:7EB7). The item's id travels in the argument register, the way the
     /// cartridge's own scripts read it, and $1C $0D prints the name of the character using the item.
     /// </summary>
+    /// <summary>
+    /// Runs one of the retail's own scripts that names only a character — the cure line ($EF:6E80) says
+    /// "&lt;name&gt; much better!" with the character's own name and nothing else.
+    /// </summary>
+    private void ShowCharacterMessage(CharacterState holder, int messageAddress)
+    {
+        Close();
+        _scripts.Start(messageAddress);
+        _scripts.ActorName = holder.Name;
+        _scripts.SubjectName = holder.Name;
+    }
+
     private void ShowItemMessage(CharacterState holder, int itemId, int messageAddress, CharacterState? target = null)
     {
         var leader = holder;
@@ -1048,7 +1098,8 @@ public sealed class OverworldMenu
         var item = _items.Read(id);
         if (ItemTable.IsUndroppable(item))
         {
-            _feedback = $"You can't drop the {item.Name}.";
+            // The retail's own line for an item that must not be thrown away ($C7:C60B).
+            ShowItemMessage(holder, id, ItemTable.CannotDropMessageAddress);
             return;
         }
         holder.Inventory[invSlot] = 0;
@@ -1065,11 +1116,17 @@ public sealed class OverworldMenu
         var item = _items.Read(id);
         if (giver == receiver || ItemTable.IsUngivable(item))
         {
-            _feedback = $"Can't give the {item.Name}.";
+            // The retail's own line for an item that only the leader may carry ($C7:C6C9).
+            ShowItemMessage(giver, id, ItemTable.CannotGiveMessageAddress, receiver);
             return;
         }
         int empty = Array.IndexOf(receiver.Inventory, (byte)0);
-        if (empty < 0) { _feedback = "Your bag is full!"; return; }
+        // The retail's own line for a bag with no room ($C7:E56C).
+        if (empty < 0)
+        {
+            ShowItemMessage(giver, id, ItemTable.NoRoomMessageAddress, receiver);
+            return;
+        }
         receiver.Inventory[empty] = id;
         giver.Inventory[invSlot] = 0;
         _feedback = GivenItemLine(giver, receiver, item.Name);
