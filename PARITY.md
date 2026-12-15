@@ -944,6 +944,17 @@ Ordered by how visible the difference is.
    preamble. So the port cannot tell where a script ends by looking at the bytes: the cartridge reads
    the script's own record, whose byte 6 is the operand's width and whose byte 10 is the kind of
    operand, and the counter at $0006 is what the $02 opcode advances.
+   **Three of the opcodes the shop's flow depends on are the port's own, and they have to be right
+   together.** `$0E` loads a byte into the secondary register (the port does this), `$0D $01` copies the
+   *secondary* register into the working one (the port copies the argument register), and `$1D $19 <n>`
+   is the retail's own "is the menu's cursor on option n?" ($C1:6172) — the retail's cursor ($98A4) is
+   zero until a menu opens and one-based after that, and it keeps the place of the last menu that was
+   open. The shop's buy script asks with `$1D $19 $02` — option two, "No" — and jumps away when the
+   player picked it, so the sale only goes ahead on "Yes"; the port answers "yes" unconditionally. With
+   the two register changes in place the shop's sell list opens the party's members rather than the
+   items, because the sell flow ($C5:E41C, $C5:E499) sets the working register through the `$18 $02`
+   and `$18 $05` window routines, which the port implements as no-ops. So the register model — what
+   `$18 $xx` does to the registers — has to be right before the shop's flow is.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
