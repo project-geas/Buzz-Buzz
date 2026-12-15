@@ -797,7 +797,7 @@ Ordered by how visible the difference is.
    onwards); the port restarts the attract instead.
 10. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
-   rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
+   rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the Goods window's own lines are the cartridge's now too: taking an item off a character is $C7:E5A1, "@Ness took the <item> from Ness's stuff.", a bag with no room is $C7:E51C, "@Ness tried to take the <item> from Ness's stuff, but he was already carrying too much stuff.", and a give that has nowhere to go is $C7:E56C, "@Ness tried to add Ness's <item> to Ness's stuff, but there was no room for it." — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP
    are maxed out!", and "@Ness recovered N HP!" for the rest), with the cartridge's own "@Not enough PP!"
    ($C8:FAAA) when a power has too few points. The items that have a line of their own now say it too: the
    retail's own table of the script each item runs when it is used (**$D5:80FC**, twelve-byte records of
@@ -806,8 +806,8 @@ Ordered by how visible the difference is.
    the Broken machine's $EF:8109, "@<name> flashed a menacing smile!" — in the field and in a battle alike, and
    the condiments that go with a food have theirs (the Tin of Cocoa's is $EF:8CAC and the Carton of cream's
    $EF:8CC7); the rest go through the retail's battle item-use dispatcher, which picks a line by the item's
-   type. What is left of the port's own wording is: "Your bag is
-   full!", "Nothing equipped there.", "Unequipped <item>.", "Sound
+   type. What is left of the port's own wording is: "Nothing
+   equipped there.", "Sound
    Stone (0/8): ...", "<name> feels much better!", "Your account is empty!", "No cash on hand!", "Storage
    is full!", "Stored <item>.", "Retrieved <item>.", "(Sold out)", "(Nothing to sell)", "(Bag is empty)",
    "(Nothing stored)", "Store item", "Retrieve item", "Dad (Save)", "You can't use the Town Map here." and

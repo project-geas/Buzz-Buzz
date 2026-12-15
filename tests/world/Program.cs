@@ -388,6 +388,17 @@ static bool HasVisiblePixels(byte[] rgba)
     var couldNotUse = Retail(0xC77EB6, "Ness", argument: 127);
     if (!couldNotUse.Any(l => l.Contains("could not use")))
         throw new InvalidOperationException($"The could-not-use message was '{string.Join(" / ", couldNotUse)}'.");
+    // The retail's own lines for the Goods window: taking an item off a character ($C7:E5A1), a bag with
+    // no room ($C7:E51C and $C7:E56C), and a character who rearranges what they carry ($C7:E4FC).
+    var tookOff = Retail(0xC7E5A1, "Ness", argument: 88);
+    if (!tookOff.Any(l => l.Contains("took")) || !tookOff.Any(l => l.Contains("from")))
+        throw new InvalidOperationException($"The took-off message was '{string.Join(" / ", tookOff)}'.");
+    var bagFull = Retail(0xC7E51C, "Ness", argument: 88);
+    if (!bagFull.Any(l => l.Contains("too much stuff")))
+        throw new InvalidOperationException($"The bag-full message was '{string.Join(" / ", bagFull)}'.");
+    var noRoom = Retail(0xC7E56C, "Ness", subject: "Ness", argument: 88);
+    if (!noRoom.Any(l => l.Contains("no room")))
+        throw new InvalidOperationException($"The no-room message was '{string.Join(" / ", noRoom)}'.");
     var mirror = Retail(0xEF6A99, "Poo", subject: "Coil Snake");
     if (!mirror.Any(l => l.Contains("Yikes")) || !mirror.Any(l => l.Contains("turned into")) ||
         !mirror.Any(l => l.Contains("Coil Snake")))

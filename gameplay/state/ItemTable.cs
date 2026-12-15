@@ -106,6 +106,30 @@ public sealed class ItemTable
     public const int NotMeantForMessageAddress = 0xC77E86;
 
     /// <summary>
+    /// The retail's own line for an item taken off a character ($C7:E5A1): "@Ness took the &lt;item&gt; from
+    /// Ness's stuff." It is the retail's line for the Goods window's remove action.
+    /// </summary>
+    public const int TookOffMessageAddress = 0xC7E5A1;
+
+    /// <summary>
+    /// The retail's own line for an item that will not fit in the bag ($C7:E51C): "@Ness tried to take the
+    /// &lt;item&gt; from Ness's stuff, but he was already carrying too much stuff."
+    /// </summary>
+    public const int BagFullMessageAddress = 0xC7E51C;
+
+    /// <summary>
+    /// The retail's own line for an item put into a bag that has no room ($C7:E56C): "@Ness tried to add
+    /// Ness's &lt;item&gt; to Ness's stuff, but there was no room for it."
+    /// </summary>
+    public const int NoRoomMessageAddress = 0xC7E56C;
+
+    /// <summary>
+    /// The retail's own line for a character who rearranges what they carry ($C7:E4FC): "rearranged Ness's
+    /// items and the &lt;item&gt; moved."
+    /// </summary>
+    public const int RearrangedMessageAddress = 0xC7E4FC;
+
+    /// <summary>
     /// The retail's own table of the script each item runs when it is used ($D5:80FC): twelve-byte records of
     /// <c>01 &lt;flag&gt; &lt;key&gt; 00 &lt;script&gt; 00 &lt;return&gt; 00</c>, one record for each item from the
     /// "Broken machine" (item 4) onwards. A record that names a script of its own gives that item its own line —

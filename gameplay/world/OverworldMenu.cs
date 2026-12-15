@@ -719,14 +719,19 @@ public sealed class OverworldMenu
         };
         if (equipped == 0) { _feedback = "Nothing equipped there."; return; }
         int empty = Array.IndexOf(leader.Inventory, (byte)0);
-        if (empty < 0) { _feedback = "Your bag is full!"; return; }
+        // The retail's own lines: the bag is full, the item is taken off the character.
+        if (empty < 0)
+        {
+            ShowItemMessage(leader, equipped, ItemTable.BagFullMessageAddress);
+            return;
+        }
 
         leader.Inventory[empty] = equipped;
         if (slotIndex == 0) leader.EquippedWeapon = 0;
         else if (slotIndex == 1) leader.EquippedBody = 0;
         else if (slotIndex == 2) leader.EquippedArms = 0;
         else leader.EquippedOther = 0;
-        _feedback = $"Unequipped {_items.Read(equipped).Name}.";
+        ShowItemMessage(leader, equipped, ItemTable.TookOffMessageAddress);
     }
 
     private void Redraw()
@@ -1069,7 +1074,12 @@ public sealed class OverworldMenu
             return;
         }
         int empty = Array.IndexOf(receiver.Inventory, (byte)0);
-        if (empty < 0) { _feedback = "Your bag is full!"; return; }
+        // The retail's own line for a bag with no room ($C7:E56C).
+        if (empty < 0)
+        {
+            ShowItemMessage(giver, id, ItemTable.NoRoomMessageAddress, receiver);
+            return;
+        }
         receiver.Inventory[empty] = id;
         giver.Inventory[invSlot] = 0;
         _feedback = GivenItemLine(giver, receiver, item.Name);
