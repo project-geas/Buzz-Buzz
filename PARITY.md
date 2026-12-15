@@ -938,6 +938,12 @@ Ordered by how visible the difference is.
    knows where a script ends from the script's own record, and the port does not. **The port's top-level
    $01 is also the retail's own "open the window"** ($C1:7959 hands back the routine at $C1:43C2), while
    the port reads it as a new paragraph line.
+   **The retail's scripts are packed, and the end of one is in its own record.** The eat script ($C9:7BAB)
+   ends with a conditional jump, and the script that follows it in the ROM ($C9:7BC0) begins with a $03;
+   the equip script ($C7:7E12) ends with a $02 and the script after it ($C7:7E34) begins with the same
+   preamble. So the port cannot tell where a script ends by looking at the bytes: the cartridge reads
+   the script's own record, whose byte 6 is the operand's width and whose byte 10 is the kind of
+   operand, and the counter at $0006 is what the $02 opcode advances.
    **The table of what each item says when it is used holds two kinds of record, and the port read one.**
    The retail's own table ($D5:80FC, twelve bytes an entry) keeps the item's line *wherever it is used* in
    the records that start with $01 — the "Broken" items, the condiments — and the item's line *in a battle*
