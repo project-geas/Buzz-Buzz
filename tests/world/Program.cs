@@ -1976,10 +1976,15 @@ static bool HasVisiblePixels(byte[] rgba)
         File.WriteAllBytes(Path.Combine(capture, "overworld-shop.rgba"), game.Display.Video.Render().Pixels);
         Step(1, pressed: EarthBoundGame.ButtonB); // close the list
         // Capture the ATM (the cartridge's own script, $C6:2D30), Phone directory, and Town Map overlay!
+        // The ATM's own script greets the player and waits for a press before it offers its menu, so the
+        // press is given and the menu is what is captured.
         session.RunTextScript(0xC62D30); // the retail's ATM script
         Step(2);
+        Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the greeting
+        Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-atm.rgba"), game.Display.Video.Render().Pixels);
-        Step(1, pressed: EarthBoundGame.ButtonB);
+        Step(1, pressed: EarthBoundGame.ButtonB); // leave the ATM's menu
+        for (int i = 0; i < 30 && session.TextScripts.IsRunning; i++) Step(2, pressed: EarthBoundGame.ButtonB);
         session.PhoneMenu.Open();
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-phone.rgba"), game.Display.Video.Render().Pixels);

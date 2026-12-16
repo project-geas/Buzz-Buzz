@@ -774,13 +774,18 @@ Ordered by how visible the difference is.
    thing wide boxes on the right with their values under the ROM labels (`$C4:C2AC`–`$C4:C2DC`), and the
    "Are you sure?" Yep/Nope box at the bottom. Exact pixel coordinates are measured to align cleanly on 8px
    tiles; the original ROM layout routine itself has not been disassembled.
-5. **The windows are drawn, not taken from the cartridge.** Retail draws its windows with the
-   frame tiles in the ROM; the port draws its own frame, which is four pixels wide (black, grey,
-   white, grey) where the guide's redrawn windows show three — a single dark line with a two-pixel
-   white band. The guide is a redraw, so its frame is only a hint; the frame tiles themselves are
-   still to be found in the ROM. The overworld command window, the cash window, the member's item
-   list and the naming screen's three windows now sit where retail puts them, but their frames are
-   still the port's own drawing rather than the cartridge's tiles.
+5. **The windows' frames are drawn with the retail's own shape and colours, but not with the
+   cartridge's tiles.** Retail builds its window frames from tiles it holds in the ROM; the cartridge
+   keeps no table of the frames' colours either — the retail makes them as it draws a window — so the
+   port draws them too. What the port now draws is what the retail draws: measured in a recording of
+   the retail game at the game's own resolution, the frame is five pixels wide and every side is the
+   same — a dark grey where it meets the scene, a mid grey, the white band, a mid grey and a
+   near-black line — with the window's interior black beyond it. The colours are the retail's own
+   greys (the white 30, the mid grey 18, the near-black 3), and they are the window's own palette,
+   not the file-select window flavour's: the retail's windows in the field are the same greys
+   whatever flavour the player has chosen. The overworld command window, the cash window, the
+   member's item list and the naming screen's three windows now sit where retail puts them, with the
+   retail's frame.
 6. **The money is in cents, and every amount the cartridge hands the game is in dollars.** Retail's cash
    window shows the dollars in the main font and the cents as smaller, raised digits beside them ("$1002"
    and a raised "00"), and the money behind it is a 32-bit count of cents at `$99D4` (its high word at

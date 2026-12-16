@@ -476,9 +476,15 @@ public sealed class TextScriptInterpreter
             _slowFrameToggle = !_slowFrameToggle;
             if (_slowFrameToggle) return true;
         }
+        // The retail's A button fast-forwards the text: the cartridge's own printer reads the joypad
+        // while it writes a line and, when A is pressed, writes the rest of the line at once
+        // ($C1:349D reads the pad and $C1:33B0 writes the whole line). The port does the same, so a
+        // press that lands while a line is still being written is not swallowed: the text that is
+        // left is written out at once, and the script runs on to the next place where it waits.
+        bool fastForward = (newlyPressed & (EarthBoundGame.ButtonA | EarthBoundGame.ButtonL)) != 0;
         int charsBudget = _state.TextSpeed switch { 0 => 4, 1 => 1, _ => 1 };
         int charsPrinted = 0;
-        int opsBudget = 256;
+        int opsBudget = fastForward ? 4096 : 256;
 
         while (_running && !_waitingForButton && !_waitingForChoice && _pauseFrames == 0 && !_host.IsBlockingUiOpen() && opsBudget-- > 0)
         {
@@ -486,7 +492,7 @@ public sealed class TextScriptInterpreter
             if (b >= 0x50)
             {
                 PrintChar((char)(b - 0x30));
-                if (++charsPrinted >= charsBudget) break;
+                if (!fastForward && ++charsPrinted >= charsBudget) break;
                 continue;
             }
             if (b >= 0x20)
@@ -496,7 +502,7 @@ public sealed class TextScriptInterpreter
             }
             Console.Error.WriteLine($"OP ${b:X2} at ${_pc-1:X6}");
             ExecuteControlCode(b, ref charsPrinted);
-            if (charsPrinted >= charsBudget) break;
+            if (!fastForward && charsPrinted >= charsBudget) break;
         }
 
         return _running;
