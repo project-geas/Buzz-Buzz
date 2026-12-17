@@ -34,8 +34,10 @@ entity-script interpreter; a press of A, B or Start leaves it for the file selec
 The file select screen offers the three save slots (with New Game setup chaining Text Speed, Sound, and Window Style
 with live Plain/Mint/Strawberry/Banana palette preview, plus Continue, Copy, Delete, and Set Up on populated slots)
 and a Settings entry opening wol-engine's settings dialog. Starting a New Game runs the character naming screen
-(reading all 49 retail "Don't Care" presets from $D5:F4CF), plays the opening sequence ("The year is 199X", Onett pan
-from the retail overworld map with the meteorite flash, and Ness's house), and enters live overworld play:
+(reading all 49 retail "Don't Care" presets from $D5:F4CF), plays the opening sequence (the day's two flyovers
+over Onett and the night flyover over Ness's house, with the camera running along the road at the retail's own
+pace, and the caption cards "The year is 199X", "Onett, a small town in Eagleland" and "<name>'s house" alone on
+black in the retail's serif intro font), and enters live overworld play:
 
 - Global overworld map decoder/renderer (32×80 sectors, 256×320 10-bit metatiles, HAL-compressed tilesets and
   arrangements, 60 Hz animated map tiles $EF:11CB/$EF:121B, 8×8 collision, sector music $D7:BC00).
@@ -55,7 +57,7 @@ from the retail overworld map with the meteorite flash, and Ness's house), and e
 - Live 8-channel N-SPC music sequencer and 32 kHz stereo BRR/S-DSP synthesizer reading EarthBound's 191 songs and 169
   SPC700 packs ($C4:F70A / $C4:F947 / $E6:0000) directly from the cartridge.
 
-Not yet ported: the opening picture's colour-added battle background (background 2) and HDMA wave distortion.
+Not yet ported: the title picture's colour-added battle background (background 2) and HDMA wave distortion.
 
 ## Build
 
