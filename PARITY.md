@@ -854,13 +854,15 @@ Ordered by how visible the difference is.
    cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
    say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
    cartridge ($D5:7AEC).
-11. **The battle command window is drawn in the player's window flavour.** The window's
-   interior is the border sub-palette's colour 15 and the port draws it that way; in the Plain
-   flavour that is (16,16,16) black. The guide's battle window shows a dark maroon interior and
-   its Poo window an orange frame, which are two *other* flavours — the third flavour's colour 15
-   is exactly the (65,32,74) maroon — so a battle screen appears to take its window palette from
-   the battle rather than from the player's window style. That battle palette entry has not been
-   located yet, so the battle window keeps the player's flavour.
+11. **The battle window's frame is the retail's own, but the guide's battle windows are drawn in
+   other flavours.** The frame and the interior of every window are now the retail's own greys (see
+   item 5), so the battle command window no longer takes the player's window flavour. The guide's
+   battle window shows a dark maroon interior and its Poo window an orange frame, which are two
+   *other* flavours — the third flavour's colour 15 is exactly the (65,32,74) maroon — so a battle
+   screen may take its window palette from the battle rather than from the player's window style.
+   The cartridge holds no table of that palette either, and the recording of the retail game shows
+   the battle window in the same greys as the overworld windows, so the port keeps the retail's
+   greys there too.
 12. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
    are now ported (`WarAgainstGiygasScreen` loads battle background layer 295 from `$CA:DCA1` with
    palette cycling, distortion 114 interlaced HDMA wave, and SNES sub-screen colour addition over BG1,
