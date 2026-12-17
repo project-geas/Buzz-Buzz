@@ -17,6 +17,9 @@ public sealed class TextWindow
 {
     public const int TilesVram = 0x4000;
     public const int TilemapVram = 0x5C00;
+
+    /// <summary>The palette the retail writes for the opening's caption cards ($CB:CE14).</summary>
+    public const int CaptionPalette = 0xCBCE14;
     private const int MaxTiles = 448; // $4000..$5BFF — strictly below BG1 tilemap at $5C00 (BG2 64x32 map lives at $3800..$3FFF)
     private const int SolidBlackTile = 1;
     private const int SolidPinkTile = 2;
@@ -32,7 +35,17 @@ public sealed class TextWindow
     private const int FirstOwnTile = 6;
 
     private const int TextWhite = 1, CursorEdge = 6;
-    private const int WindowWhite = 1, WindowGrey = 14, WindowBlack = 15;
+
+    // The retail's window frame, measured in a recording of the retail game at the game's own resolution.
+    // The frame is five pixels wide and stands one pixel inside the window's bounds: a dark grey where
+    // it meets the scene, a mid grey, the white band, a mid grey and a near-black line, with the black of
+    // the window's interior beyond it. The white band is the retail's own white (30), the greys its own
+    // (18), the dark (5) and the line (3).
+    //
+    // The frame's colours are the entries of the window's own sub-palette 1, so the indices here are
+    // that palette's, not the flavour's.
+    private const int WindowBlack = 15;
+    private const int WindowWhite = 1, WindowMid = 2, WindowDark = 3, WindowLine = 4;
 
     // The retail party card's colours, all taken from the window flavour's text sub-palette: the panel is the
     // pink (10), the frame's band the cream (13), its highlight and the lettering the white (5), and the
@@ -220,14 +233,67 @@ public sealed class TextWindow
         return new string(characters);
     }
 
-    /// <summary>Loads the window flavour's text (sub-palette 0) and border (sub-palette 1) palettes into CGRAM (flavors 0–4).</summary>
+    /// <summary>
+    /// Loads the window flavour's text palette (sub-palette 0) into CGRAM (flavors 0–4). The window's
+    /// frame has a palette of its own; see <see cref="ApplyWindowFramePalette"/>.
+    /// </summary>
     public void ApplyFlavorPalette(int flavor)
     {
         int clamped = Math.Clamp(flavor, 0, 4);
         var bytes = _game.Read(FileSelect.WindowPalettes + clamped * 64);
         var palette = _game.Display.Palette;
         palette.Write(0x00, bytes[..32]);
-        palette.Write(0x20, bytes[32..64]);
+        ApplyWindowFramePalette();
+    }
+
+    /// <summary>
+    /// Loads the opening's caption palette ($CB:CE14) into sub-palette 0.
+    ///
+    /// The retail's opening captions are not drawn with the window flavour's colours: their ink is a
+    /// neutral grey at level 20 (which the console shows as 165), and the palette the cartridge holds
+    /// beside the naming screen's checkerboard is the one it writes for them -- a black at colour 0, the
+    /// grey at colour 1, and six darker shades of it.
+    /// </summary>
+    public void ApplyCaptionPalette()
+    {
+        var palette = _game.Display.Palette;
+        palette.Write(0x00, _game.Read(CaptionPalette)[..32]);
+        _game.Display.PaletteUpload = Display.UploadAll;
+    }
+
+    /// <summary>
+    /// Loads the window's own frame colours into sub-palette 1.
+    ///
+    /// The retail's windows are not drawn with the file-select window flavour's colours: the frame of a
+    /// window is a fixed set of greys, and it is the same whatever window flavour the player has
+    /// chosen. Measured in a recording of the retail game at the game's own resolution, the frame's
+    /// bands are a dark grey (5), a mid grey (18), the white band (30), a mid grey (18) and a
+    /// near-black line (3), with the black of the window's interior beyond it.
+    ///
+    /// The cartridge holds no table of these colours; the retail builds them as it draws a window, so
+    /// the port writes them itself.
+    /// </summary>
+    public void ApplyWindowFramePalette()
+    {
+        var palette = _game.Display.Palette;
+        var bytes = new byte[32];
+        for (int i = 0; i < 16; i++)
+        {
+            int level = i switch
+            {
+                1 => 30,          // the white band
+                2 => 18,          // the mid grey
+                3 => 5,           // the dark grey
+                4 => 3,           // the near-black line
+                _ => 0,
+            };
+            // A colour is a BGR555 word: the blue in the low five bits, the green in the next five and
+            // the red in the top five, so a grey is the same level in all three.
+            ushort colour = (ushort)(level | (level << 5) | (level << 10));
+            bytes[i * 2] = (byte)(colour & 0xFF);
+            bytes[i * 2 + 1] = (byte)(colour >> 8);
+        }
+        palette.Write(0x20, bytes);
         _game.Display.PaletteUpload = Display.UploadAll;
     }
 
@@ -252,6 +318,20 @@ public sealed class TextWindow
             int y = startY + i * 18;
             DrawStringWith(_introFont, lines[i], x, y, 0, ref tile);
         }
+        Upload();
+    }
+
+    /// <summary>
+    /// Draws a caption in the retail's intro font at the place the retail puts it: the ink's first column
+    /// at <paramref name="x"/> and its first row at <paramref name="y"/>.
+    ///
+    /// The ink is the caption palette's own colour 1, the grey at level 20 the retail writes for it.
+    /// </summary>
+    public void DrawIntroCaption(string text, int x, int y)
+    {
+        BeginBuild();
+        int tile = FirstOwnTile;
+        DrawStringWith(_introFont, text, x, y, 0, ref tile, colour: 1);
         Upload();
     }
 
@@ -398,7 +478,7 @@ public sealed class TextWindow
         // The character's name is written into the window's top border, which is left open for it: the border's
         // three bands are cleared around the name, which is written in the cartridge's tiny font.
         int nameWidth = actorName.Length * BattleCommandNameAdvance;
-        FillRect(BattleCommandNameX - 2, BattleCommandTop + 1, nameWidth + 4, 3, WindowBlack, ref tile);
+        FillFrameRect(BattleCommandNameX - 2, BattleCommandTop + 1, nameWidth + 4, 3, ref tile);
         DrawTinyString(actorName, BattleCommandNameX, BattleCommandNameY, ref tile, BattleCommandNameAdvance);
 
         for (int i = 0; i < commands.Count && i < BattleCommandSlots; i++)
@@ -858,7 +938,7 @@ public sealed class TextWindow
         DrawFrame(FieldPsiBoxLeft, 10, FieldPsiBoxRight, 84, ref tile);
 
         // The character's name is written into the box's top border, the way the retail writes it.
-        FillRect(FieldPsiNameX - 3, 10, Measure(memberName) + 6, 4, WindowBlack, ref tile);
+        FillFrameRect(FieldPsiNameX - 3, 10, Measure(memberName) + 6, 4, ref tile);
         DrawString(memberName, FieldPsiNameX, 7, palette: 0, ref tile);
 
         int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
@@ -989,7 +1069,7 @@ public sealed class TextWindow
         // top border in the tiny font with its cell top at y=7, the two columns of seven start at x=72 and
         // x=160, and the rows are sixteen pixels apart from y=15.
         DrawFrame(56, 7, 247, 134, ref tile);
-        FillRect(60, 7, 38, 8, WindowBlack, ref tile);
+        FillFrameRect(60, 7, 38, 8, ref tile);
         DrawTinyString(memberName, 72, 7, ref tile, advance: 6);
 
         int count = Math.Min(14, itemNames.Count);
@@ -1201,7 +1281,8 @@ public sealed class TextWindow
     private void DrawFrame(int left, int top, int right, int bottom, ref int tile)
     {
         // The interior is black: every cell it touches is filled with the shared solid black tile.
-        int innerLeft = left + 4, innerTop = top + 4, innerRight = right - 4, innerBottom = bottom - 4;
+        // The retail's frame is five pixels wide, so the interior starts five pixels in.
+        int innerLeft = left + 5, innerTop = top + 5, innerRight = right - 5, innerBottom = bottom - 5;
         int col0 = innerLeft >> 3, col1 = innerRight >> 3;
         // The engine draws a background layer's tile row a line above the row the tilemap gives it, so
         // the interior's black tiles are the ones that land on the lines inside the frame.
@@ -1236,8 +1317,8 @@ public sealed class TextWindow
                 }
             }
 
-        // The frame: a black outline, a grey band, a white band and a grey band against the black interior.
-        // Every side gets the whole band, so the frame is the same width all the way round.
+        // The frame: a mid grey, the white band, a mid grey and a near-black line against the black
+        // interior. Every side gets the whole band, so the frame is the same width all the way round.
         for (int y = top; y <= bottom; y++)
             for (int x = left; x <= right; x++)
             {
@@ -1366,6 +1447,17 @@ public sealed class TextWindow
                 SetPixel(x + col, y + row, colour, palette: 0, ref tile);
     }
 
+    /// <summary>
+    /// Fills a rectangle with the window's frame palette's black. The strips the retail clears around a
+    /// name it writes into a window's border are black like the rest of the window's interior.
+    /// </summary>
+    private void FillFrameRect(int x, int y, int width, int height, ref int tile)
+    {
+        for (int row = 0; row < height; row++)
+            for (int col = 0; col < width; col++)
+                SetPixel(x + col, y + row, WindowBlack, palette: 1, ref tile);
+    }
+
     private void SetPixel(int x, int y, int colour, byte palette, ref int tile)
     {
         if (x < 0 || x >= 256 || y < 0 || y >= 224) return;
@@ -1417,14 +1509,22 @@ public sealed class TextWindow
         return 0;
     }
 
+    /// <summary>
+    /// The colour of one pixel of a window's frame. The retail's frame is five pixels wide and it starts
+    /// at the window's bounds: a dark grey where it meets the scene, a mid grey, the white band, a mid
+    /// grey and a near-black line, and the window's interior is black beyond it.
+    ///
+    /// The colours are the sub-palette 1 entries of the window's own palette.
+    /// </summary>
     private static byte WindowColour(int x, int y, int left, int top, int right, int bottom)
     {
-        if (!Inside(x, y, left, top, right, bottom, 4)) return 0;
-        if (!Inside(x, y, left + 1, top + 1, right - 1, bottom - 1, 3)) return WindowBlack;
-        if (!Inside(x, y, left + 2, top + 2, right - 2, bottom - 2, 2)) return WindowGrey;
-        if (!Inside(x, y, left + 3, top + 3, right - 3, bottom - 3, 1)) return WindowWhite;
-        if (!Inside(x, y, left + 4, top + 4, right - 4, bottom - 4, 1)) return WindowGrey;
-        return WindowBlack;
+        if (!Inside(x, y, left, top, right, bottom, 5)) return 0;
+        if (!Inside(x, y, left + 1, top + 1, right - 1, bottom - 1, 4)) return WindowDark;
+        if (!Inside(x, y, left + 2, top + 2, right - 2, bottom - 2, 3)) return WindowMid;
+        if (!Inside(x, y, left + 3, top + 3, right - 3, bottom - 3, 2)) return WindowWhite;
+        if (!Inside(x, y, left + 4, top + 4, right - 4, bottom - 4, 1)) return WindowMid;
+        if (!Inside(x, y, left + 5, top + 5, right - 5, bottom - 5, 0)) return WindowLine;
+        return 0; // the interior, which is black
     }
 
     private static bool Inside(int x, int y, int left, int top, int right, int bottom, int radius)

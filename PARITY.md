@@ -774,13 +774,18 @@ Ordered by how visible the difference is.
    thing wide boxes on the right with their values under the ROM labels (`$C4:C2AC`–`$C4:C2DC`), and the
    "Are you sure?" Yep/Nope box at the bottom. Exact pixel coordinates are measured to align cleanly on 8px
    tiles; the original ROM layout routine itself has not been disassembled.
-5. **The windows are drawn, not taken from the cartridge.** Retail draws its windows with the
-   frame tiles in the ROM; the port draws its own frame, which is four pixels wide (black, grey,
-   white, grey) where the guide's redrawn windows show three — a single dark line with a two-pixel
-   white band. The guide is a redraw, so its frame is only a hint; the frame tiles themselves are
-   still to be found in the ROM. The overworld command window, the cash window, the member's item
-   list and the naming screen's three windows now sit where retail puts them, but their frames are
-   still the port's own drawing rather than the cartridge's tiles.
+5. **The windows' frames are drawn with the retail's own shape and colours, but not with the
+   cartridge's tiles.** Retail builds its window frames from tiles it holds in the ROM; the cartridge
+   keeps no table of the frames' colours either — the retail makes them as it draws a window — so the
+   port draws them too. What the port now draws is what the retail draws: measured in a recording of
+   the retail game at the game's own resolution, the frame is five pixels wide and every side is the
+   same — a dark grey where it meets the scene, a mid grey, the white band, a mid grey and a
+   near-black line — with the window's interior black beyond it. The colours are the retail's own
+   greys (the white 30, the mid grey 18, the near-black 3), and they are the window's own palette,
+   not the file-select window flavour's: the retail's windows in the field are the same greys
+   whatever flavour the player has chosen. The overworld command window, the cash window, the
+   member's item list and the naming screen's three windows now sit where retail puts them, with the
+   retail's frame.
 6. **The money is in cents, and every amount the cartridge hands the game is in dollars.** Retail's cash
    window shows the dollars in the main font and the cents as smaller, raised digits beside them ("$1002"
    and a raised "00"), and the money behind it is a 32-bit count of cents at `$99D4` (its high word at
@@ -849,13 +854,15 @@ Ordered by how visible the difference is.
    cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
    say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
    cartridge ($D5:7AEC).
-11. **The battle command window is drawn in the player's window flavour.** The window's
-   interior is the border sub-palette's colour 15 and the port draws it that way; in the Plain
-   flavour that is (16,16,16) black. The guide's battle window shows a dark maroon interior and
-   its Poo window an orange frame, which are two *other* flavours — the third flavour's colour 15
-   is exactly the (65,32,74) maroon — so a battle screen appears to take its window palette from
-   the battle rather than from the player's window style. That battle palette entry has not been
-   located yet, so the battle window keeps the player's flavour.
+11. **The battle window's frame is the retail's own, but the guide's battle windows are drawn in
+   other flavours.** The frame and the interior of every window are now the retail's own greys (see
+   item 5), so the battle command window no longer takes the player's window flavour. The guide's
+   battle window shows a dark maroon interior and its Poo window an orange frame, which are two
+   *other* flavours — the third flavour's colour 15 is exactly the (65,32,74) maroon — so a battle
+   screen may take its window palette from the battle rather than from the player's window style.
+   The cartridge holds no table of that palette either, and the recording of the retail game shows
+   the battle window in the same greys as the overworld windows, so the port keeps the retail's
+   greys there too.
 12. **The opening picture's colour-added background (background 2) and the HDMA wave distortion**
    are now ported (`WarAgainstGiygasScreen` loads battle background layer 295 from `$CA:DCA1` with
    palette cycling, distortion 114 interlaced HDMA wave, and SNES sub-screen colour addition over BG1,
@@ -1133,7 +1140,23 @@ Ordered by how visible the difference is.
      amount the deposit moved.
 
 
-20. **The retail's PSI screens are the port's now, and the mark that was unexplained is the level's
+20. **The opening sequence is the retail's own.** The opening after a New Game is not a meteorite and a
+   hand-held pan: it is the retail's three flyovers over the live overworld with the camera running along
+   the road, each caption card alone on black in the retail's serif intro font, and then the bedroom the
+   party wakes in. Every beat's length, every camera position and every caption's place was measured
+   against a recording of the retail game. The recording runs at 29.97 fps and samples the 60 Hz game, so
+   it holds about 2.8 game frames per recorded frame; the caption card's fade, fitted against the retail's
+   own fade engine ($C4:958E / $C4:26ED), puts the fade at 63 game frames, and the two day's flyovers
+   move the camera half a pixel a frame on each axis while the night's moves it three quarters of a pixel
+   up. The captions use the cartridge's own caption palette at $CB:CE14 — a black at colour 0 and a grey
+   at level 20 at colour 1 — so the card's ink is the retail's grey rather than the window flavour's
+   white, and the card's ink lands on the retail's own pixels (every pixel of the retail's ink lies within
+   one pixel of the port's, the rest being the recording's own compression noise).
+   What is still the port's own: the console's scroll register has a fractional bit the engine does not
+   draw, so the camera's position is kept in hundredths of a pixel and the whole-pixel camera is the
+   nearest the engine can show; the flyovers therefore drift a pixel or two from the retail's over a
+   whole pan.
+21. **The retail's PSI screens are the port's now, and the mark that was unexplained is the level's
    own mark.** The two windows, the kinds, the powers of the kind that is chosen, the marks of their levels
    and the arrow are all the retail's, measured in a recording of the retail game at the game's own
    resolution (see the bullet above). The small round mark that stood at x=199 in some rows of the retail's

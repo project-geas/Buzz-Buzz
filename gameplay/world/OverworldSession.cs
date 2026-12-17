@@ -54,6 +54,7 @@ public sealed class OverworldSession : ITextScriptHost
     private readonly AmountPrompt _amountPrompt;
     private readonly PhoneMenu _phoneMenu;
     private readonly TownMap _townMap;
+    private OpeningScene? _opening;
     private readonly EndingScene _ending;
     private readonly BattleEngine _battle;
     private readonly List<PlacedNpc> _visibleNpcs = new();
@@ -120,6 +121,8 @@ public sealed class OverworldSession : ITextScriptHost
     public AmountPrompt AmountPrompt => _amountPrompt;
     public TownMap TownMap => _townMap;
     public BattleEngine Battle => _battle;
+    /// <summary>The opening cutscene, while it is playing; null once it has finished.</summary>
+    public OpeningScene? Opening => _opening;
     public IReadOnlyList<PlacedNpc> VisibleNpcs => _visibleNpcs;
     public IReadOnlyList<OverworldEnemy> OverworldEnemies => _overworldEnemies;
     public int CameraX { get; private set; }
@@ -186,8 +189,8 @@ public sealed class OverworldSession : ITextScriptHost
         }
         if (playOpening)
         {
-            var opening = new OpeningScene(_game, _state, _map, _window);
-            foreach (int frame in opening.Run()) yield return frame;
+            _opening = new OpeningScene(_game, _state, _map, _window);
+            foreach (int frame in _opening.Run()) yield return frame;
 
             // The party has arrived in Onett, the town the game opens in and the first destination in the retail
             // table, so Onett's retail event flag is set: that flag is how the cartridge records that the party has

@@ -10,4 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="../../gameplay/EarthBound.Gameplay.csproj" />
   </ItemGroup>
+  <Import Project="$(WolEngineCoreRoot)/WolEngine.SNES.props" />
+  <Import Project="$(WolEngineCoreRoot)/WolEngine.Core.props" />
 </Project>

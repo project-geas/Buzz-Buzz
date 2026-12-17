@@ -611,8 +611,6 @@ static bool HasVisiblePixels(byte[] rgba)
     // item says when it is used ($D5:80FC) keeps those in the records that start with $00.
     if (items.BattleUseScriptFor(49) != 0xC97DF5)
         throw new InvalidOperationException($"The Yo-yo's battle line was ${items.BattleUseScriptFor(49):X6}.");
-    if (items.BattleUseScriptFor(49) != 0xC97DF5)
-        throw new InvalidOperationException($"The Yo-yo's battle line was ${items.BattleUseScriptFor(49):X6}.");
     if (items.BattleUseScriptFor(50) != 0xC97E24)
         throw new InvalidOperationException($"The Slingshot's battle line was ${items.BattleUseScriptFor(50):X6}.");
     // The retail's own "does the item still have an effect" ($1D $20): the Cookie restores hit points
@@ -1014,12 +1012,46 @@ static bool HasVisiblePixels(byte[] rgba)
     for (int f = 0; f < 4; f++) NamingFrame(0);
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "naming-confirm.rgba"), game.Display.Video.Render().Pixels);
 
-    // Step into OpeningScene Stage 1 ("The year is 199X"), Stage 2 ("Onett, a small town in Eagleland"),
-    // then Ness's bedroom asleep in bed (Zzz), then awake in pajamas!
+    // Step through the opening, beat by beat, at the retail's own lengths (measured against a recording
+    // of the retail game; the recording runs at 29.97 fps and the game at 60 Hz, so one recorded frame
+    // holds two game frames). The beats are: the day's first flyover over Onett, the "The year is 199X"
+    // card alone on black, the second flyover, the "Onett, a small town in Eagleland" card, the night
+    // flyover over Ness's house and the "{Ness}'s house" card, then Ness's bedroom asleep in bed (Zzz),
+    // then awake.
+    void StepToStage(OpeningScene.Stage stage, int maxFrames)
+    {
+        for (int i = 0; i < maxFrames; i++)
+        {
+            Step(1);
+            if (session.Opening?.CurrentStage == stage) return;
+        }
+        throw new InvalidOperationException($"The opening never reached the stage {stage}.");
+    }
+
+    // The first flyover, half way along the road.
+    StepToStage(OpeningScene.Stage.OnettPan, 600);
+    Step(150);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "opening-pan1.rgba"), game.Display.Video.Render().Pixels);
+    // The "The year is 199X" card, at full ink.
+    StepToStage(OpeningScene.Stage.YearCard, 600);
     Step(60);
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "opening-199x.rgba"), game.Display.Video.Render().Pixels);
-    Step(160);
+    // The second flyover.
+    StepToStage(OpeningScene.Stage.SecondOnettPan, 600);
+    Step(150);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "opening-pan2.rgba"), game.Display.Video.Render().Pixels);
+    // The "Onett, a small town in Eagleland" card.
+    StepToStage(OpeningScene.Stage.OnettCard, 900);
+    Step(60);
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "opening-onett.rgba"), game.Display.Video.Render().Pixels);
+    // The night flyover over Ness's house.
+    StepToStage(OpeningScene.Stage.NightPan, 900);
+    Step(200);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "opening-night.rgba"), game.Display.Video.Render().Pixels);
+    // The "{Ness}'s house" card.
+    StepToStage(OpeningScene.Stage.HouseCard, 1200);
+    Step(60);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "opening-house.rgba"), game.Display.Video.Render().Pixels);
     Step(330); // inside Ness's bedroom asleep in bed (flag 477 clear -> Zzz visible)
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "ness-bedroom-sleep.rgba"), game.Display.Video.Render().Pixels);
     Step(100); // after crash rumble -> flag 477 set -> Ness awake in pajamas, Zzz hidden!
@@ -1978,10 +2010,15 @@ static bool HasVisiblePixels(byte[] rgba)
         File.WriteAllBytes(Path.Combine(capture, "overworld-shop.rgba"), game.Display.Video.Render().Pixels);
         Step(1, pressed: EarthBoundGame.ButtonB); // close the list
         // Capture the ATM (the cartridge's own script, $C6:2D30), Phone directory, and Town Map overlay!
+        // The ATM's own script greets the player and waits for a press before it offers its menu, so the
+        // press is given and the menu is what is captured.
         session.RunTextScript(0xC62D30); // the retail's ATM script
         Step(2);
+        Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the greeting
+        Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-atm.rgba"), game.Display.Video.Render().Pixels);
-        Step(1, pressed: EarthBoundGame.ButtonB);
+        Step(1, pressed: EarthBoundGame.ButtonB); // leave the ATM's menu
+        for (int i = 0; i < 30 && session.TextScripts.IsRunning; i++) Step(2, pressed: EarthBoundGame.ButtonB);
         session.PhoneMenu.Open();
         Step(2);
         File.WriteAllBytes(Path.Combine(capture, "overworld-phone.rgba"), game.Display.Video.Render().Pixels);
