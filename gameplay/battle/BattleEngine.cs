@@ -369,6 +369,10 @@ public sealed class BattleEngine
         _autoTick = 0;
         _enemyFlashFrames = 0;
         _screenShakeFrames = 0;
+        // The command cursor's blink starts afresh with each battle, so the retail's command window opens
+        // with the cursor showing rather than wherever the last battle left it.
+        _commandCursorTick = 0;
+        _commandCursorPhase = 0;
         _mirroredEnemy = null;
         _skipFirstEnemyTurn = swirlStyle == 1; // Green Swirl: party gets a free opening turn
         _enemyAmbush = swirlStyle == 2;        // Red Swirl: enemies get a free opening ambush turn
@@ -451,7 +455,10 @@ public sealed class BattleEngine
 
         _backgrounds.StepFrame(display);
         _targetBlinkTick++;
-        _commandCursorTick++;
+        // The retail's command cursor blinks only while the menu it stands in is on the screen, so the
+        // cursor is showing when a window opens.
+        if (_phase is Phase.ChooseCommand or Phase.ChoosePsiKind or Phase.ChoosePsi or Phase.ChooseGoods)
+            _commandCursorTick++;
         int commandCursorPhase = (_commandCursorTick / CommandCursorBlinkFrames) & 1;
         if (commandCursorPhase != _commandCursorPhase)
         {

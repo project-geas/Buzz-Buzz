@@ -17,6 +17,9 @@ public sealed class TextWindow
 {
     public const int TilesVram = 0x4000;
     public const int TilemapVram = 0x5C00;
+
+    /// <summary>The palette the retail writes for the opening's caption cards ($CB:CE14).</summary>
+    public const int CaptionPalette = 0xCBCE14;
     private const int MaxTiles = 448; // $4000..$5BFF — strictly below BG1 tilemap at $5C00 (BG2 64x32 map lives at $3800..$3FFF)
     private const int SolidBlackTile = 1;
     private const int SolidPinkTile = 2;
@@ -244,6 +247,21 @@ public sealed class TextWindow
     }
 
     /// <summary>
+    /// Loads the opening's caption palette ($CB:CE14) into sub-palette 0.
+    ///
+    /// The retail's opening captions are not drawn with the window flavour's colours: their ink is a
+    /// neutral grey at level 20 (which the console shows as 165), and the palette the cartridge holds
+    /// beside the naming screen's checkerboard is the one it writes for them -- a black at colour 0, the
+    /// grey at colour 1, and six darker shades of it.
+    /// </summary>
+    public void ApplyCaptionPalette()
+    {
+        var palette = _game.Display.Palette;
+        palette.Write(0x00, _game.Read(CaptionPalette)[..32]);
+        _game.Display.PaletteUpload = Display.UploadAll;
+    }
+
+    /// <summary>
     /// Loads the window's own frame colours into sub-palette 1.
     ///
     /// The retail's windows are not drawn with the file-select window flavour's colours: the frame of a
@@ -300,6 +318,20 @@ public sealed class TextWindow
             int y = startY + i * 18;
             DrawStringWith(_introFont, lines[i], x, y, 0, ref tile);
         }
+        Upload();
+    }
+
+    /// <summary>
+    /// Draws a caption in the retail's intro font at the place the retail puts it: the ink's first column
+    /// at <paramref name="x"/> and its first row at <paramref name="y"/>.
+    ///
+    /// The ink is the caption palette's own colour 1, the grey at level 20 the retail writes for it.
+    /// </summary>
+    public void DrawIntroCaption(string text, int x, int y)
+    {
+        BeginBuild();
+        int tile = FirstOwnTile;
+        DrawStringWith(_introFont, text, x, y, 0, ref tile, colour: 1);
         Upload();
     }
 

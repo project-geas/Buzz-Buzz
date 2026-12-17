@@ -72,6 +72,7 @@ public sealed class OverworldMap
     public int LoadedDrawingTileset => _loadedDrawingTileset;
     public int LoadedMapTileset => _loadedMapTileset;
     public int LoadedPaletteIndex => _loadedPaletteIndex;
+    public int LoadedPaletteAddress => _loadedPaletteAddress;
     public int AnimatedGroupCount => _animGroups.Count;
 
     /// <summary>Forces the next <see cref="RenderViewport"/> to re-upload tileset VRAM and palettes (e.g. after a battle).</summary>
@@ -195,6 +196,14 @@ public sealed class OverworldMap
         }
 
         return changed;
+    }
+
+    /// <summary>The ROM address of the palette the overworld uses at world pixel (<paramref name="pixelX"/>, <paramref name="pixelY"/>).</summary>
+    public int ResolvePaletteAddress(int pixelX, int pixelY, State.GameState? state)
+    {
+        var (_, _, paletteIndex) = SectorAt(pixelX, pixelY);
+        int palTablePtr = ReadPointer24(MapPalettePointers + 0);
+        return ResolveEventPalette(palTablePtr + paletteIndex * 192, state);
     }
 
     /// <summary>
