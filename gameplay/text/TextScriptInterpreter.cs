@@ -152,6 +152,15 @@ public sealed class TextScriptInterpreter
     private bool _waitingForAmount;
     private int _choiceCursor;
 
+    /// <summary>
+    /// The retail's own menu cursor ($98A4): it is zero until a menu opens, it is one-based while a menu
+    /// is open, and it keeps the place of the last menu that was open after the menu closes. The shop's
+    /// own flow asks it after the Buy/Sell choice has been answered ($C5:E458, "$1D $19 $02"), and the
+    /// answer is what tells the shop whether the player was on "Buy" or on "Sell", so the cursor has to
+    /// survive the menu being answered.
+    /// </summary>
+    private int _menuCursor;
+
     private bool _clearAfterWait;
     private bool _slowFrameToggle;
     public bool ShowPromptArrow { get; private set; }
@@ -176,6 +185,12 @@ public sealed class TextScriptInterpreter
     public bool WaitingForButton => _waitingForButton;
     public bool WaitingForChoice => _waitingForChoice;
     public int ChoiceCursor => _choiceCursor;
+
+    /// <summary>
+    /// The retail's own menu cursor ($98A4): one-based while a menu is open, and it keeps the place of
+    /// the last menu that was open after the menu closes.
+    /// </summary>
+    public int MenuCursor => _menuCursor;
     public IReadOnlyList<ScriptChoice> Choices => _choices;
     public uint WorkingRegister { get => _working; set => _working = value; }
     public uint ArgumentRegister { get => _argument; set => _argument = value; }
@@ -456,16 +471,23 @@ public sealed class TextScriptInterpreter
                 else if ((newlyPressed & (EarthBoundGame.ButtonA | EarthBoundGame.ButtonL)) != 0)
                 {
                     _working = (uint)_choices[_choiceCursor].ResultValue;
+                    // The retail's cursor keeps the place of the last menu that was open, so the shop's
+                    // own flow can still ask where the player was when it asks after the choice.
+                    _menuCursor = _choiceCursor + 1;
                     _choices.Clear();
                     _waitingForChoice = false;
                 }
                 else if ((newlyPressed & EarthBoundGame.ButtonB) != 0)
                 {
                     _working = 0;
+                    _menuCursor = _choiceCursor + 1;
                     _choices.Clear();
                     _waitingForChoice = false;
                 }
                 else return true;
+                // The retail's cursor is one-based while the menu is open ($C0:3318 writes it when the
+                // player moves it).
+                _menuCursor = _choiceCursor + 1;
             }
         }
 
@@ -665,6 +687,8 @@ public sealed class TextScriptInterpreter
                 {
                     _waitingForChoice = true;
                     _choiceCursor = 0;
+                    // The retail's cursor is zero until a menu opens ($C0:2D78).
+                    _menuCursor = 0;
                 }
                 break;
             case 0x12: // Clear line
@@ -794,6 +818,16 @@ public sealed class TextScriptInterpreter
             }
             case 0x10: // Get party member ID at index (1-based)
             {
+                // The cartridge's handler ($C1:4723) reads a byte and asks the engine about the menu
+                // that is open: the byte is the number of the option it wants, and the engine's option
+                // table is at $988B ($C1:90E6 reads $988B[n-1]). The options are the ones the script
+                // added with `$19 $02`, and each one holds the value the script gives it — the shared
+                // script for a gift ($C7:DD03) adds one option per member of the party, and the number
+                // of the option is the member's own id.
+                //
+                // The port reads the member out of the party list itself, which is the same value for
+                // the gift's menu and for the shop's sell loop: the shop's sell flow ($C5:E431) walks
+                // the party's members and names the one whose items the list offers.
                 byte slot = ReadByte();
                 int idx = slot == 0 ? (int)_working - 1 : slot - 1;
                 _working = idx >= 0 && idx < _state.Party.Count ? _state.Party[idx] : 0u;
@@ -822,14 +856,20 @@ public sealed class TextScriptInterpreter
             }
             case 0x19: // The retail's own list window: the list the player picks from.
             {
-                // The opcode takes two operand bytes, and the list it shows is the one the working
-                // register names, not the operands: the shop's sell list ($C5:E1F9) leaves the register
-                // holding one and then opens the window, and the shared script for a gift ($C7:DD03)
-                // leaves it holding zero. One is the items to sell and zero the party's members. What the
-                // player picks is left in the working register, the way the retail's own scripts read it.
+                // The opcode takes two operand bytes, and the second one names the list: the shared script
+                // for a gift ($C7:DD15) opens the list of the party's members with "$19 $19 $00 $00" and
+                // the shop's sell list ($C5:E441, and $C5:585A7) opens the list of the items to sell
+                // with "$19 $19 $00 $01". The first byte is zero in every place the cartridge uses it.
+                //
+                // The port read the list out of the working register instead, which happened to be right
+                // at the shop's one place — the script left the register holding one — and wrong
+                // everywhere else, because the cartridge never asks the register which list to show.
+                //
+                // What the player picks is left in the working register, the way the retail's own scripts
+                // read it.
                 ReadByte();
-                ReadByte();
-                _host.OpenItemList((byte)(_working == 1 ? 1 : 0));
+                byte which = ReadByte();
+                _host.OpenItemList(which);
                 break;
             }
             case 0x1A: ReadByte(); break;
@@ -1278,10 +1318,33 @@ public sealed class TextScriptInterpreter
                 break;
             }
             case 0x18: { uint amt = ReadDword(); if (amt == 0) amt = _working; _state.BankMoney = Math.Max(0, _state.BankMoney - ToCents(amt)); break; }
-            case 0x19: // The shop's purchase prompt: the condition says whether the sale may go ahead.
+            case 0x19: // The retail's own "is the menu's cursor before option n?" ($C1:6172).
             {
-                ReadByte();
-                _secondary = 1;
+                // The cartridge's handler compares the menu's cursor with the operand, and the condition
+                // is true when the cursor is *before* it: the handler subtracts the operand from the
+                // cursor and branches on the borrow ($C1:61AB: CMP $0A / SBC $0C / BCC), so a cursor
+                // smaller than the operand is what makes the condition true.
+                //
+                // The cursor is the retail's own ($98A4): it is zero until a menu opens and one-based
+                // after that, and it keeps the place of the last menu that was open. When the operand
+                // names no option the handler compares the cursor with the menu's own state ($C1:03DC)
+                // instead, so the answer then depends on the script's own record rather than on the
+                // cursor.
+                //
+                // The shop's own flow asks with "$1D $19 $02" ($C5:E458, and $C5:E4C3): "is the cursor
+                // before the second option?", that is, is the player on "Buy" rather than "Sell"? The
+                // port answered "yes" at that one place without asking, which was right there by luck
+                // and wrong everywhere else.
+                byte operand = ReadByte();
+                uint cursor = (uint)_menuCursor;
+                // When the operand names no option the cartridge compares the cursor with the
+                // script's own record instead ($C1:03DC). For a battle message that record is the
+                // message's own number, and the battle scripts that ask it read the message's first
+                // option before they ask, so the question is whether the cursor is before that one.
+                uint bound = operand != 0
+                    ? operand
+                    : (IsBattleMessage ? (uint)(MessageIndex + 1) : 1u);
+                _secondary = cursor < bound ? 1u : 0u;
                 break;
             }
             // The retail's own "does the item still have an effect" ($1D $20, the handler at $C1:80A2):

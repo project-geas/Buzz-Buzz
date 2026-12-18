@@ -1502,9 +1502,10 @@ static bool HasVisiblePixels(byte[] rgba)
     if (state.Money != 1)
         throw new InvalidOperationException($"The shop script took money the player did not have: {state.Money}.");
 
-    // The shop's sell list is the retail's own list window: the script sets the working register to zero
-    // ($1B $00) and opens it with $19 $19, and the register says the window is the items to sell, where
-    // one says the party's members. The window offers the member the script named with $19 $10.
+    // The shop's sell list is the retail's own list window: the shop's sell flow ($C5:E431) asks the
+    // engine for the list with "$19 $19 $00 $01", and the second operand byte is what names the list:
+    // zero is the party's members and one is the items to sell. The window offers the member whose
+    // items they are.
     state.Leader.Inventory[0] = 88;                // a Cookie to sell
     state.Money = 5000;
     session.RunTextScript(0xC5D389);
@@ -2733,9 +2734,91 @@ static bool HasVisiblePixels(byte[] rgba)
     sc17.StepFrame(0);
     if (st17.SanctuaryMelodies != 0x03 || st17.RecordedMelodyCount() != 2)
         throw new InvalidOperationException($"Wave 17 $1F $D2 did not record melodies 1 & 2 (mask=0x{st17.SanctuaryMelodies:X2}).");
+
+    // Wave 18: the retail's own system-script index table ($EE:$3A89, base $34DF). The table is what
+    // $C3:E521 reads when a script runs another script by its number, and the three entries that matter
+    // for an item are the three lines the cartridge says when a character wears or cannot wear a thing.
+    var sysTable = new ushort[64];
+    for (int i = 0; i < sysTable.Length; i++)
+        sysTable[i] = (ushort)(rom.From(0xEE3A89 + 2 * i)[0] | (rom.From(0xEE3A89 + 2 * i)[1] << 8));
+    int SysScript(int index) => 0xC70000 | ((0x34DF + sysTable[index]) & 0xFFFF);
+
+    // The three equip lines, in the order the table names them: the equipped one, the one for a
+    // character who could not equip the item at all, and the one for an item that was not meant for
+    // that character.
+    if (SysScript(5) != 0xC77E12 || SysScript(6) != 0xC77E34 || SysScript(7) != 0xC77E86)
+        throw new InvalidOperationException(
+            $"Wave 18 the retail's script table names {SysScript(5):X6}, {SysScript(6):X6} and {SysScript(7):X6}.");
+
+    // The list window is the retail's own script too: the table's entry 44 holds "$1B $00 / $19 $19
+    // $00 $00", which is the list window the gift and the shop's sell list open.
+    if (SysScript(44) != 0xC795C1)
+        throw new InvalidOperationException($"Wave 18 the retail's list-window script is {SysScript(44):X6}, expected C795C1.");
+
+    // The wording of the three lines is the cartridge's own, and the port says them.
+    string[] Retail(int address, string actor, uint working = 0, string? subject = null, uint argument = 0) =>
+        TextScriptInterpreter.RunBattleMessage(rom, st17, address, actor, working, 0, subject, argument).Lines;
+    var equipped = Retail(0xC77E12, "Ness");
+    if (!equipped.Any(l => l.Contains("equipped")))
+        throw new InvalidOperationException($"Wave 18 the equipped line was '{string.Join(" / ", equipped)}'.");
+    var refused = Retail(0xC77E34, "Ness");
+    if (!refused.Any(l => l.Contains("could not")) || !refused.Any(l => l.Contains("equip")))
+        throw new InvalidOperationException($"Wave 18 the refusal line was '{string.Join(" / ", refused)}'.");
+    // The cartridge spells "previous" as "revious" — the word is spliced out of the cartridge's own
+    // compressed tables as " re" + "vious", and no entry of any table holds "prev".
+    if (!refused.Any(l => l.Contains("revious")))
+        throw new InvalidOperationException($"Wave 18 the refusal line was '{string.Join(" / ", refused)}'.");
+    var notFor = Retail(0xC77E86, "Ness");
+    if (!notFor.Any(l => l.Contains("wasn't meant for")))
+        throw new InvalidOperationException($"Wave 18 the not-meant-for line was '{string.Join(" / ", notFor)}'.");
+
+    // Wave 19: the retail's own list window. The opcode is "$19 $19" with two operand bytes, and the
+    // second one names the list: the shared script for a gift ($C7:DD15) opens the party's members with
+    // "$19 $19 $00 $00" and the shop's sell list ($C5:E441) opens the items to sell with "$19 $19 $00 $01".
+    // The port read the list out of the working register instead, which happened to be right at the
+    // shop's one place and wrong everywhere else.
+    var listHost = new ListHost();
+    var listScript = new TextScriptInterpreter(rom, st17, listHost);
+    listScript.Start(0xC7DD15);           // the gift script: "$19 $19 $00 $00"
+    listScript.StepFrame(0);
+    if (listHost.Opened != 0)
+        throw new InvalidOperationException($"Wave 19 the list window asked for the list {listHost.Opened}, expected 0.");
+
+    listHost.Opened = -1;
+    listScript.Start(0xC5E441);            // the shop's sell list: "$19 $19 $00 $01"
+    listScript.StepFrame(0);
+    if (listHost.Opened != 1)
+        throw new InvalidOperationException($"Wave 19 the list window asked for the list {listHost.Opened}, expected 1.");
+
+    // The retail's own cursor is one-based and it keeps the place of the last menu that was open
+    // ($98A4): the shop's flow asks it after the Buy/Sell choice has been answered ("$1D $19 $02" at
+    // $C5:E458), and the answer is what tells the shop whether the player was on "Buy".
+    var cursorHost = new ListHost();
+    var cursorScript = new TextScriptInterpreter(rom, st17, cursorHost);
+    cursorScript.Start(0xC5DED3);          // the shop's greeting: "$19 $02 'Buy' / $19 $02 'Sell'"
+    for (int i = 0; i < 8 && !cursorScript.WaitingForChoice; i++) cursorScript.StepFrame(0);
+    if (!cursorScript.WaitingForChoice || cursorScript.Choices.Count != 2)
+        throw new InvalidOperationException("Wave 19 the shop's Buy/Sell choice did not open.");
+    // The cursor on the second option: the retail's "$1D $19 $02" is then false, which is what sends
+    // the shop down its sell flow.
+    cursorScript.StepFrame(EarthBoundGame.ButtonDown);
+    if (cursorScript.MenuCursor != 2)
+        throw new InvalidOperationException($"Wave 19 the retail's cursor is {cursorScript.MenuCursor}, expected 2.");
+    cursorScript.StepFrame(EarthBoundGame.ButtonA);
+    if (cursorScript.MenuCursor != 2)
+        throw new InvalidOperationException($"Wave 19 the retail's cursor did not keep its place, it is {cursorScript.MenuCursor}.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
+
+/// <summary>A host that records which list the retail's list window asked for.</summary>
+sealed class ListHost : ITextScriptHost
+{
+    /// <summary>The list the window asked for: -1 when it has not asked yet.</summary>
+    public int Opened = -1;
+
+    public void OpenItemList(byte which) => Opened = which;
+}
 sealed class AmountHost : ITextScriptHost
 {
     public uint Amount;

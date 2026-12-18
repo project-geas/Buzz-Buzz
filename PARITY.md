@@ -920,6 +920,24 @@ Ordered by how visible the difference is.
    equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
    the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
    $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
+    **The code that chooses it is now found.** The retail's refusal dispatch is `$C1:A795`, and the
+    choice between the two lines is made by whether the character *can* use the item at all:
+    `$C1:A7B1` asks `$C1:196A` (the check that reads the item's use mask, byte 28, and the character's
+    own bit of it), and when the answer is yes the retail runs the **text-script index 7** and when the
+    answer is no it runs the **index 10** and then the **index 6**. The retail's own script table says
+    what those are: it is the table at `$EE:$3A89` (two bytes an entry, the base `$34DF`, the script in
+    bank `$C7`), and its entries 5, 6 and 7 are the three lines the cartridge says about an item being
+    worn — index 5 is `$C7:7E12` ("@<name> equipped the <item> instead."), index 6 is `$C7:7E34`
+    ("@<name> could not equip the <item>...") and index 7 is `$C7:7E86` ("@<name> tried to equip the
+    <item>..."). The table's entry 44 is `$C7:95C1`, the retail's own list-window script: it holds
+    "$1B $00 / $19 $19 $00 $00", which is the list window the gift and the shop's sell list open.
+    So the retail says "$C7:7E86" when the item was not meant for that character, and "$C7:7E34"
+    ("... <pronoun> fought with <possessive> previous weapon.") when the character could not wear the
+    item and kept what they had.
+    **The cartridge spells "previous" as "revious".** The word is spliced out of the cartridge's own
+    compressed tables as `" re"` (`table 2 $48`) plus `"vious"` (`table 1 $81`), and no entry of any of
+    the three tables holds "prev" at all, so "revious" is the original game's own typo and the port now
+    says it.
    The path itself is now read in full. The field's code at `$C1:3FCA` calls the mask check, and when the
    mask refuses the character it runs the **text-script index 20** (`$C1:4009` loads `#$0014` and calls
    `$C3:E521`, the routine that starts a script by index), so the refusal is a script and not a line the
@@ -1134,10 +1152,29 @@ Ordered by how visible the difference is.
    names the character the operand names, or the one the script's argument register names when the
    operand names none, and a character outside the party gets nothing — so the copy the shop's script
    holds before it asks never reaches the bag, and the sale's own copy is the only one that does.
-   The selling half is the retail's own too: the shop's script ($C5:E1F9) opens
-   the retail's list window with $19 $19, and the working register says which list it is — one is the
-   items to sell and zero the party's members, which is how the gift script ($C7:DD03) opens the party.
-   The port reads that register, so the sell list offers the items the member the script named with
+   The selling half is the retail's own too: the shop's sell flow ($C5:E431) opens
+   the retail's list window with "$19 $19 $00 $01", and the **second operand byte is what names the
+   list**: zero is the party's members and one is the items to sell. That is how the shared script for
+   a gift ($C7:DD15) opens the party and how the shop's sell list ($C5:E441) opens the items. The port
+   read the list out of the working register instead, which happened to be right at the shop's one
+   place and wrong everywhere else, because the cartridge never asks the register which list to show.
+   **The retail's own cursor is now the port's.** The retail's `$1D $19` (its handler is `$C1:6172`)
+   compares the menu's cursor with the operand, and the condition is true when the cursor is *before*
+   it: the handler subtracts the operand from the cursor and branches on the borrow ($C1:61AB:
+   `CMP $0A / SBC $0C / BCC`). The cursor is the retail's own ($98A4): it is zero until a menu opens,
+   one-based while one is open, and it keeps the place of the last menu that was open after the menu
+   closes. The shop asks it after the Buy/Sell choice has been answered ("$1D $19 $02" at $C5:E458:
+   "is the cursor before the second option?"), and that answer is what tells the shop whether the
+   player was on "Buy" or on "Sell". The port answered "yes" at that one place without asking, which
+   was right there by luck and wrong everywhere else; the opcode is used with 39 different operands
+   across the cartridge.
+   **The retail's script table is now found as well**: it is the table at `$EE:$3A89` (two bytes an
+   entry, the base $34DF, the script in bank $C7), and it is what `$C3:E521` reads when a script runs
+   another script by its number. Its entries 5, 6 and 7 are the three lines the cartridge says about
+   an item being worn (`$C7:7E12`, `$C7:7E34` and `$C7:7E86`), and its entry 44 is `$C7:95C1`, the
+   retail's own list-window script, which holds "$1B $00 / $19 $19 $00 $00".
+   The port reads the list window's kind out of the operand now, so
+   the sell list offers the items the member the script named with
    $19 $10, and the retail's own line for the sale says what it says. **The number entry is now the
    retail's own line.** Measured in the recording of the retail game at the game's own resolution, the
    amount the player types is not a window of its own but the last line of the dialogue window: "$ d d d d d",
