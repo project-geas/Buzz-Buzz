@@ -127,6 +127,21 @@ public sealed class ItemTable
     public const int NotMeantForMessageAddress = 0xC77E86;
 
     /// <summary>
+    /// The cartridge's own other line for a refused item ($C7:7E34): "@Ness could not equip the &lt;item&gt;.
+    /// Since there was no alternative, &lt;pronoun&gt; fought with &lt;possessive&gt; previous weapon."
+    ///
+    /// The cartridge spells "previous" as "revious": the word is spliced out of the cartridge's own
+    /// compressed tables as " re" (table 2 $48) plus "vious" (table 1 $81), and no entry of any of the
+    /// three tables holds "prev" at all, so the typo is the original game's own.
+    ///
+    /// The retail's refusal dispatch ($C1:A795) chooses between the two lines by asking whether the
+    /// character can use the item at all ($C1:196A, which reads the item's use mask, byte 28, and the
+    /// character's own bit of it): when the item was not meant for that character the retail says
+    /// "$C7:7E86", and when it was but the character could not wear it the retail says "$C7:7E34".
+    /// </summary>
+    public const int CouldNotEquipMessageAddress = 0xC77E34;
+
+    /// <summary>
     /// The retail's own line for an item taken off a character ($C7:E5A1): "@Ness took the &lt;item&gt; from
     /// Ness's stuff." It is the retail's line for the Goods window's remove action.
     /// </summary>
