@@ -1292,25 +1292,27 @@ static bool HasVisiblePixels(byte[] rgba)
 
     // The retail's item rows say which of the party members may wear an item (byte 28 of the row), and the
     // cartridge checks that mask before it equips anything ($C3:EE14). The Fry pan is Paula's, so the
-    // cartridge's own line ($C7:7E86) says it was not meant for Ness, and nothing is equipped.
+    // cartridge refuses to equip it for Ness.
+    //
+    // The refusal says nothing. The Goods window's own code ($C1:3FCA) asks the mask check and, when the
+    // mask excludes the character, runs the **system script 20** — and that script ($C7:7FCF, the entry
+    // 20 of the retail's own script table at $EE:$3A89) is empty. So the retail equips nothing and says
+    // nothing at all: there is no line to dismiss and the window is still the item's own.
     Step(1, pressed: EarthBoundGame.ButtonX);    // open the Command Window
     Step(1, pressed: EarthBoundGame.ButtonRight); // Goods
     Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods (cursor on the Fry pan)
     Step(1, pressed: EarthBoundGame.ButtonA);    // the retail's menu of the item's commands
     Step(1, pressed: EarthBoundGame.ButtonA);    // try to equip the Fry pan
     Step(14);                                     // let the cartridge's line print
-    if (!OneLine(session.TextScripts.CurrentText).Contains("tried to equip the Fry pan"))
-        throw new InvalidOperationException(
-            $"The cartridge's own line for an item that was not meant for the character did not show: '{OneLine(session.TextScripts.CurrentText)}'");
     if (state.Leader.EquippedWeapon != 17)
         throw new InvalidOperationException("The Fry pan was equipped even though it is not Ness's.");
-    Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the first page
-    Step(14);                                     // the cartridge's second page
-    if (!OneLine(session.TextScripts.CurrentText).Contains("wasn't meant for Ness"))
+    if (state.Leader.Inventory[2] != 28)
+        throw new InvalidOperationException("The Fry pan left Ness's bag even though it is not Ness's.");
+    if (OneLine(session.TextScripts.CurrentText).Contains("wasn't meant for"))
         throw new InvalidOperationException(
-            $"The cartridge's own second page did not show: '{OneLine(session.TextScripts.CurrentText)}'");
-    Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the second page
-    Step(2);                                     // let the cartridge's script finish
+            $"The Goods window said a line for an item that is not the character's: '{OneLine(session.TextScripts.CurrentText)}'.");
+    Step(1, pressed: EarthBoundGame.ButtonB);    // back out of the item's menu
+    Step(2);                                     // let the window settle
 
     // The Wet towel is the retail's medicine for sunstroke: its own text ($C5:4952) says "It's great for
     // those times that you get sunstroke." The cartridge's line for a medicine used on someone ($C9:7C06)
@@ -2807,6 +2809,124 @@ static bool HasVisiblePixels(byte[] rgba)
     cursorScript.StepFrame(EarthBoundGame.ButtonA);
     if (cursorScript.MenuCursor != 2)
         throw new InvalidOperationException($"Wave 19 the retail's cursor did not keep its place, it is {cursorScript.MenuCursor}.");
+}
+
+// Wave 20: the retail's own refusal for an item a character may not wear.
+//
+// The retail has two refusal paths and they are not the same thing.
+//
+// The Goods window's own path ($C1:3FCA) asks the item's use mask ($C3:EE14) and, when the mask
+// excludes the character, runs the **system script 20** — and that script ($C7:7FCF, the entry 20 of
+// the retail's own script table at $EE:$3A89) is **empty**. The retail therefore says **nothing** and
+// equips nothing.
+//
+// The mask itself is the list of the party members who may wear the item, and the cartridge's own
+// item descriptions say so in their own words: the Cracked bat's description script ($C5:39C4) says
+// "@Ness can equip this weapon." and the Fry pan's ($C5:3AE6) says "@Paula can equip this weapon."
+{
+    var items20 = new ItemTable(rom);
+
+    // The retail's own script table ($EE:$3A89, two bytes an entry, the base $34DF) names the scripts.
+    var sysTable20 = new ushort[64];
+    for (int i = 0; i < sysTable20.Length; i++)
+        sysTable20[i] = (ushort)(rom.From(0xEE3A89 + 2 * i)[0] | (rom.From(0xEE3A89 + 2 * i)[1] << 8));
+    int SysScript20(int index) => 0xC70000 | ((0x34DF + sysTable20[index]) & 0xFFFF);
+    if (SysScript20(5) != 0xC77E12 || SysScript20(6) != 0xC77E34 || SysScript20(7) != 0xC77E86)
+        throw new InvalidOperationException(
+            $"Wave 20 the retail's script table names {SysScript20(5):X6}, {SysScript20(6):X6} and {SysScript20(7):X6}.");
+
+    // The system script 20 is the one the Goods window runs when the mask excludes the character, and
+    // it is empty: the retail says nothing at all there.
+    if (SysScript20(20) != 0xC77FCF)
+        throw new InvalidOperationException($"Wave 20 the Goods window's refusal script is {SysScript20(20):X6}, expected C77FCF.");
+    for (int i = 0; i < 16; i++)
+        if (rom.From(0xC77FCF + i)[0] != 0)
+            throw new InvalidOperationException("Wave 20 the Goods window's refusal script is not empty.");
+
+    // The mask is the list of the members who may wear the item: the Cracked bat (17) is Ness's own
+    // and the Fry pan (28) is Paula's.
+    var crackedBat = items20.Read(17);
+    var fryPan = items20.Read(28);
+    if (crackedBat.UseMask != 0x01 || fryPan.UseMask != 0x02)
+        throw new InvalidOperationException(
+            $"Wave 20 the masks are ${crackedBat.UseMask:X2} and ${fryPan.UseMask:X2}, expected $01 and $02.");
+    if (ItemTable.CanBeUsedBy(crackedBat, 1) == false || ItemTable.CanBeUsedBy(crackedBat, 2))
+        throw new InvalidOperationException("Wave 20 the Cracked bat is not Ness's alone.");
+    if (ItemTable.CanBeUsedBy(fryPan, 1) || ItemTable.CanBeUsedBy(fryPan, 2) == false)
+        throw new InvalidOperationException("Wave 20 the Fry pan is not Paula's alone.");
+
+    // The cartridge's own item descriptions say the same thing: the Cracked bat's names Ness and the
+    // Fry pan's names Paula.
+    var st20 = GameState.CreateNew(0, 0, 0, 0);
+    string[] Retail20(int address) =>
+        TextScriptInterpreter.RunBattleMessage(rom, st20, address, "Ness", 0, 0, null, 0, 0).Lines;
+    var batText = string.Join(" ", Retail20(crackedBat.Script));
+    if (!batText.Contains("can equip"))
+        throw new InvalidOperationException($"Wave 20 the Cracked bat's description was '{batText}'.");
+    var panText = string.Join(" ", Retail20(fryPan.Script));
+    if (!panText.Contains("can equip"))
+        throw new InvalidOperationException($"Wave 20 the Fry pan's description was '{panText}'.");
+
+    // The Goods window says nothing when the mask excludes the character, and equips nothing.
+    var w20 = new EarthBoundGame(rom);
+    var w20State = GameState.CreateNew(0, 0, 0, 0);
+    w20State.Leader.Inventory[0] = 28;     // the Fry pan, Paula's weapon
+    var w20Scripts = new TextScriptInterpreter(rom, w20State);
+    var w20Menu = new OverworldMenu(w20State, rom, items20, new ExpTable(rom), new PsiTeleportTable(rom),
+        new PsiTable(rom), new TextWindow(w20), w20Scripts, _ => { }, (_, _) => { });
+    w20Menu.Open();
+    w20Menu.Step(EarthBoundGame.ButtonRight); // Goods
+    w20Menu.Step(EarthBoundGame.ButtonA);     // open Goods (cursor on the Fry pan)
+    w20Menu.Step(EarthBoundGame.ButtonA);     // the retail's menu of the item's commands
+    w20Menu.Step(EarthBoundGame.ButtonA);     // try to equip the Fry pan
+    for (int i = 0; i < 20; i++) w20Scripts.StepFrame(0);
+    var w20Text = string.Join(" ", w20Scripts.CurrentText);
+    if (w20Text.Contains("wasn't meant for") || w20Text.Contains("could not"))
+        throw new InvalidOperationException($"Wave 20 the Goods window said a line for an item that is not the character's: '{w20Text}'.");
+    if (w20State.Leader.EquippedWeapon != 0 || w20State.Leader.Inventory[0] != 28)
+        throw new InvalidOperationException("Wave 20 the Goods window equipped an item that is not the character's.");
+
+    // The item that IS the character's is equipped, and the retail says its own line for it.
+    var w20b = new EarthBoundGame(rom);
+    var w20bState = GameState.CreateNew(0, 0, 0, 0);
+    w20bState.Leader.Inventory[0] = 17;     // the Cracked bat, Ness's own
+    var w20bScripts = new TextScriptInterpreter(rom, w20bState);
+    var w20bMenu = new OverworldMenu(w20bState, rom, items20, new ExpTable(rom), new PsiTeleportTable(rom),
+        new PsiTable(rom), new TextWindow(w20b), w20bScripts, _ => { }, (_, _) => { });
+    w20bMenu.Open();
+    w20bMenu.Step(EarthBoundGame.ButtonRight); // Goods
+    w20bMenu.Step(EarthBoundGame.ButtonDown);  // Equip
+    w20bMenu.Step(EarthBoundGame.ButtonA);     // Page.Equip (Weapons)
+    w20bMenu.Step(EarthBoundGame.ButtonA);     // Page.EquipSlot (cursor on the Cracked bat)
+    w20bMenu.Step(EarthBoundGame.ButtonA);     // equip it
+    for (int i = 0; i < 20; i++) w20bScripts.StepFrame(0);
+    var w20bText = string.Join(" ", w20bScripts.CurrentText);
+    // The retail's own line is written over two lines, so the words are spread out.
+    w20bText = string.Join(" ", w20bText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    if (!w20bText.Contains("equipped the Cracked bat"))
+        throw new InvalidOperationException($"Wave 20 the equipped line was '{w20bText}'.");
+    if (w20bState.Leader.EquippedWeapon != 17)
+        throw new InvalidOperationException($"Wave 20 the Cracked bat was not equipped (weapon {w20bState.Leader.EquippedWeapon}).");
+
+    // The Equip command ends with the system script 6 ($C7:7E34): the retail runs it at $C1:AAE7,
+    // whether the equip went through or not. It is the line that says the character kept the weapon
+    // they had. The first script ends with "$03" (wait for the button) and then "$02" (end), so the
+    // follow-up starts once the player has dismissed the page.
+    for (int i = 0; i < 20; i++) w20bScripts.StepFrame(0);
+    w20bScripts.StepFrame(EarthBoundGame.ButtonA);   // dismiss the page: the follow-up starts
+    for (int i = 0; i < 20; i++) w20bScripts.StepFrame(0);
+    var w20bText2 = string.Join(" ", w20bScripts.CurrentText);
+    w20bText2 = string.Join(" ", w20bText2.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    if (!w20bText2.Contains("could not") || !w20bText2.Contains("equip"))
+        throw new InvalidOperationException($"Wave 20 the line after the equip was '{w20bText2}'.");
+    // The cartridge spells "previous" as "revious" — the word is spliced out of the cartridge's own
+    // compressed tables as " re" + "vious", and no entry of any table holds "prev".
+    w20bScripts.StepFrame(EarthBoundGame.ButtonA);   // dismiss the first page of the follow-up
+    for (int i = 0; i < 20; i++) w20bScripts.StepFrame(0);
+    var w20bText3 = string.Join(" ", w20bScripts.CurrentText);
+    w20bText3 = string.Join(" ", w20bText3.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    if (!w20bText3.Contains("revious"))
+        throw new InvalidOperationException($"Wave 20 the line after the equip was '{w20bText3}'.");
 }
 
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");

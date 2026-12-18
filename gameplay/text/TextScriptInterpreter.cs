@@ -102,6 +102,22 @@ public sealed class TextScriptInterpreter
     private uint _argument;
     private uint _secondary;
 
+    /// <summary>
+    /// The script to run when the running one ends, the way the retail chains its own scripts: the
+    /// Equip command's refusal runs the system script 7 and then the system script 6, and the
+    /// cartridge's code runs them one after the other the same way ($C1:A7C1 and then $C1:AA0F).
+    /// </summary>
+    private int _followUp;
+
+    /// <summary>The character the follow-up script names, when it names one.</summary>
+    private string? _followUpActor;
+
+    /// <summary>The subject the follow-up script names, when it names one.</summary>
+    private string? _followUpSubject;
+
+    /// <summary>The item the follow-up script names, which the retail's scripts read out of the working register.</summary>
+    private uint _followUpWorking;
+
     private int _pauseFrames;
     private int _pricedItem;
 
@@ -411,7 +427,19 @@ public sealed class TextScriptInterpreter
     private sealed class NullHost : ITextScriptHost { }
 
     /// <summary>Starts running the text/event script at 24-bit SNES <paramref name="address"/>.</summary>
-    public void Start(int address)
+    public void Start(int address) => Start(address, 0);
+
+    /// <summary>
+    /// Starts running the text/event script at 24-bit SNES <paramref name="address"/>, and runs
+    /// <paramref name="thenAddress"/> after it ends.
+    ///
+    /// The retail chains its own scripts: the Equip command's refusal runs the system script 7
+    /// ("$C7:7E86", "@&lt;name&gt; tried to equip the &lt;item&gt;. But &lt;item&gt; wasn't meant for
+    /// &lt;name&gt;.") and then the system script 6 ("$C7:7E34", "@&lt;name&gt; could not equip the
+    /// &lt;item&gt;..."), and the cartridge's own code runs them one after the other the same way
+    /// ($C1:A7C1 and then $C1:AA0F).
+    /// </summary>
+    public void Start(int address, int thenAddress)
     {
         _callStack.Clear();
         _lines.Clear();
@@ -432,6 +460,51 @@ public sealed class TextScriptInterpreter
         _messageCount = 0;
         NamedItem = false;
         _running = _pc != 0;
+        _followUp = thenAddress;
+        _followUpActor = null;
+        _followUpSubject = null;
+        _followUpWorking = 0;
+    }
+
+    /// <summary>
+    /// Sets the character the follow-up script names, when the follow-up script is one that names a
+    /// character, and the item it names. The retail's own scripts name the character with "$1C $0D"
+    /// and the item with "$1C $05 $00", which reads the item's id out of the working register.
+    /// </summary>
+    public void SetFollowUpNames(string actor, string subject, uint working)
+    {
+        _followUpActor = actor;
+        _followUpSubject = subject;
+        _followUpWorking = working;
+    }
+
+    /// <summary>
+    /// Ends the running script, and runs the follow-up when there is one: the retail chains its own
+    /// scripts, and the Equip command's refusal runs the system script 7 ("$C7:7E86") and then the
+    /// system script 6 ("$C7:7E34") one after the other.
+    /// </summary>
+    private void EndScript()
+    {
+        if (_followUp != 0)
+        {
+            int next = _followUp;
+            string? actor = _followUpActor;
+            string? subject = _followUpSubject;
+            uint working = _followUpWorking;
+            _followUp = 0;
+            _followUpActor = null;
+            _followUpSubject = null;
+            _followUpWorking = 0;
+            Start(next);
+            if (actor != null) ActorName = actor;
+            if (subject != null) SubjectName = subject;
+            // The retail's own scripts name the item out of the working register, and the item is the
+            // same one the first script named.
+            ArgumentRegister = working;
+            WorkingRegister = working;
+            return;
+        }
+        _running = false;
     }
 
     /// <summary>
@@ -574,7 +647,7 @@ public sealed class TextScriptInterpreter
                     break;
                 }
                 if (_callStack.Count > 0) _pc = _callStack.Pop();
-                else _running = false;
+                else EndScript();
                 break;
 
             case 0x03: // Wait for button, then clear window

@@ -724,13 +724,47 @@ public sealed class OverworldMenu
         return list;
     }
 
+    /// <summary>
+    /// Equips the item in the member's bag, the way the retail's own Equip command does.
+    ///
+    /// The retail's Equip command is $C1:AA5D, and its refusal dispatch is $C1:A795. The dispatch asks
+    /// the cartridge's own check ($C1:196A) whether the character may wear the item at all, and it has
+    /// two exits:
+    ///
+    ///   * the character may not wear the item: the retail runs the system script 7 ($C7:7E86, "@&lt;name&gt;
+    ///     tried to equip the &lt;item&gt;. But &lt;item&gt; wasn't meant for &lt;name&gt;.") and nothing is
+    ///     equipped;
+    ///   * the character may wear it: the retail runs the equip ($C1:AA18), which runs the system script
+    ///     10 ($C7:7ED5) and then the system script 5 ($C7:7E12, "@&lt;name&gt; equipped the &lt;item&gt;
+    ///     instead."), and equips the item.
+    ///
+    /// Either way the command ends with the system script 6 ($C7:7E34, "@&lt;name&gt; could not equip the
+    /// &lt;item&gt;. Since there was no alternative, &lt;pronoun&gt; fought with &lt;possessive&gt; revious
+    /// weapon."), which is the line that says the character kept the weapon they had.
+    ///
+    /// What says whether the character may wear the item is the item's own use mask (byte 28 of its row),
+    /// the list of the party members who may wear it: the cartridge's own item descriptions say so, for
+    /// the Cracked bat's is "@Ness can equip this weapon." and the Fry pan's is "@Paula can equip this
+    /// weapon.".
+    /// </summary>
     private void EquipFromBag(CharacterState member, int invSlot)
     {
         byte id = member.Inventory[invSlot];
         var item = _items.Read(id);
+
+        // The retail's check at $C1:196A asks the item's own text whether the character may wear it,
+        // and $C1:A7BC branches on the answer: not zero -> the refusal, zero -> the equip.
+        if (!ItemTable.CanBeUsedBy(item, member.Id))
+        {
+            ShowItemMessage(member, id, ItemTable.NotMeantForMessageAddress,
+                then: ItemTable.CouldNotEquipMessageAddress);
+            return;
+        }
+
         byte prev = member.Equip(item);
         member.Inventory[invSlot] = prev;
-        ShowItemMessage(member, id, ItemTable.EquippedMessageAddress);
+        ShowItemMessage(member, id, ItemTable.EquippedMessageAddress,
+            then: ItemTable.CouldNotEquipMessageAddress);
     }
 
     private void UnequipSlot(int slotIndex)
@@ -970,13 +1004,16 @@ public sealed class OverworldMenu
             case ItemTable.TypeOther:
             {
                 // The retail says, in byte 28 of the item's row, which of the party members may wear the item,
-                // and the cartridge checks that mask before it equips anything ($C3:EE14). When the item was
-                // not meant for this character it says so ($C7:7E86) and nothing is equipped.
-                if (!ItemTable.CanBeUsedBy(item, leader.Id))
-                {
-                    message = ItemTable.NotMeantForMessageAddress;
-                    break;
-                }
+                // and the cartridge checks that mask before it equips anything ($C3:EE14). The mask is the
+                // list of the members who may wear the item: the cartridge's own item descriptions say so in
+                // their own words, for the Cracked bat's is "@Ness can equip this weapon." and the Fry pan's
+                // is "@Paula can equip this weapon.".
+                //
+                // When the mask excludes the character the retail says **nothing**. The Goods window's own
+                // code ($C1:3FCA) asks the mask check and, when it refuses, runs the **system script 20** —
+                // and that script ($C7:7FCF, the entry 20 of the retail's own script table at $EE:$3A89) is
+                // empty. Nothing is equipped and no line is said.
+                if (!ItemTable.CanBeUsedBy(item, leader.Id)) return;
                 byte prev = leader.Equip(item);
                 leader.Inventory[invSlot] = prev;
                 message = ItemTable.EquippedMessageAddress;
@@ -1059,12 +1096,12 @@ public sealed class OverworldMenu
         _scripts.SubjectName = holder.Name;
     }
 
-    private void ShowItemMessage(CharacterState holder, int itemId, int messageAddress, CharacterState? target = null)
+    private void ShowItemMessage(CharacterState holder, int itemId, int messageAddress, CharacterState? target = null, int then = 0)
     {
         var leader = holder;
         var recipient = target ?? holder;
         Close();
-        _scripts.Start(messageAddress);
+        _scripts.Start(messageAddress, then);
         // Starting a script clears the registers, so the item's id is handed over afterwards. The retail's own
         // dispatcher leaves the id in both the argument and the working register (it swaps them and then copies
         // the argument register back into the working one), so the scripts can name the item either way.
@@ -1072,6 +1109,8 @@ public sealed class OverworldMenu
         _scripts.SubjectName = recipient.Name;
         _scripts.ArgumentRegister = (uint)itemId;
         _scripts.WorkingRegister = (uint)itemId;
+        // The retail chains its own scripts, and the follow-up names the same item and the same character.
+        if (then != 0) _scripts.SetFollowUpNames(leader.Name, recipient.Name, (uint)itemId);
     }
 
     /// <summary>
