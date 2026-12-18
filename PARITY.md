@@ -816,10 +816,26 @@ Ordered by how visible the difference is.
    frame, and the picture clean again at the end. The port fades the whole palette at once, so the
    picture comes up as a clean, evenly dim picture over 480 frames. The picture itself is the
    retail's own — the cartridge's palette at $E1A9B7, with the same dither — and the finished
-   picture matches the recording to the recording's own noise; only the way it arrives differs. The
-   mechanism has not been found: a fade of the whole palette, a palette that arrives entry by entry,
-   a palette that rolls into place and a fade staggered entry by entry all fail to reproduce what
-   the recording shows.
+   picture matches the recording to the recording's own noise; only the way it arrives differs.
+    **The mechanism is found.** The retail's fade engine is `$C4:958E`, and it is reached through
+    `$C4:26ED`; the callers are `$C0:F283`, `$C2:6228`, `$C2:65B4`, `$C3:F4E9`, `$C4:9801`,
+    `$C4:C5DE`, `$C4:C62A`, `$C4:F5BF` and `$C4:F616`. The engine writes **each palette entry on
+    its own counter**, and each entry's colour comes from a **ramp table** of one colour per entry
+    (`$C4:95EC` reads `LDA ($20),Y` with `Y` the entry's counter times two). The blend is per
+    channel: the ramp colour's red (`AND #$1F`), green (`AND #$00E0`) and blue (`AND #$03E0`) are
+    each scaled and combined with the entry's target colour (`$C4:968C` onward). The entry's counter
+    jumps ahead by sixteen when it passes the end of the table (`$C4:966E`), which is how the
+    sixteen shades of a colour advance in turn.
+    **The dither is in the table.** The opening card's ramp table is at **`$C7:0002`** (the card's
+    own code passes it: `$C3:F4D7` calls `$C4:96E7`, the wrapper that uses it), and its entries
+    **alternate**: the even ones are the picture's own colour and the odd ones are `$00C7`, a dark
+    colour. The picture's palette at `$E1:A9B7` has 32 entries — two colours of sixteen shades
+    each — and the picture is drawn with a dither of those two, so the picture's pixels alternate
+    between a lit colour and their neighbours' dark one. That is the speckle the recording shows,
+    and it is not a fade at all. The title screen's own picture uses the ramp table at **`$C7:7644`**
+    (`$C0:F283` passes it), whose 32 entries are the picture's colours.
+    What the port has to do: write the palette entry by entry along the table's colours rather than
+    fading the whole palette, and draw the pictures with the dither the cartridge draws them with.
 9. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
    onwards); the port restarts the attract instead.
 10. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
