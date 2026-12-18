@@ -19,6 +19,15 @@ public sealed class TitleScreen
     public const int InitialPalette = 0xE1AE7C, LetterPalettes = 0xE1AE83, GlowPalettes = 0xE1AEFD, BackgroundPalettes = 0xE1CDE1;
     public const int Script = 0x0314;
 
+    /// <summary>
+    /// The ramp table the retail's title fades along ($C7:0002), the one its own code passes to the fade
+    /// engine at `$C4:958E` ($C0:F1AF calls `$C4:96E7`, the wrapper that uses it). It holds one colour
+    /// per palette entry, and the entries alternate: the even ones are the picture's own colour and the
+    /// odd ones are `$00C7`, a dark colour. The picture is drawn with a dither of those two, so the
+    /// picture's pixels wear their neighbours' colours while the fade runs.
+    /// </summary>
+    public const int RampTable = 0xC70002;
+
     /// <summary>Buttons that leave the title for the file select ($C3:F53B).</summary>
     public const ushort Leave = EarthBoundGame.ButtonA | EarthBoundGame.ButtonB | EarthBoundGame.ButtonStart;
 
@@ -103,7 +112,17 @@ public sealed class TitleScreen
             _game.Decompress(InitialPalette, 0x7E0300);
             Display.Palette.Colours.AsSpan().CopyTo(Display.Palette.Target);
             _game.Fill(0x0200, 0, 0x200);
-            Display.Palette.BeginFade(0x3C, 0x0100);
+            // The retail's own fade for the title ($C0:F1AF calls $C4:96E7) is the fade engine at
+            // $C4:958E with the ramp table at $C7:0002: the title's palette arrives entry by entry
+            // along that table, and the table's entries alternate between the picture's own colour and
+            // a dark one, which is the dither the picture is drawn with.
+            var ramp = new ushort[Palette.Size];
+            for (int i = 0; i < Palette.Size; i++)
+            {
+                ReadOnlySpan<byte> entry = _game.Read(RampTable + 2 * i);
+                ramp[i] = (ushort)(entry[0] | (entry[1] << 8));
+            }
+            Display.Palette.BeginRampFade(0x3C, 0x0100, ramp);
             Display.PaletteUpload = Display.UploadAll;
             for (int i = 0; i <= 0x3B; i++)
             {

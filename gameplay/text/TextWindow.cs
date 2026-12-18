@@ -316,7 +316,18 @@ public sealed class TextWindow
             int width = MeasureWith(_introFont, lines[i]);
             int x = Math.Max(8, (256 - width) / 2);
             int y = startY + i * 18;
-            DrawStringWith(_introFont, lines[i], x, y, 0, ref tile);
+            foreach (char c in lines[i])
+            {
+                if (c < ' ' || c > '\u007F') continue;
+                int maxCol = Math.Min(16, _introFont.Width(c) + 1);
+                for (int row = 0; row < 8; row++)
+                    for (int col = 0; col < maxCol; col++)
+                    {
+                        int colour = _introFont.Colour2Bit(c, col, col >= 8 ? 8 + col - 8 : col);
+                        if (colour != 0) SetPixel(x + col, y + row, colour, 0, ref tile);
+                    }
+                x += _introFont.Advance(c);
+            }
         }
         Upload();
     }
@@ -325,13 +336,27 @@ public sealed class TextWindow
     /// Draws a caption in the retail's intro font at the place the retail puts it: the ink's first column
     /// at <paramref name="x"/> and its first row at <paramref name="y"/>.
     ///
-    /// The ink is the caption palette's own colour 1, the grey at level 20 the retail writes for it.
+    /// The ink is drawn with the font's own colours, and the font is a **dither**: the retail's intro
+    /// font ($E1:22FA) is two bits a pixel, and its strokes are colour 3 with the gaps inside them
+    /// colour 2. The caption's palette ($CB:CE14) holds a black at colour 0, the grey at colour 1 and six
+    /// darker shades of it, and the two the font uses are among them.
     /// </summary>
     public void DrawIntroCaption(string text, int x, int y)
     {
         BeginBuild();
         int tile = FirstOwnTile;
-        DrawStringWith(_introFont, text, x, y, 0, ref tile, colour: 1);
+        foreach (char c in text)
+        {
+            if (c < ' ' || c > '\u007F') continue;
+            int maxCol = Math.Min(16, _introFont.Width(c) + 1);
+            for (int row = 0; row < 8; row++)
+                for (int col = 0; col < maxCol; col++)
+                {
+                    int colour = _introFont.Colour2Bit(c, col, row);
+                    if (colour != 0) SetPixel(x + col, y + row, colour, 0, ref tile);
+                }
+            x += _introFont.Advance(c);
+        }
         Upload();
     }
 

@@ -1062,6 +1062,42 @@ static bool HasVisiblePixels(byte[] rgba)
     StepToStage(OpeningScene.Stage.YearCard, 600);
     Step(60);
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "opening-199x.rgba"), game.Display.Video.Render().Pixels);
+    // The card is a dither, the way the cartridge draws it: the retail's intro font ($E1:22FA) is two
+    // bits a pixel, and its strokes are colour 3 with the gaps inside them colour 2. So the card's ink
+    // is two colours side by side, and the retail's own ramp table ($C7:0002) alternates between them
+    // while the card fades in.
+    {
+        var card = game.Display.Video.Render().Pixels;
+        var counts = new Dictionary<string, int>();
+        for (int i = 0; i < card.Length; i += 4)
+        {
+            string key = $"{card[i]:X2}{card[i + 1]:X2}{card[i + 2]:X2}";
+            counts[key] = counts.GetValueOrDefault(key) + 1;
+        }
+        // The two ink colours: the bright one and the dark one of the dither pair.
+        var inks = counts.Where(kv => kv.Value > 100 && kv.Key != "000000").OrderByDescending(kv => kv.Value).Take(2).ToList();
+        if (inks.Count < 2)
+            throw new InvalidOperationException($"The card is not a dither: {counts.Count} colours, none paired.");
+        // They must be neighbours of one another: one is the picture's colour and the other its dark
+        // partner, so they differ in the red and the blue.
+        string a = inks[0].Key, b = inks[1].Key;
+        byte ar = Convert.ToByte(a[..2], 16), ag = Convert.ToByte(a[2..4], 16), ab = Convert.ToByte(a[4..], 16);
+        byte br = Convert.ToByte(b[..2], 16), bg = Convert.ToByte(b[2..4], 16), bb = Convert.ToByte(b[4..], 16);
+        if (ar == br || ab == bb)
+            throw new InvalidOperationException($"The card's dither pair {a} and {b} are not neighbours.");
+        // And they must be side by side: a pixel of one next to a pixel of the other.
+        bool adjacent = false;
+        for (int y = 0; y < 224 && !adjacent; y++)
+            for (int x = 0; x < 255; x++)
+            {
+                int i = (y * 256 + x) * 4;
+                string here = $"{card[i]:X2}{card[i + 1]:X2}{card[i + 2]:X2}";
+                string next = $"{card[i + 4]:X2}{card[i + 5]:X2}{card[i + 6]:X2}";
+                if ((here == a && next == b) || (here == b && next == a)) { adjacent = true; break; }
+            }
+        if (!adjacent)
+            throw new InvalidOperationException("The card's dither pair is not side by side.");
+    }
     // The second flyover.
     StepToStage(OpeningScene.Stage.SecondOnettPan, 600);
     Step(150);

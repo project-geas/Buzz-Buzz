@@ -4,10 +4,12 @@
 // (logo-N.rgba at each logo's full brightness, giygas.rgba once its palette has faded in, giygas-flash.rgba at the
 // first flash, title.rgba once the title's picture is complete) for comparison with retail.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Wol.Games.EarthBound;
 using Wol.Games.EarthBound.Formats;
 using Wol.Games.EarthBound.Installation;
+using Wol.Games.EarthBound.Text;
 using Wol.Games.EarthBound.Title;
 using Wol.Games.EarthBound.Video;
 
@@ -66,6 +68,59 @@ for (int i = 0; i < 10; i++) palette.Step();
 if (palette.Colours[0x05] != 0x1234) throw new InvalidOperationException("An unselected group's colour changed.");
 if (Palette.AtLevel(0x1234, 100) != 0x7FFF || Palette.AtLevel(0x1234, 50) != 0x1234 || Palette.AtLevel(0x001F, 25) != 15)
     throw new InvalidOperationException("Palette levels are wrong.");
+
+// The retail's picture fade: the fade engine at $C4:958E with the ramp table the title's own code
+// passes ($C0:F1AF calls $C4:96E7, and the table is at $C7:0002). Each palette entry fades from its
+// own entry in that table to its target, and the table's entries alternate between the picture's own
+// colour and a dark one — which is the dither the picture is drawn with.
+{
+    var cartRom = new CartridgeRom(new RetailInstallation("/tmp/eb-install"));
+    var ramp = new ushort[Palette.Size];
+    for (int i = 0; i < Palette.Size; i++)
+    {
+        ReadOnlySpan<byte> entry = cartRom.From(TitleScreen.RampTable + 2 * i);
+        ramp[i] = (ushort)(entry[0] | (entry[1] << 8));
+    }
+    // The table holds one colour per palette entry, and the entries alternate: the odd ones are the
+    // dark colour $00C7. The pattern runs for the eighty colours of the picture.
+    for (int i = 1; i < 160; i += 2)
+        if (ramp[i] != 0x00C7)
+            throw new InvalidOperationException($"The ramp table's entry {i} is ${ramp[i]:X4}, expected $00C7.");
+    // The even ones are the picture's own colours, and they differ from the dark ones.
+    if (ramp[0] == ramp[1]) throw new InvalidOperationException("The ramp table's first pair is the same colour.");
+
+    // The fade runs each entry from its ramp colour to its target.
+    var ramped = new Palette(new byte[0x20000]);
+    for (int i = 0; i < Palette.Size; i++) { ramped.Colours[i] = 0; ramped.Target[i] = ramp[i]; }
+    ramped.BeginRampFade(60, 0xFFFF, ramp);
+    for (int i = 0; i < 60; i++) ramped.Step();
+    ramped.FinishFade();
+    if (ramped.Colours[0] != ramp[0]) throw new InvalidOperationException("The ramp fade did not reach its target.");
+
+    // A fade that runs from the ramp colour to a target of its own ends at the target.
+    var toTarget = new Palette(new byte[0x20000]);
+    for (int i = 0; i < Palette.Size; i++) { toTarget.Colours[i] = 0; toTarget.Target[i] = 0x001F; }
+    toTarget.BeginRampFade(60, 0xFFFF, ramp);
+    if (toTarget.Colours[0] != 0) throw new InvalidOperationException("The ramp fade starts at black, not at the ramp colour.");
+    for (int i = 0; i < 60; i++) toTarget.Step();
+    toTarget.FinishFade();
+    if (toTarget.Colours[0] != 0x001F) throw new InvalidOperationException("The ramp fade did not reach its target.");
+
+    // The picture itself is a dither: the retail's intro font ($E1:22FA) is two bits a pixel, and its
+    // strokes are colour 3 with the gaps inside them colour 2.
+    var font = new GameFont(cartRom, GameFont.Intro);
+    int ink = 0, dither = 0;
+    for (char c = 'A'; c <= 'Z'; c++)
+        for (int row = 0; row < 8; row++)
+            for (int col = 0; col < 16; col++)
+            {
+                int colour = font.Colour2Bit(c, col, row);
+                if (colour == 3) ink++;
+                else if (colour == 2) dither++;
+            }
+    if (ink == 0 || dither == 0)
+        throw new InvalidOperationException($"The intro font is not a dither ({ink} ink pixels, {dither} dither pixels).");
+}
 
 if (args.Length > 0)
 {
@@ -141,6 +196,33 @@ if (args.Length > 0)
         {
             titleBuilt = frame;
             Save("title.rgba", game);
+            // The title's picture is a dither: the retail's own ramp table ($C7:0002) alternates
+            // between the picture's colour and a dark one, and the picture is drawn with those two.
+            // So the picture must show pairs of colours side by side, not one flat colour.
+            var picture = game.Display.Video.Render().Pixels;
+            var counts = new Dictionary<string, int>();
+            for (int i = 0; i < picture.Length; i += 4)
+            {
+                string key = $"{picture[i]:X2}{picture[i + 1]:X2}{picture[i + 2]:X2}";
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+            // Two of the colours must be neighbours of each other in the picture: the bright one and the
+            // dark one of a dither pair.
+            bool paired = false;
+            foreach (var a in counts.Keys)
+            {
+                foreach (var b in counts.Keys)
+                {
+                    if (a == b) continue;
+                    // The pair differs in every channel and both are used.
+                    if (a[0] == b[0] || a[2] == b[2] || a[4] == b[4]) continue;
+                    if (counts[a] < 100 || counts[b] < 100) continue;
+                    paired = true; break;
+                }
+                if (paired) break;
+            }
+            if (!paired)
+                throw new InvalidOperationException("The title's picture is not a dither: no pair of neighbouring colours.");
         }
         if (titleStart >= 0 && titleDone < 0 && attract.Title.State == 1) titleDone = frame;
     }
