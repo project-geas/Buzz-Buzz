@@ -31,6 +31,14 @@ public sealed class OpeningScene
     /// <summary>The retail's intro font ($E1:22FA) has its ink one pixel down from the cell's top row.</summary>
     private const int CaptionBaseline = 103;
 
+    /// <summary>
+    /// The ramp table the retail's caption card fades along ($C7:0002), the one the card's own code passes
+    /// to the fade engine at `$C4:958E` ($C3:F4D7 calls `$C4:96E7`). It holds one colour per palette
+    /// entry, and the entries alternate: the even ones are the card's own colours and the odd ones are
+    /// `$00C7`, a dark colour.
+    /// </summary>
+    private const int CaptionRamp = 0xC70002;
+
     /// <summary>Where the retail puts each caption's first ink column.</summary>
     private const int YearCaptionX = 82, OnettCaptionX = 44, HouseCaptionX = 93;
 
@@ -214,11 +222,38 @@ public sealed class OpeningScene
         _window.ApplyCaptionPalette();
         _window.DrawIntroCaption(text, x, CaptionBaseline);
         RememberColours(display);
-        foreach (int frame in FadeIn(display, CaptionFadeFrames)) yield return frame;
+        foreach (int frame in FadeInRamp(display, CaptionFadeFrames)) yield return frame;
         foreach (int frame in Hold(display, holdFrames)) yield return frame;
         foreach (int frame in FadeOut(display, fadeOutFrames)) yield return frame;
         // The card is gone now, so BG1 is cleared again and the next beat draws its own picture over it.
         _window.Clear();
+    }
+
+    /// <summary>
+    /// The retail's own fade for the caption card: the fade engine at `$C4:958E` with the ramp table the
+    /// card's code names.
+    ///
+    /// The table is at **`$C7:0002`**, and the card's own code passes it (`$C3:F4D7` calls `$C4:96E7`,
+    /// the wrapper that uses it). It holds **one colour per palette entry**, and the entries alternate:
+    /// the even ones are the card's own colours and the odd ones are `$00C7`, a dark colour. The card's ink
+    /// is a dither of colours 2 and 3 (the retail's intro font at `$E1:22FA` is two bits a pixel), so
+    /// while the fade runs the even entries brighten and the odd ones stay dark — which is the speckle
+    /// the recording shows, resolving into the card at the end.
+    /// </summary>
+    private IEnumerable<int> FadeInRamp(Display display, int frames)
+    {
+        var palette = display.Palette;
+        for (int i = 0; i < Palette.Size; i++) palette.Target[i] = _screenColours[i];
+        var ramp = new ushort[Palette.Size];
+        for (int i = 0; i < Palette.Size; i++)
+        {
+            ReadOnlySpan<byte> entry = _game.Read(CaptionRamp + 2 * i);
+            ramp[i] = (ushort)(entry[0] | (entry[1] << 8));
+        }
+        palette.BeginRampFade(frames, 0xFFFF, ramp);
+        for (int i = 0; i < frames; i++) { display.StepPalette(); yield return 0; }
+        palette.FinishFade();
+        display.PaletteUpload = Display.UploadAll;
     }
 
     /// <summary>How long the retail holds a caption card on screen.</summary>

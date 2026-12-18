@@ -83,6 +83,44 @@ public sealed class Palette
     }
 
     /// <summary>
+    /// Begins the retail's fade of a picture ($C4:958E), the one the opening card and the title screen run.
+    ///
+    /// The retail's fade engine does not fade each colour from what is on the screen: it fades it from the
+    /// **ramp table** the caller names, one colour per entry. The ramp table is what makes the picture
+    /// arrive as a dither: the opening card's table ($C7:0002, the one its own code passes at $C3:F4D7)
+    /// alternates between the picture's own colour and a dark one, so the picture's pixels — which the
+    /// cartridge draws with a dither of those two — wear their neighbours' colours while the fade runs.
+    ///
+    /// The title screen's own picture uses the table at $C7:7644 ($C0:F283 passes it), whose entries are
+    /// the picture's colours.
+    /// </summary>
+    /// <param name="frames">How long the fade lasts, in game frames.</param>
+    /// <param name="groups">Bit n selects colours 16n–16n+15.</param>
+    /// <param name="ramp">The ramp table: one colour per palette entry, in order.</param>
+    public void BeginRampFade(int frames, int groups, ReadOnlySpan<ushort> ramp)
+    {
+        if (ramp.Length < Size) throw new ArgumentException("The ramp table has an entry for every colour.", nameof(ramp));
+        Array.Clear(_stepRed); Array.Clear(_stepGreen); Array.Clear(_stepBlue);
+        for (int group = 0; group < Size / 16; group++, groups >>= 1)
+            for (int i = group * 16; i < group * 16 + 16; i++)
+            {
+                ushort present = ramp[i];
+                var targets = Target;
+                if ((groups & 1) == 0) targets[i] = present;
+                ushort target = targets[i];
+                _stepRed[i] = Rate(target & 0x1F, present & 0x1F, frames);
+                _stepGreen[i] = Rate((target >> 5) & 0x1F, (present >> 5) & 0x1F, frames);
+                _stepBlue[i] = Rate((target >> 10) & 0x1F, (present >> 10) & 0x1F, frames);
+            }
+        for (int i = 0; i < Size; i++)
+        {
+            _red[i] = (short)((ramp[i] & 0x1F) << 8);
+            _green[i] = (short)((ramp[i] & 0x3E0) << 3);
+            _blue[i] = (short)((ramp[i] & 0x7C00) >> 2);
+        }
+    }
+
+    /// <summary>
     /// ($C4:91EE) The distance as a signed 8-bit value shifted into the high byte, divided by the frame count with the
     /// sign of their product, truncated toward zero ($C0:90E6).
     /// </summary>

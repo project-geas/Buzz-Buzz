@@ -70,4 +70,25 @@ public sealed class GameFont
         int offset = idx * _stride + row + (column >= 8 ? Height : 0);
         return offset < _graphics.Length && (_graphics[offset] & (0x80 >> (column & 7))) == 0;
     }
+
+    /// <summary>
+    /// The colour index of the pixel at (column, row) of a character's cell, for the **two bits a pixel**
+    /// fonts: the low plane is the low bit of the colour and the high plane the high bit.
+    ///
+    /// The retail's intro font ($E1:22FA) is two bits a pixel, and the cartridge's caption cards are drawn
+    /// with it: the ink is colour 3 and the gaps inside the strokes are colour 2, in a diagonal dither.
+    /// </summary>
+    /// <returns>The colour index, or -1 where there is no pixel (outside the cell).</returns>
+    public int Colour2Bit(char character, int column, int row)
+    {
+        int idx = character - ' ';
+        if ((uint)idx >= Characters || column < 0 || column >= 16 || row < 0 || row >= Height) return -1;
+        // The cell is eight rows of sixteen pixels: two bytes a row for the low plane and two for the high.
+        int byteOffset = idx * _stride + row * 2 + column / 8;
+        if (byteOffset + 16 >= _graphics.Length) return -1;
+        int bit = 0x80 >> (column & 7);
+        int low = (_graphics[byteOffset] & bit) != 0 ? 1 : 0;
+        int high = (_graphics[byteOffset + 16] & bit) != 0 ? 1 : 0;
+        return low | (high << 1);
+    }
 }
