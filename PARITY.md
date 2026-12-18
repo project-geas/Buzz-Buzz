@@ -940,8 +940,16 @@ Ordered by how visible the difference is.
    argument registers, and then runs the call machinery, so the script it runs comes back to the one that
    called it. The shop's own script ($C5:E3BC) is a sequence of calls this way — its greeting runs and
    the Buy/Sell choice comes after it. The port read $06 as a jump, so the shop's script never came back.
-   With the call, the shop asks "Do you want to buy it?" ($C6:5D5C) with a Yes/No menu, and the sale
-   goes through on "Yes": the money is taken and the item lands in the bag.
+   With the call, the shop asks the player before it sells, the way the retail does, and the sale goes
+   through on "Yes": the money is taken and exactly one copy of the item lands in the bag. The retail's
+   own shop flow is in bank $C5: the entry ($C5:D389) sets the shop's flag and calls the shared routine
+   ($C5:DECB), which greets the player from the shop's own table ($C5:50000) and asks "Buy" or "Sell"
+   ($C5:DED3); the Buy path ($C5:DF05) opens the shop's list ($C5:D5AB), prices the item ($C5:E3BC) and
+   goes on to the buy flow ($C5:E0A9), which asks the player with the retail's own "$1D $02 $02"
+   ($C5:E0ED) and then with its own Yes/No ($C5:E18F). The shop's own line for a shop is in the table
+   at $C5:0990 and $C5:0A72 — for shop 50, flag $00F9, that is $C5:3172, "@Uhh, that one is $[price].
+   What think you about that price... zoom?" — and the question the player answers is the retail's own
+   $C7:DD4F ("Yes"/"No").
    **What the charms and the pendants do to the enemy is still the port's own.** The cartridge's own
    line for each says what it did — the Travel charm's is "@Then, something sticky stuck to the enemy!"
    ($C9:7D75), the Great charm's "@Suddenly, some Trout Yogurt was produced!" ($C9:7DA3), the Crystal
@@ -968,10 +976,14 @@ Ordered by how visible the difference is.
    **Three of the opcodes the shop's flow depends on are the port's own, and they have to be right
    together.** `$0E` loads a byte into the secondary register (the port does this), `$0D $01` copies the
    *secondary* register into the working one (the port copies the argument register), and `$1D $19 <n>`
-   is the retail's own "is the menu's cursor on option n?" ($C1:6172) — the retail's cursor ($98A4) is
-   zero until a menu opens and one-based after that, and it keeps the place of the last menu that was
-   open. The shop's buy script asks with `$1D $19 $02` — option two, "No" — and jumps away when the
-   player picked it, so the sale only goes ahead on "Yes"; the port answers "yes" unconditionally. With
+   is the retail's own "is the menu's cursor before option n?" ($C1:6172) — the retail's cursor ($98A4)
+   is zero until a menu opens and one-based after that, and it keeps the place of the last menu that
+   was open, and the retail's handler compares it with the operand (or, when the operand names none,
+   with the menu's own state). The shop's buy script asks with `$1D $19 $02` at $C5:E0BB — "is the
+   cursor on the first of the two options?" — and the cursor is still on "Buy", so the answer is yes
+   and the script goes on to the question it asks the player. The port answers "yes" unconditionally,
+   which is right at that one place but only by luck: the same opcode is asked elsewhere with a zero
+   operand, where the answer depends on the menu's state. With
    the two register changes in place the shop's sell list opens the party's members rather than the
    items, because the sell flow ($C5:E41C, $C5:E499) sets the working register through the `$18 $02`
    and `$18 $05` window routines, which the port implements as no-ops. So the register model — what
@@ -1103,9 +1115,26 @@ Ordered by how visible the difference is.
    The script's registers are the retail's own as well — the item id comes back in the argument
    register, the price of an item is the current amount, and the condition a branch reads is the
    secondary register — so what the script trades is carried in the registers now, not in the
-   interpreter. What the port does not do is ask the player to confirm the purchase: the retail's own
-   prompt ($1D $19) is answered with "yes", which is part of the simplified confirm/action button the
-   port was asked to keep. The selling half is the retail's own too: the shop's script ($C5:E1F9) opens
+   interpreter. **The shop now asks the player before it sells, the way the retail does.** Two of the
+   opcodes the retail's buy script depends on were the port's own, and both were wrong:
+   - `$1D $02` is the retail's own "is the thing being bought of the group the operand names?" (its
+     handler is `$C1:48AC`): it asks the retail's classifier (`$C1:9EE6`) for the item's group — 1 for
+     the food, 2 for the wearables, 3 for the other things and 4 for the medicines and the battle
+     items — and the condition says whether that group is the one the operand names. The shop's buy
+     script asks with `$1D $02 $02` (`$C5:E0ED`): is the thing being bought a wearable? The port
+     read the opcode as a no-op that always answered "no", so the script never reached the question
+     and the shop took the money whether the player had agreed to the purchase or not.
+   - `$1B $05` and `$1B $06` are the retail's own save and restore of the script's registers (its
+     handlers are `$C1:7D36` and `$C1:7D5A`): they put the working register, the argument register
+     and the condition aside and put them back. The port read them as "the condition is the working
+     register" and "the working register is the condition", which put the item's id in the condition
+     where the script had worked out its own answer, and the shop's question (`$C5:E100` →
+     `$C5:E18F`, the retail's "@Ness is not be able to equip this.") was never reached.
+   The sale also hands the item over once now: the retail's `$1D $0E` (its handler is `$C1:56DB`)
+   names the character the operand names, or the one the script's argument register names when the
+   operand names none, and a character outside the party gets nothing — so the copy the shop's script
+   holds before it asks never reaches the bag, and the sale's own copy is the only one that does.
+   The selling half is the retail's own too: the shop's script ($C5:E1F9) opens
    the retail's list window with $19 $19, and the working register says which list it is — one is the
    items to sell and zero the party's members, which is how the gift script ($C7:DD03) opens the party.
    The port reads that register, so the sell list offers the items the member the script named with

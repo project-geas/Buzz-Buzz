@@ -1540,8 +1540,8 @@ static bool HasVisiblePixels(byte[] rgba)
     if (session.AmountPrompt.IsOpen)
         throw new InvalidOperationException("The number entry did not close when the player cancelled it.");
 
-    // With the money, the same script does the buying itself: it takes the money and puts the item in the bag,
-    // and then it asks "Can I get you anything else?"; backing out ends it.
+    // With the money, the same script does the buying itself: it asks the player first, and on "Yes"
+    // it takes the money and puts the item in the bag.
     state.Money = 500_000;
     session.RunTextScript(0xC5D389);
     for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
@@ -1550,9 +1550,11 @@ static bool HasVisiblePixels(byte[] rgba)
     int shopItem = new ShopTable(rom).ReadItems(50)[0];
     int shopPrice = new ItemTable(rom).Read(shopItem).Price;
     Step(1, pressed: EarthBoundGame.ButtonA); // pick the first item
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    if (!session.TextScripts.WaitingForChoice)
+        throw new InvalidOperationException("The retail shop script did not ask the player before it sold.");
+    Step(2, pressed: EarthBoundGame.ButtonA); // answer "Yes"
     for (int i = 0; i < 80 && session.TextScripts.IsRunning; i++) Step(4, pressed: EarthBoundGame.ButtonB);
-    if (session.TextScripts.IsRunning)
-        throw new InvalidOperationException("The retail shop script did not end after the player backed out.");
     // The price is in dollars and the money is in cents: the $3000 Flame pendant takes three hundred
     // thousand cents.
     if (state.Money != 500_000 - shopPrice * 100)
@@ -1581,6 +1583,47 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"The shop script did not take the money for the purchase: money={state.Money}, price={buyPrice}.");
     if (!state.Leader.Inventory.Contains((byte)buyItem))
         throw new InvalidOperationException($"The shop script did not put the bought item {buyItem} in the bag.");
+
+    // Refusing the purchase must leave the player alone. The retail's own buy script asks the player
+    // before it sells: $1D $02 $02 ($C5:E0ED) asks whether the thing being bought is one of the
+    // wearables, and the script only goes on to the question when it is. The port read $1D $02 as a
+    // no-op that always answered "no", so the shop's script went straight into the sale and never
+    // asked: the money was taken whether the player had agreed to the purchase or not.
+    state.Money = 500_000;
+    for (int i = 0; i < state.Leader.Inventory.Length; i++) state.Leader.Inventory[i] = 0;
+    session.RunTextScript(0xC5D389);
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(2, pressed: EarthBoundGame.ButtonA); // choose "Buy"
+    for (int i = 0; i < 40 && !session.ShopMenu.IsOpen; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(1, pressed: EarthBoundGame.ButtonA); // pick the first item
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    if (!session.TextScripts.WaitingForChoice)
+        throw new InvalidOperationException("The retail shop script did not ask the player to confirm the purchase.");
+    Step(2, pressed: EarthBoundGame.ButtonDown); // answer "No"
+    Step(2, pressed: EarthBoundGame.ButtonA);
+    for (int i = 0; i < 80 && session.TextScripts.IsRunning; i++) Step(4, pressed: EarthBoundGame.ButtonB);
+    if (state.Money != 500_000)
+        throw new InvalidOperationException($"The shop script took the money for a purchase the player refused: money={state.Money}.");
+    if (state.Leader.Inventory.Contains((byte)buyItem))
+        throw new InvalidOperationException($"The shop script put item {buyItem} in the bag for a purchase the player refused.");
+
+    // And the sale puts exactly one copy in the bag: the retail's script hands the item to the player
+    // once, in the sale itself, and the copy it holds before the question never reaches the bag.
+    state.Money = 500_000;
+    for (int i = 0; i < state.Leader.Inventory.Length; i++) state.Leader.Inventory[i] = 0;
+    session.RunTextScript(0xC5D389);
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(2, pressed: EarthBoundGame.ButtonA); // choose "Buy"
+    for (int i = 0; i < 40 && !session.ShopMenu.IsOpen; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(1, pressed: EarthBoundGame.ButtonA); // pick the first item
+    for (int i = 0; i < 40 && !session.TextScripts.WaitingForChoice; i++) Step(4, pressed: EarthBoundGame.ButtonA);
+    Step(2, pressed: EarthBoundGame.ButtonA); // answer "Yes"
+    for (int i = 0; i < 80 && session.TextScripts.IsRunning; i++) Step(4, pressed: EarthBoundGame.ButtonB);
+    if (state.Money != 500_000 - buyPrice * 100)
+        throw new InvalidOperationException($"The shop script did not take the money for the purchase: money={state.Money}, price={buyPrice}.");
+    int copies = state.Leader.Inventory.Count(x => x == (byte)buyItem);
+    if (copies != 1)
+        throw new InvalidOperationException($"The shop script put {copies} copies of item {buyItem} in the bag, not one.");
 
     // Test PhoneMenu (calling Dad saves to slot 0 and runs Dad's retail phone script $C6:3229).
     session.OpenPhone();

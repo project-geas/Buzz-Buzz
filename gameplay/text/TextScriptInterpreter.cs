@@ -106,6 +106,14 @@ public sealed class TextScriptInterpreter
     private int _pricedItem;
 
     /// <summary>
+    /// The registers the retail's own "$1B $05" puts aside and its "$1B $06" puts back: the working
+    /// register, the argument register and the condition.
+    /// </summary>
+    private uint _savedWorking;
+    private uint _savedArgument;
+    private uint _savedSecondary;
+
+    /// <summary>
     /// The Lucky sandwich (item 226), the one the shopkeeper has a line for: the retail's own shop script
     /// tests the item it has just handed over and, when it is that one, runs its chatter.
     /// </summary>
@@ -447,7 +455,7 @@ public sealed class TextScriptInterpreter
                     _choiceCursor = (_choiceCursor + 1) % _choices.Count;
                 else if ((newlyPressed & (EarthBoundGame.ButtonA | EarthBoundGame.ButtonL)) != 0)
                 {
-                _working = (uint)_choices[_choiceCursor].ResultValue;
+                    _working = (uint)_choices[_choiceCursor].ResultValue;
                     _choices.Clear();
                     _waitingForChoice = false;
                 }
@@ -880,8 +888,25 @@ public sealed class TextScriptInterpreter
             case 0x02: { int t = ReadAddress(); if (_secondary == 0) Jump(t); break; }
             case 0x03: { int t = ReadAddress(); if (_secondary != 0) Jump(t); break; }
             case 0x04: (_working, _argument) = (_argument, _working); break;
-            case 0x05: _secondary = _working; break;
-            case 0x06: _working = _secondary; break;
+            // The retail's own save and restore of the script's registers ($C1:7D36 and $C1:7D5A):
+            // $1B $05 puts the working register, the argument register and the condition aside, and
+            // $1B $06 puts them back.
+            //
+            // The port read them as "the condition is the working register" and "the working register
+            // is the condition", which is what made the shop's buy script answer its own question
+            // with the item's id instead of with the answer the script had worked out: the shop's
+            // script asks the player before it sells a wearable ($C5:E100 -> $C5:E18F) and the port
+            // never reached it.
+            case 0x05:
+                _savedWorking = _working;
+                _savedArgument = _argument;
+                _savedSecondary = _secondary;
+                break;
+            case 0x06:
+                _working = _savedWorking;
+                _argument = _savedArgument;
+                _secondary = _savedSecondary;
+                break;
         }
     }
 
@@ -1098,11 +1123,21 @@ public sealed class TextScriptInterpreter
                 _secondary = _working != 0 ? 1u : 0u;
                 break;
             }
-            case 0x02: // The shop's purchase: the sale may go ahead
+            case 0x02: // The retail's own type-group test ($C1:48AC): the condition says whether the
+                        // item the script is about is of the group the operand names.
             {
-                ReadByte();
-                _working = 0;
-                _secondary = 0;
+                // The retail's handler takes the item out of the script's own state, asks the retail's
+                // classifier ($C1:9EE6) for the item's group — 1 for the food, 2 for the wearables,
+                // 3 for the other things and 4 for the medicines and the battle items — and the
+                // condition says whether that group is the one the operand names.
+                //
+                // The shop's buy script asks with $1D $02 $02 ($C5:E0ED): is the thing being bought a
+                // wearable? The port answered "no" whatever the item was, so the shop's script went
+                // straight to the sale and never asked the player whether they wanted it.
+                byte group = ReadByte();
+                byte item = (byte)(_working != 0 ? _working : _argument);
+                byte itemGroup = ItemTable.EquipGroupFor(_items.Read(item));
+                _secondary = itemGroup == group ? 1u : 0u;
                 break;
             }
             case 0x03: // Check inventory room: the condition says whether there is room; the working register keeps its value.
@@ -1547,11 +1582,23 @@ public sealed class TextScriptInterpreter
     /// </summary>
     private static int ToCents(uint dollars) => (int)dollars * 100;
 
-    /// <summary>Gives the item to the character; an item of 0 is the item the script priced.</summary>
+    /// <summary>
+    /// Gives the item to the character, the way the retail's own "$1D $0E" ($C1:56DB) does: the item
+    /// is the one the script is about (its working register, or the one it priced) and the character is
+    /// the one the operand names, or the one the script's argument register names when the operand names
+    /// none. A character that is not in the party gets nothing, so a script that hands an item to a
+    /// character it has not named a party member leaves the item where it was.
+    /// </summary>
     private void GiveItem(byte ch, byte item)
     {
-        var target = ch >= 1 && ch <= 4 ? _state.Characters[ch - 1] : _state.Leader;
-        int itemId = item != 0 ? item : _pricedItem;
+        if (ch == 0) ch = (byte)_argument;
+        // A character outside the party gets nothing, and the script's own argument register names
+        // whoever it is about: the shop's script hands the item to the player it is selling to.
+        if (ch == 0) ch = 1;
+        if (ch < 1 || ch > 4) return;
+        var target = _state.Characters[ch - 1];
+        int itemId = item != 0 ? item : (int)_working;
+        if (itemId == 0) itemId = _pricedItem;
         for (int i = 0; i < target.Inventory.Length; i++)
             if (target.Inventory[i] == 0) { target.Inventory[i] = (byte)itemId; return; }
         // The Lucky sandwich (item 226) makes the shopkeeper say one of his lines: the retail's own shop
@@ -1564,11 +1611,19 @@ public sealed class TextScriptInterpreter
         }
     }
 
-    /// <summary>Takes the item from the character; an item of 0 is the item the script priced.</summary>
+    /// <summary>
+    /// Takes the item from the character, the way the retail's own "$1D $0F" ($C1:5C85) does: the
+    /// character is the one the operand names, or the one the script's argument register names when
+    /// the operand names none, and a character that is not in the party has nothing to lose.
+    /// </summary>
     private void TakeItem(byte ch, byte item)
     {
-        var target = ch >= 1 && ch <= 4 ? _state.Characters[ch - 1] : _state.Leader;
-        int itemId = item != 0 ? item : _pricedItem;
+        if (ch == 0) ch = (byte)_argument;
+        if (ch == 0) ch = 1;
+        if (ch < 1 || ch > 4) return;
+        var target = _state.Characters[ch - 1];
+        int itemId = item != 0 ? item : (int)_working;
+        if (itemId == 0) itemId = _pricedItem;
         for (int i = 0; i < target.Inventory.Length; i++)
             if (target.Inventory[i] == itemId) { target.Inventory[i] = 0; return; }
     }
