@@ -1559,8 +1559,11 @@ static bool HasVisiblePixels(byte[] rgba)
 
     // The retail's number entry: the ATM's own script asks the player for the amount of a withdrawal with
     // the engine's number-entry window ($18 $05), which is not a window of its own but a line on the last
-    // line of the dialogue window, with the amount written as "$ d d d d d" and the tiny underlined cents
-    // beside it. The up and down buttons change the digit under the cursor.
+    // line of the dialogue window. The up and down buttons change the digit under the cursor.
+    //
+    // The amount is **the script's own text**: the ATM's script writes the text "  $" at $C6:2DDB and
+    // then the print of the amount at $C6:2DDE, so the amount stands where the dialogue's text stands,
+    // on the last line of the dialogue window, with the dollar sign two characters before the digits.
     state.Money = 50_000;
     state.BankMoney = 100_000;
     session.RunTextScript(0xC62D30);
@@ -1572,6 +1575,33 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!session.AmountPrompt.IsOpen)
         throw new InvalidOperationException("The retail ATM script did not open the engine's number entry.");
     Step(2);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry2.rgba"), game.Display.Video.Render().Pixels);
+    Step(2);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry3.rgba"), game.Display.Video.Render().Pixels);
+    // The amount's line is the script's own: the dollar sign and the five digits, at the dialogue's text
+    // margin, with the retail's own cursor under the digit the player is changing.
+    {
+        var entry = game.Display.Video.Render().Pixels;
+        // The dollar sign stands at x=111 and the digits from x=117 (the dialogue's text is at x=105 and
+        // the main font's space is two wide and its dollar sign five).
+        bool dollar = false, digit = false, cursor = false;
+        for (int y = 30; y < 70; y++)
+            for (int x = 105; x < 175; x++)
+            {
+                int i = (y * 256 + x) * 4;
+                if (entry[i] == 0 && entry[i + 1] == 0 && entry[i + 2] == 0) continue;
+                if (x is >= 111 and < 116) dollar = true;
+                if (x is >= 117 and < 157) digit = true;
+                // The cursor is the line under the digit the player is changing: the last digit.
+                if (y is >= 59 and <= 60 && x is >= 148 and < 155) cursor = true;
+            }
+        if (!dollar)
+            throw new InvalidOperationException("The amount's line has no dollar sign at the retail's own place.");
+        if (!digit)
+            throw new InvalidOperationException("The amount's line has no digits at the retail's own place.");
+        if (!cursor)
+            throw new InvalidOperationException("The amount's line has no cursor under the digit being changed.");
+    }
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry.rgba"), game.Display.Video.Render().Pixels);
     Step(1, pressed: EarthBoundGame.ButtonUp);      // the digit under the cursor goes up
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "amount-entry-digit.rgba"), game.Display.Video.Render().Pixels);
