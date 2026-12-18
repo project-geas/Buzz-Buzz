@@ -990,10 +990,16 @@ Ordered by how visible the difference is.
    ($EF:8E3C), and the charms say what they did to the enemy ("@Ness used the Travel charm! @Then,
    something sticky stuck to the enemy!", $C9:7D75). The port read only the first kind, so every one of
    those items said the generic "@Ness used the <item>!" instead; `ItemTable.BattleUseScriptFor` now reads
-   the second. **What the charms do to the enemy is still the port's own.** The charm's line is the
-   cartridge's ("@Ness used the Travel charm! @Then, something sticky stuck to the enemy!", $C9:7D75), but
-   the effect itself is applied by the cartridge's battle code and not by the script, so the port has no
-   table for it yet. **A weapon used out of the bag now strikes an enemy with it.** The port had no case for
+   the second. **The table of what the charms and the pendants do to the enemy is the cartridge's own.**
+   Every record of that table ($D5:80FC, twelve bytes an entry) holds, after the line's own pointer, a
+   second pointer: the native routine that applies the item's effect to the enemy. For the charms and the
+   pendants that routine is the effect, and the record's second byte says which are which: 2 for the
+   charms and 4 for the pendants. The Travel charm's routine ($C2:8CF1) lays the status effect 4 on the
+   enemy, the Crystal charm's ($C2:A89D) the effect 5, the Night pendant's ($C2:8B2C) the effects 5 and
+   7, and the Sea pendant's ($C2:A507) the effect 4; the shared routine that adds it is at $C2:724A.
+   `ItemTable.CharmEffectFor` reads the effect out of the cartridge that way and the battle lays it on
+   the enemy, so the port no longer has an effect of its own for the charms. The charm's line is the
+   cartridge's ("@Ness used the Travel charm! @Then, something sticky stuck to the enemy!", $C9:7D75). **A weapon used out of the bag now strikes an enemy with it.** The port had no case for
    the weapons at all (the types $10 and $11 — the bats and the guns), so using a Yo-yo in a battle
    consumed the item and said a line but never hit anything; now the player picks the enemy and the
    strike follows the equipped weapon's own rule, the miss rate in the item's row and the offense

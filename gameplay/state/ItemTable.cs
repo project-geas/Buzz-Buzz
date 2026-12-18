@@ -165,6 +165,114 @@ public sealed class ItemTable
     /// <summary>The item the table's first record is for (the "Broken machine").</summary>
     public const int UseScriptFirstItem = 4;
 
+    /// <summary>
+    /// The retail's own table of what each item says when it is used holds, in every record, a second
+    /// pointer after the line: the native routine that applies the item's effect to the enemy. For the
+    /// charms and the pendants that pointer is the effect, and the table says which: the Travel charm
+    /// and the Flame, Rain and Sea pendants point at <c>$C2:8CF1</c> and <c>$C2:A507</c>, which lay the
+    /// status effect 4 on the enemy, and the Crystal charm and the Night pendant point at
+    /// <c>$C2:A89D</c> and <c>$C2:8B2C</c>, which lay the effects 5 and 7.
+    ///
+    /// The second pointer is at offset 8 of the record, after the line's own pointer.
+    /// </summary>
+    public const int UseScriptEffectOffset = 8;
+
+    /// <summary>The status effect the Travel charm, the Flame, Rain and Sea pendants lay on the enemy.</summary>
+    public const byte CharmEffectSticky = 4;
+
+    /// <summary>The status effect the Crystal charm lays on the enemy.</summary>
+    public const byte CharmEffectCrystal = 5;
+
+    /// <summary>The second status effect the Night pendant lays on the enemy.</summary>
+    public const byte CharmEffectNight = 7;
+
+    /// <summary>
+    /// The retail's own kind of a charm, in the second byte of the item's record of the use-script
+    /// table: the charms are kind 2 and the pendants kind 4.
+    /// </summary>
+    public const byte CharmKind = 2;
+
+    /// <summary>The retail's own kind of a pendant: see <see cref="CharmKind"/>.</summary>
+    public const byte PendantKind = 4;
+
+    /// <summary>
+    /// The effect the charm or pendant lays on the enemy, read out of the cartridge: the pointer to the
+    /// effect routine in the item's own record of the use-script table, and from that routine the status
+    /// effect it adds through the retail's shared effect routine (<c>$C2:724A</c>).
+    ///
+    /// The effect is 0 for an item that has none. The retail's own record says which items are charms
+    /// and which are pendants — its second byte is 2 for the charms and 4 for the pendants — and only
+    /// those lay a status effect on the enemy.
+    /// </summary>
+    public byte CharmEffectFor(int itemId)
+    {
+        int index = itemId - UseScriptFirstItem;
+        if (index < 0) return 0;
+        var entry = _rom.From(UseScriptTableBase + index * UseScriptStride);
+        // The retail's own kind: 2 for the charms and 4 for the pendants. The other items have kinds
+        // of their own, and their effect routines do something else.
+        byte kind = entry[1];
+        if (kind != CharmKind && kind != PendantKind) return 0;
+        int effect = entry[UseScriptEffectOffset] | (entry[UseScriptEffectOffset + 1] << 8)
+            | (entry[UseScriptEffectOffset + 2] << 16);
+        if (effect == 0) return 0;
+        // The effect routine loads the status effect it lays on the enemy before it calls the
+        // retail's shared routine at $C2:724A; that is the number the effect has.
+        var code = _rom.From(effect);
+        int load = -1;
+        for (int i = 0; i + 5 < code.Length;)
+        {
+            byte op = code[i];
+            // LDY #$xxxx: the effect is loaded into Y before it is handed to the shared routine.
+            if (op == 0xA0) load = i;
+            // JSR $C2:724A
+            if (op == 0x20 && code[i + 1] == 0x4A && code[i + 2] == 0x72)
+            {
+                if (load < 0) return 0;
+                int value = code[load + 1] | (code[load + 2] << 8);
+                return value != 0 && value < 0x100 ? (byte)value : (byte)0;
+            }
+            // The length of the instruction, so that an operand is never read as an opcode.
+            i += InstructionLength(op);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// The length of the 65816 instruction at <paramref name="at"/>, so that a scan over a routine
+    /// never mistakes an operand for an opcode.
+    ///
+    /// The retail runs its own code in the 16-bit mode, so the immediate loads and the absolute
+    /// addresses are two bytes wide.
+    /// </summary>
+    private static int InstructionLength(byte op)
+    {
+        // The four-byte instruction: JSL $xxxxxx.
+        if (op == 0x22) return 4;
+        // The three-byte instructions: the ones with a two-byte operand. The absolute loads and
+        // stores (LDA $xxxx, STA $xxxx and the rest of the family) are among them, and so are the
+        // immediate loads in the 16-bit mode and the JSR with its two-byte address.
+        switch (op)
+        {
+            case 0x0C: case 0x0D: case 0x0E: case 0x19: case 0x1C: case 0x2C: case 0x2E:
+            case 0x39: case 0x3C: case 0x4C: case 0x4D: case 0x4E: case 0x59: case 0x5C:
+            case 0x6C: case 0x6D: case 0x6E: case 0x79: case 0x7C: case 0x8D: case 0x8E:
+            case 0x99: case 0x9C: case 0xAD: case 0xAE: case 0xB9: case 0xBC: case 0xCD:
+            case 0xCE: case 0xD9: case 0xDC: case 0xEE: case 0xEF: case 0xF9: case 0xFC:
+            case 0x20: case 0x82:
+            case 0xA0: case 0xA2: case 0xA9:
+                return 3;
+        }
+        // The two-byte instructions: the ones with a one-byte operand.
+        if (op is 0xA1 or 0xA3) return 2;
+        if (op is >= 0x01 and <= 0x1F && op != 0x04) return 2;
+        if (op is >= 0x41 and <= 0x7F && op is not (0x4C or 0x5C or 0x6C or 0x7C)) return 2;
+        if (op is >= 0x81 and <= 0xBF && op is not (0x99 or 0x9C or 0xB9 or 0xBC)) return 2;
+        if (op is >= 0xC1 and <= 0xDF && op is not (0xC9 or 0xD9 or 0xDC)) return 2;
+        if (op is >= 0xE1 and <= 0xFF && op is not (0xF9 or 0xFC)) return 2;
+        return 1;
+    }
+
     /// <summary>The retail's battle item-use dispatcher, which the table names for most items.</summary>
     public const int BattleItemUseDispatcherAddress = 0xC97B6B;
 

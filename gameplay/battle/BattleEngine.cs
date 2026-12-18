@@ -49,6 +49,13 @@ public sealed class BattleEngine
         /// </summary>
         public StatusAilment Condition { get; set; }
 
+        /// <summary>
+        /// The status effect a charm or a pendant laid on this enemy, read out of the cartridge: the
+        /// retail's shared effect routine (<c>$C2:724A</c>) adds the effect to the enemy's own status
+        /// slot, and the charm's own routine says which effect it adds.
+        /// </summary>
+        public byte CharmEffect { get; set; }
+
         public bool Alive => Hp > 0;
     }
 
@@ -264,6 +271,20 @@ public sealed class BattleEngine
                 if (enemy.DefenseDown) down++;
             }
             return (asleep, paralyzed, down);
+        }
+    }
+
+    /// <summary>
+    /// The status effect a charm or a pendant laid on the enemies, one entry each: the effect the
+    /// cartridge's own effect routine adds to the enemy, which is 0 for an enemy with none.
+    /// </summary>
+    public int[] EnemyCharmEffects
+    {
+        get
+        {
+            var effects = new int[_activeEnemies.Count];
+            for (int i = 0; i < _activeEnemies.Count; i++) effects[i] = _activeEnemies[i].CharmEffect;
+            return effects;
         }
     }
 
@@ -1068,6 +1089,26 @@ public sealed class BattleEngine
                         // Slingshot "@Ness lashed out with the Slingshot!", and a charm says what it did
                         // to the enemy. Without it they all said the generic "@Ness used the <item>!".
                         actor.Inventory[subChoice] = 0;
+
+                        // A charm or a pendant does something to the enemy as well as saying so: the
+                        // retail's table of what each item says when it is used holds, after the line, the
+                        // pointer to the native routine that applies the effect, and that routine lays a
+                        // status effect on the enemy. The Travel charm and the Flame, Rain and Sea
+                        // pendants lay the effect 4 and the Crystal charm and the Night pendant the
+                        // effects 5 and 7.
+                        byte charmEffect = _items.CharmEffectFor(itemId);
+                        if (charmEffect != 0)
+                        {
+                            var alive = AliveEnemies();
+                            if (alive.Count > 0)
+                            {
+                                var target = alive[Math.Clamp(_chosenTarget >= 0 ? _chosenTarget : 0, 0, alive.Count - 1)];
+                                _chosenTarget = -1;
+                                target.CharmEffect = charmEffect;
+                                _enemyFlashFrames = 10;
+                            }
+                        }
+
                         int battleScript = _items.BattleUseScriptFor(itemId);
                         if (ownScript != 0 || battleScript != 0)
                         {

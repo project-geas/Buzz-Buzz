@@ -473,7 +473,33 @@ static bool HasVisiblePixels(byte[] rgba)
         if (!broken.Any(l => l.Contains("smile")))
             throw new InvalidOperationException($"The Broken machine's line was '{string.Join(" / ", broken)}'.");
 
+        // The same table holds, after the line, the pointer to the native routine that applies the
+        // item's effect to the enemy: that is the effect of the charms and the pendants, which the
+        // port had no table for. The Travel charm, the Flame, Rain and Sea pendants lay the status
+        // effect 4 on the enemy, and the Crystal charm and the Night pendant the effects 5 and 7.
+        var charms = new (int Item, string Name, byte Effect)[]
+        {
+            (54, "Travel charm", ItemTable.CharmEffectSticky),
+            (58, "Flame pendant", ItemTable.CharmEffectSticky),
+            (59, "Rain pendant", ItemTable.CharmEffectSticky),
+            (61, "Sea pendant", ItemTable.CharmEffectSticky),
+            (56, "Crystal charm", ItemTable.CharmEffectCrystal),
+        };
+        foreach (var (item, name, effect) in charms)
+        {
+            byte actual = items.CharmEffectFor(item);
+            if (actual != effect)
+                throw new InvalidOperationException(
+                    $"The {name} lays the effect {actual} on the enemy, expected {effect}.");
+        }
+        // An item with no effect of its own has none.
+        if (items.CharmEffectFor(1) != 0)
+            throw new InvalidOperationException("The Franklin badge lays an effect on the enemy.");
+        if (items.CharmEffectFor(88) != 0)
+            throw new InvalidOperationException("The Cookie lays an effect on the enemy.");
+
         Console.WriteLine("retail item-use dispatcher: the kind is not the type, the drink line is unreachable,\nand the table of each item's own use script names the line OK");
+        Console.WriteLine("retail charm effects: the table's second pointer names the effect each charm lays on the enemy OK");
     }
 
     Console.WriteLine("retail battle messages: Mook, Armored Frog, Worm and Starman actions, and the standard\nattack, guard, escape, prayer, item and spy messages OK");
@@ -1850,6 +1876,33 @@ static bool HasVisiblePixels(byte[] rgba)
     if (session.Battle.IsActive)
         throw new InvalidOperationException("The battle the Broken gadget was used in did not end.");
     Step(2);
+
+    // A charm does something to the enemy as well as saying so: the retail's table of what each item
+    // says when it is used holds, after the line, the pointer to the native routine that applies the
+    // effect, and the Travel charm's routine lays the status effect 4 on the enemy.
+    {
+        session.StartBattleGroup(3);
+        Step(2);
+        Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner
+        state.Leader.Inventory[0] = 54;           // the Travel charm
+        Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+        Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods
+        Step(1, pressed: EarthBoundGame.ButtonA);    // use the charm
+        Step(14);                                    // let the cartridge's line print
+        string charmLine = string.Join(" ", session.Battle.Message);
+        if (!charmLine.Contains("sticky"))
+            throw new InvalidOperationException(
+                $"The cartridge's own line for the Travel charm did not show in the battle: '{charmLine}'");
+        int[] effects = session.Battle.EnemyCharmEffects;
+        if (effects.Length == 0 || effects[0] != ItemTable.CharmEffectSticky)
+            throw new InvalidOperationException(
+                $"The Travel charm laid no effect on the enemy: [{string.Join(",", effects)}].");
+        state.Leader.Inventory[0] = 0;
+        for (int turn = 0; turn < 80 && session.Battle.IsActive; turn++) Step(12, pressed: EarthBoundGame.ButtonA);
+        if (session.Battle.IsActive)
+            throw new InvalidOperationException("The battle the Travel charm was used in did not end.");
+        Step(2);
+    }
     // Capture daytime Onett (flag 422 + 73 set, fixed traffic light TPT[168]) and early-game boss battles
     // (Starman Junior, Frank, Titanic Ant) using true layer-separated HDMA battle compositing!
     if (capture != null)
