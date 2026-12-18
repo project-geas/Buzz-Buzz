@@ -10,6 +10,10 @@ namespace Wol.Games.EarthBound.Title;
 /// iterator is one wait for the next frame. State 0 shows the logos; state 1 the opening picture; state 2 the title.
 /// A press during the logos or the opening goes straight to the title, shown at once. A press on the title leads to
 /// the file select; a title that plays out leads to the attract demos (states 3 onwards).
+///
+/// The retail's attract is a state machine that **loops**: the state past the last one goes back to the title
+/// ($C4:DC7E jumps to $C4:DCA7, which sets the state to 1, and the increment at $C4:DCAC makes it 2), so the
+/// title and the demos alternate forever and the logos and the opening are seen only the first time.
 /// </summary>
 public sealed class Attract
 {
@@ -100,7 +104,29 @@ public sealed class Attract
         Picture = Shown.Title;
         foreach (int frame in Title.Run(Skipped ? 1 : 0)) yield return frame;
         Picture = Shown.Nothing;
-        Result = Title.Chosen ? Outcome.FileSelect : Outcome.Demos;
+        if (Title.Chosen)
+        {
+            Result = Outcome.FileSelect;
+            yield break;
+        }
+        // The retail's attract is a state machine that loops: state 2 is the title, states 3 to 10 are the
+        // demos, and the state past the last one goes back to the title ($C4:DC7E jumps to $C4:DCA7, which
+        // sets the state to 1 and the increment at $C4:DCAC makes it 2). So the title and the demos
+        // alternate, and the logos and the opening are seen only the first time.
+        Result = Outcome.Demos;
+        Title.Reset();
+        while (true)
+        {
+            MusicTrack = 0xAF;
+            Picture = Shown.Title;
+            foreach (int frame in Title.Run(1)) yield return frame;
+            Picture = Shown.Nothing;
+            if (Title.Chosen)
+            {
+                Result = Outcome.FileSelect;
+                yield break;
+            }
+        }
     }
 
     /// <summary>

@@ -142,6 +142,7 @@ if (args.Length > 0)
     var game = new EarthBoundGame(rom);
     var attract = new Attract(game);
     int frame = 0, giygasStart = -1, fullColour = -1, flashes = 0, titleStart = -1, titleBuilt = -1, titleDone = -1;
+    int secondTitle = -1;
     bool flashed = false;
     var flashPalette = HalCompression.Expand(rom.From(WarAgainstGiygasScreen.FlashPalette));
     var shownLogos = new bool[LogoScreen.All.Length];
@@ -225,6 +226,16 @@ if (args.Length > 0)
                 throw new InvalidOperationException("The title's picture is not a dither: no pair of neighbouring colours.");
         }
         if (titleStart >= 0 && titleDone < 0 && attract.Title.State == 1) titleDone = frame;
+        // The retail's attract is a state machine that loops: the title and the demos alternate and the
+        // title comes back ($C4:DC7E jumps to $C4:DCA7, which sets the state to 1, and the increment at
+        // $C4:DCAC makes it 2). So the attract never ends on its own.
+        if (attract.Result == Attract.Outcome.Demos && titleDone >= 0)
+        {
+            // The title has played out: the attract goes back to the title, not to the logos.
+            if (attract.Picture != Attract.Shown.Title) break;
+            if (secondTitle < 0) secondTitle = frame;
+        }
+        if (secondTitle >= 0 && frame > secondTitle + 30) break;
     }
     int logos = 0;
     foreach (var logo in LogoScreen.All) logos += 28 + logo.HoldFrames + 31;
@@ -236,6 +247,13 @@ if (args.Length > 0)
     if (titleStart != logos + opening + 1) throw new InvalidOperationException($"The title began at frame {titleStart}, expected {logos + opening + 1}.");
     if (titleBuilt < 0 || titleDone < 0 || attract.Skipped || attract.Result != Attract.Outcome.Demos)
         throw new InvalidOperationException($"The title was not built and played out (built at {titleBuilt}, done at {titleDone}, result {attract.Result}).");
+    // The retail's attract loops on the title: the state past the last one goes back to state 2, which is
+    // the title ($C4:DC7E jumps to $C4:DCA7, which sets the state to 1, and the increment at $C4:DCAC
+    // makes it 2). So the title comes back and the logos are not shown again.
+    if (secondTitle < 0)
+        throw new InvalidOperationException("The attract did not come back to the title after it played out.");
+    if (attract.Picture == Attract.Shown.Logo)
+        throw new InvalidOperationException("The attract went back to the logos instead of the title.");
     Console.WriteLine($"logos {logos} frames; opening from {giygasStart}, full colour at {fullColour}, {flashes} flashes; title from {titleStart}, built at {titleBuilt}, done at {titleDone}; {frame} frames in all ({watch.ElapsedMilliseconds} ms with no picture drawn)");
     if (dumpStream != null)
     {
