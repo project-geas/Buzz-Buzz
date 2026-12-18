@@ -632,9 +632,10 @@ between two things on the same screen); no absolute colour and no glyph shape is
   this weapon."), the fry pan's $C5:6B97 ("@Paula ..."), the pop gun's $C5:6BA0 ("@Jeff ...") and the Sword
   of Kings' $C5:6BA9 ("@Poo ..."); the Cloak, Bracer and Diadem of Kings name the fourth character, and
   Nintendo's chart of the items says they "can be used only by Poo", the ribbons "only by Paula" and the
-  battle items "only by Jeff". The cartridge's own line for an item that was not meant for the character is
-  $C7:7E86 ("@<name> tried to equip the <item>. But <item> wasn't meant for <name>."), and the port shows it
-  and equips nothing.
+  battle items "only by Jeff". The Goods window says nothing at all when the mask refuses the character:
+  its own path runs the system script 20, which is empty. The line the cartridge has for an item that was
+  not meant for the character is $C7:7E86 ("@<name> tried to equip the <item>. But <item> wasn't meant for
+  <name>."), and it belongs to the Equip command's refusal dispatch ($C1:A795), not to the Goods window.
 - The retail's medicines. What each one cures is in the item's own script, which the item table points at
   (bytes 35 to 37 of the row): the Wet towel ($C5:4952) "It's great for those times that you get
   sunstroke.", the Refreshing herb ($C5:4979) "It helps when you have been poisoned, or you are feeling
@@ -910,34 +911,48 @@ Ordered by how visible the difference is.
    behaviour — `$EF` for the wearable items, `$F0` for the charms, `$F9` for the food, `$01` for the key items,
    and one each for the medicines and the battle items, the Wet towel's being `$95` and the Bottle rocket's
    `$A3` — and the port already keys the battle item effects by them, so this part of the gap is closed.
-15. **Only one of the cartridge's two lines for a refused item is used.** The Goods window shows the items
-   of the member the player is looking at, and the left and right buttons cycle the party, as Nintendo's
-   guide says ("you are able to cycle through the characters in your party"), so any member may wear what
-   the item's own mask (byte 28 of its row) allows that member to wear. The retail has two lines for a
-   refusal: "$C7:7E34" ("@<name> could not equip the <item>. Since there was no alternative, <pronoun> fought
-   with <possessive> previous weapon." — the two pronouns are the cartridge's own: the little scripts at
-   $C7:E602 and $C7:E66E pick "he", "she" or "it" and "his", "her" or "its") and "$C7:7E86" ("@<name> tried to
-   equip the <item>. But <item> wasn't meant for <name>."). The port shows the second when the mask excludes
-   the character — the cartridge checks the mask at $C3:EE14, which the field's own code calls at
-   $C1:3FCA — and it does not run the first line: the code that chooses it has not been found.
-    **The code that chooses it is now found.** The retail's refusal dispatch is `$C1:A795`, and the
-    choice between the two lines is made by whether the character *can* use the item at all:
-    `$C1:A7B1` asks `$C1:196A` (the check that reads the item's use mask, byte 28, and the character's
-    own bit of it), and when the answer is yes the retail runs the **text-script index 7** and when the
-    answer is no it runs the **index 10** and then the **index 6**. The retail's own script table says
-    what those are: it is the table at `$EE:$3A89` (two bytes an entry, the base `$34DF`, the script in
-    bank `$C7`), and its entries 5, 6 and 7 are the three lines the cartridge says about an item being
-    worn — index 5 is `$C7:7E12` ("@<name> equipped the <item> instead."), index 6 is `$C7:7E34`
-    ("@<name> could not equip the <item>...") and index 7 is `$C7:7E86` ("@<name> tried to equip the
-    <item>..."). The table's entry 44 is `$C7:95C1`, the retail's own list-window script: it holds
-    "$1B $00 / $19 $19 $00 $00", which is the list window the gift and the shop's sell list open.
-    So the retail says "$C7:7E86" when the item was not meant for that character, and "$C7:7E34"
-    ("... <pronoun> fought with <possessive> previous weapon.") when the character could not wear the
-    item and kept what they had.
-    **The cartridge spells "previous" as "revious".** The word is spliced out of the cartridge's own
-    compressed tables as `" re"` (`table 2 $48`) plus `"vious"` (`table 1 $81`), and no entry of any of
-    the three tables holds "prev" at all, so "revious" is the original game's own typo and the port now
-    says it.
+15. **The Goods window said a line the retail does not say, and the Equip command said only one of its
+    two lines.** The Goods window shows the items of the member the player is looking at, and the left and
+    right buttons cycle the party, as Nintendo's guide says ("you are able to cycle through the characters
+    in your party"), so any member may wear what the item's own mask (byte 28 of its row) allows that
+    member to wear. The retail has two lines for a refusal: "$C7:7E34" ("@<name> could not equip the
+    <item>. Since there was no alternative, <pronoun> fought with <possessive> previous weapon." — the two
+    pronouns are the cartridge's own: the little scripts at $C7:E602 and $C7:E66E pick "he", "she" or "it"
+    and "his", "her" or "its") and "$C7:7E86" ("@<name> tried to equip the <item>. But <item> wasn't meant
+    for <name>.").
+     **The Goods window says neither of them.** The Goods window's own path is `$C1:3FCA`, and it asks the
+     mask check (`$C3:EE14`, which reads byte 28 and the character's own bit of it); when the mask refuses
+     the character the path runs the **system script 20** (`$C1:14009` loads `#$0014` and calls
+     `$C3:E521`, the routine that starts a script by index) — and that script is **empty**. The entry 20 of
+     the retail's own script table (`$EE:$3A89`, two bytes an entry, the base `$34DF`, the script in bank
+     `$C7`) is `$C7:7FCF`, and `$C7:7FCF` is thirty-two zero bytes. So the retail equips nothing and says
+     **nothing at all**: there is no line to dismiss. The port showed "$C7:7E86" there, and now it says
+     nothing, the way the retail does.
+     **The Equip command says both of them, and it says them in the retail's order.** The retail's Equip
+     command is `$C1:AA5D`, and its refusal dispatch is `$C1:A795`. The dispatch asks its own check,
+     `$C1:196A`, and when the character may not wear the item it runs the **system script 7** (`$C7:7E86`,
+     "@<name> tried to equip the <item>. But <item> wasn't meant for <name>.") and nothing is equipped;
+     when the character may wear it, the dispatch goes on to `$C1:AA18`, which runs the **system script 10**
+     (`$C7:7ED5`) and then the **system script 5** (`$C7:7E12`, "@<name> equipped the <item> instead.")
+     and equips the item. Either way the command ends with the **system script 6** (`$C7:7E34`) at
+     `$C1:AAE7`, which is the line that says the character kept the weapon they had. The port ran the system
+     script 5 alone; it now runs the system script 6 after it, the way the cartridge does.
+     **The check at `$C1:196A` is not the mask check.** It runs the **item's own description script**: the
+     item's row holds the script pointer at bytes 35 to 37, the check puts that address at `$BC`
+     (`$C1:1AD3`) and jumps to it (`$C0:9279` is `JML $A900$BC`). That is how the retail asks the item's
+     own text whether the character may wear it — the `$19` sub-opcodes `$04`, `$08` and `$09` ask the same
+     check, and the answer it leaves is read back through `$19 $1F`, which reads `$9D11`.
+     **The mask is the list of the members who may wear the item, and the cartridge's own item descriptions
+     say so in their own words.** The Cracked bat (id 17, mask `$01`) has the description script `$C5:39C4`,
+     and its branch calls `$C5:6B8E`: "@<name> **can equip this** weapon.", with the name from the
+     character table `$02 $01` — **Ness**. The Fry pan (id 28, mask `$02`) has the description script
+     `$C5:3AE6`, and its branch calls `$C5:6B97`: the same words with `$02 $02` — **Paula**. The Yo-yo
+     (id 49, mask `$0F`) has the description script `$C5:3C46`, and its branch says "@A-weapon." with no
+     character at all, because anybody may wear it. The port's `CanBeUsedBy` reads byte 28 the same way.
+     **The cartridge spells "previous" as "revious".** The word is spliced out of the cartridge's own
+     compressed tables as `" re"` (`table 2 $48`) plus `"vious"` (`table 1 $81`), and no entry of any of the
+     three tables holds "prev" at all, so "revious" is the original game's own typo and the port now
+     says it.
    The path itself is now read in full. The field's code at `$C1:3FCA` calls the mask check, and when the
    mask refuses the character it runs the **text-script index 20** (`$C1:4009` loads `#$0014` and calls
    `$C3:E521`, the routine that starts a script by index), so the refusal is a script and not a line the
@@ -1034,9 +1049,13 @@ Ordered by how visible the difference is.
    consumed the item and said a line but never hit anything; now the player picks the enemy and the
    strike follows the equipped weapon's own rule, the miss rate in the item's row and the offense
    against the enemy's defense.
-   What is still open is the script index 20 itself: the four refusal scripts ($C7:7E12, $C7:7E34,
-   $C7:7E86 and $C7:7EB7) are reached by falling through from the script above them, and none of them is
-   named by a call or a jump anywhere in the cartridge, so the choice among them is still the port's own.
+    **The system script table is found, so the choice among the refusal lines is the cartridge's and not
+    the port's.** It is the table at `$EE:$3A89` (two bytes an entry, the base `$34DF`, the script in bank
+    `$C7`), and it is the only place in the cartridge whose entries 5, 6 and 7 are `$4933`, `$4955` and
+    `$49A7` — the offsets of the three lines the cartridge says when a character wears a thing
+    (`$C7:7E12`, `$C7:7E34` and `$C7:7E86`). Its entry 20 is `$C7:7FCF`, and that script is **empty**:
+    it is the one the Goods window runs when the item's mask refuses the character, and the retail says
+    nothing at all there. Its entry 44 is `$C7:95C1`, the retail's own list-window script.
 16. **The battle's item-use dispatcher is not run directly via `$C9:7B6B`**, though the port now matches its
    type/effect branches, honors byte 28 (`CanBeUsedBy`), and routes medicines (`TypeMedicine`) through
    `Phase.ChooseAllyTarget` when multiple party members are active (and `OverworldMenu` similarly routes

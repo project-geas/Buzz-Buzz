@@ -122,8 +122,15 @@ public sealed class ItemTable
     /// </summary>
     public const int CannotGiveMessageAddress = 0xC7C6C9;
 
-    // The cartridge's own line for an item that was not meant for the character who tried to wear it
-    // ($C7:7E86): "@Ness tried to equip the <item>. But <item> wasn't meant for Ness."
+    /// <summary>
+    /// The cartridge's own line for an item that was not meant for the character who tried to wear it
+    /// ($C7:7E86): "@Ness tried to equip the &lt;item&gt;. But &lt;item&gt; wasn't meant for Ness."
+    ///
+    /// This is the **system script 7** of the retail's own script table ($EE:$3A89, the base $34DF), and
+    /// the retail's Equip command runs it from its refusal dispatch ($C1:A795) when the character may not
+    /// wear the item. The Goods window runs none of the two lines: it runs the system script 20 there,
+    /// and that script is empty.
+    /// </summary>
     public const int NotMeantForMessageAddress = 0xC77E86;
 
     /// <summary>
@@ -134,10 +141,9 @@ public sealed class ItemTable
     /// compressed tables as " re" (table 2 $48) plus "vious" (table 1 $81), and no entry of any of the
     /// three tables holds "prev" at all, so the typo is the original game's own.
     ///
-    /// The retail's refusal dispatch ($C1:A795) chooses between the two lines by asking whether the
-    /// character can use the item at all ($C1:196A, which reads the item's use mask, byte 28, and the
-    /// character's own bit of it): when the item was not meant for that character the retail says
-    /// "$C7:7E86", and when it was but the character could not wear it the retail says "$C7:7E34".
+    /// This is the **system script 6** of the retail's own script table ($EE:$3A89, the base $34DF), and
+    /// the Equip command ends with it ($C1:AAE7), whether the equip went through or not: it is the line
+    /// that says the character kept the weapon they had.
     /// </summary>
     public const int CouldNotEquipMessageAddress = 0xC77E34;
 
