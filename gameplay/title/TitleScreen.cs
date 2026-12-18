@@ -152,6 +152,21 @@ public sealed class TitleScreen
     }
 
     /// <summary>
+    /// Puts the title back as it was before it played, so the attract sequence can show it again.
+    ///
+    /// The retail's attract is a state machine that loops, and state 2 is the title: the state past the
+    /// last one goes back to it ($C4:DC7E jumps to $C4:DCA7, which sets the state to 1, and the
+    /// increment at $C4:DCAC makes it 2). So the title is shown again and again, and the logos and the
+    /// opening are seen only the first time.
+    /// </summary>
+    public void Reset()
+    {
+        Chosen = false;
+        State = 0;
+        Built = false;
+    }
+
+    /// <summary>
     /// ($EF:04DC) A press during the attract sequence's title before its letters were done: the title again at once
     /// (the letters placed, the screen at full brightness within two frames); a second press leaves it.
     /// </summary>

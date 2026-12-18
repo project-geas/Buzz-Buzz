@@ -836,8 +836,14 @@ Ordered by how visible the difference is.
     (`Palette.BeginRampFade`), and the title fades along the table the title's own code names. The
     caption's band now shows the two dither colours side by side (`$210029` and `$310039` in the
     recording's own resolution), and the title's picture shows the same interleaving.
-9. **The attract sequence loops.** Retail's attract continues into the demos ($C4:DAD2, states 3
-   onwards); the port restarts the attract instead.
+9. **The attract sequence loops, the way the retail's does.** The retail's attract is a state machine
+   (`$C4:DAD2`, its states at `$C4:DB2A`): state 0 is the logos, state 1 the opening picture, state 2 the
+   title and states 3 to 10 the demos. Each state finishes by incrementing the state (`$C4:DCAC`) and going
+   back to the switch (`$C4:DCB2`), and **the state past the last one goes back to the title**: the switch
+   has no case for it, so `$C4:DC7E` jumps to `$C4:DCA7`, which sets the state to 1, and the increment makes
+   it 2 — the title. So the title and the demos alternate forever and the logos and the opening are seen
+   only the first time. The port restarted the whole sequence from the logos instead, so the player saw
+   the logos and the opening over and over. The port now loops on the title, the way the retail does.
 10. **Menu feedback that retail does not have.** The overworld's item use now speaks with the
    cartridge's own lines — "@Ness ate the Hamburger.", "@Ness equipped the Cracked bat instead." and the
    rest of the family above, and the bicycle's own lines ($C8:015A, "You know that two people can't ride on one bicycle, so of course three or four people on a bike would be impossible!" and $C8:0131, "Do you want to rent one?") — and the Goods window's own lines are the cartridge's now too: taking an item off a character is $C7:E5A1, "@Ness took the <item> from Ness's stuff.", a bag with no room is $C7:E51C, "@Ness tried to take the <item> from Ness's stuff, but he was already carrying too much stuff.", and a give that has nowhere to go is $C7:E56C, "@Ness tried to add Ness's <item> to Ness's stuff, but there was no room for it." — and the field's  Life-Up line is the cartridge's too ($EF:69BA, "@Ness's HP

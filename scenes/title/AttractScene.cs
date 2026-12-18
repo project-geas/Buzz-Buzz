@@ -73,7 +73,8 @@ public partial class AttractScene : Control
                 _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(FileSelectScene.Scene);
                 return;
             }
-            // Title timed out: loop cleanly back to the attract sequence like the retail cartridge.
+            // The attract is over: the retail's attract is a state machine that loops, so this is only
+            // reached if the sequence ends some other way. Start it again from the beginning.
             _game = new EarthBoundGame(_content.Rom);
             _attract = new Attract(_game);
             _run = _attract.Run().GetEnumerator();
