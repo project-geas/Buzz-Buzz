@@ -1088,6 +1088,10 @@ public sealed class OverworldSession : ITextScriptHost
             if (_lastRenderedDialogue.Length > 0) { _window.Clear(); _lastRenderedDialogue = ""; }
             return;
         }
+        // The number entry is the dialogue window's own last line: the retail's ATM script writes the
+        // amount there ("  $" and the amount, $C6:2DDB), so the script's own text must not be drawn over
+        // the entry while it is up.
+        if (_amountPrompt.IsOpen) return;
         if (_textScripts.WaitingForChoice && _textScripts.Choices.Count > 0)
         {
             var labels = new string[_textScripts.Choices.Count];

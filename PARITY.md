@@ -1162,91 +1162,48 @@ Ordered by how visible the difference is.
    retail's own mark, a right-pointing triangle six pixels to the left of the name. What is still the
    port's own is the list in the *sell* direction: the retail opens it with its own script ($C5:E1F9) and
    the recording does not show it, so its window is the one measured for the buying list.
-19. **The ATM's amount window is the port's own.** The buying half is the retail script's own work and
-   the port runs it: picking an item in the shop takes the money and puts the item in the bag, and a
-   player who cannot afford it gets the shop's own "No enough cashoooooola." line and keeps their money.
-   The script's registers are the retail's own as well — the item id comes back in the argument
-   register, the price of an item is the current amount, and the condition a branch reads is the
-   secondary register — so what the script trades is carried in the registers now, not in the
-   interpreter. **The shop now asks the player before it sells, the way the retail does.** Two of the
-   opcodes the retail's buy script depends on were the port's own, and both were wrong:
-   - `$1D $02` is the retail's own "is the thing being bought of the group the operand names?" (its
-     handler is `$C1:48AC`): it asks the retail's classifier (`$C1:9EE6`) for the item's group — 1 for
-     the food, 2 for the wearables, 3 for the other things and 4 for the medicines and the battle
-     items — and the condition says whether that group is the one the operand names. The shop's buy
-     script asks with `$1D $02 $02` (`$C5:E0ED`): is the thing being bought a wearable? The port
-     read the opcode as a no-op that always answered "no", so the script never reached the question
-     and the shop took the money whether the player had agreed to the purchase or not.
-   - `$1B $05` and `$1B $06` are the retail's own save and restore of the script's registers (its
-     handlers are `$C1:7D36` and `$C1:7D5A`): they put the working register, the argument register
-     and the condition aside and put them back. The port read them as "the condition is the working
-     register" and "the working register is the condition", which put the item's id in the condition
-     where the script had worked out its own answer, and the shop's question (`$C5:E100` →
-     `$C5:E18F`, the retail's "@Ness is not be able to equip this.") was never reached.
-   The sale also hands the item over once now: the retail's `$1D $0E` (its handler is `$C1:56DB`)
-   names the character the operand names, or the one the script's argument register names when the
-   operand names none, and a character outside the party gets nothing — so the copy the shop's script
-   holds before it asks never reaches the bag, and the sale's own copy is the only one that does.
-   The selling half is the retail's own too: the shop's sell flow ($C5:E431) opens
-   the retail's list window with "$19 $19 $00 $01", and the **second operand byte is what names the
-   list**: zero is the party's members and one is the items to sell. That is how the shared script for
-   a gift ($C7:DD15) opens the party and how the shop's sell list ($C5:E441) opens the items. The port
-   read the list out of the working register instead, which happened to be right at the shop's one
-   place and wrong everywhere else, because the cartridge never asks the register which list to show.
-   **The retail's own cursor is now the port's.** The retail's `$1D $19` (its handler is `$C1:6172`)
-   compares the menu's cursor with the operand, and the condition is true when the cursor is *before*
-   it: the handler subtracts the operand from the cursor and branches on the borrow ($C1:61AB:
-   `CMP $0A / SBC $0C / BCC`). The cursor is the retail's own ($98A4): it is zero until a menu opens,
-   one-based while one is open, and it keeps the place of the last menu that was open after the menu
-   closes. The shop asks it after the Buy/Sell choice has been answered ("$1D $19 $02" at $C5:E458:
-   "is the cursor before the second option?"), and that answer is what tells the shop whether the
-   player was on "Buy" or on "Sell". The port answered "yes" at that one place without asking, which
-   was right there by luck and wrong everywhere else; the opcode is used with 39 different operands
-   across the cartridge.
-   **The retail's script table is now found as well**: it is the table at `$EE:$3A89` (two bytes an
-   entry, the base $34DF, the script in bank $C7), and it is what `$C3:E521` reads when a script runs
-   another script by its number. Its entries 5, 6 and 7 are the three lines the cartridge says about
-   an item being worn (`$C7:7E12`, `$C7:7E34` and `$C7:7E86`), and its entry 44 is `$C7:95C1`, the
-   retail's own list-window script, which holds "$1B $00 / $19 $19 $00 $00".
-   The port reads the list window's kind out of the operand now, so
-   the sell list offers the items the member the script named with
-   $19 $10, and the retail's own line for the sale says what it says. **The number entry is now the
-   retail's own line.** Measured in the recording of the retail game at the game's own resolution, the
-   amount the player types is not a window of its own but the last line of the dialogue window: "$ d d d d d",
-   with the dollar sign's ink at x=136, the five digits eight pixels apart from x=146 — the ATM's own limit is
-   99,999 — and the cents as smaller, raised digits at x=185 with a line under them; the cursor is a line
-   under the digit being edited, seven pixels wide and two rows tall, two rows lower than the line under the
-   cents, and it opens on the rightmost digit. What the player types
-   is in dollars (the recording shows 1000 taking $25 00 to $1025 00). The digit the player cycles through is
-   the port's own 0 to 9: the recording's digits could not be read. What is still the port's own is the ATM's
-   own menu of what to do — the recording's ATM opens the cartridge's own script ($C6:2D30), while the port's
-   overworld ATM opens a simplified menu of its own with fixed amounts — and the storage's dialogue is not in
-   the cartridge at all: "Dad's House" is only a place name there ($D5:7AEC).
-   **The ATM's own money checks are now the retail's.** The ATM runs the cartridge's own script
-   ($C6:2D30, the entity's TPT 1375), which holds the greeting, the withdrawal and the deposit as three
-   messages, and the port's own `AtmMenu` is unreachable — the retail's ATM opens no menu of its own.
-   Reading that script turned up three things the port had wrong:
-   - The **number entry is `$18 $0A`, not `$18 $05`**. The retail's handler is `$C1:AA18`, which opens the
-     engine's number entry with five digits; `$18 $05` is the retail's own count adjustment
-     (`$C1:4509`). The number entry leaves the amount in **both** the working and the argument
-     registers (`$C1:AA84` ends with `LDA #$A778 : STA $0E` and `LDA #$00C1 : STA $10`), which is what
-     the ATM's own scripts read.
-   - **`$1D $14` and `$1D $17` each come in two forms**, told apart by the operand: a *price* (the
-     operand is zero and the amount is in the register) is compared against the cash or the balance, and
-     a *cap* (the operand is a literal — the ATM's $99,999 and $100,000 carry limits, its $9,999,999
-     deposit cap) is compared the other way round. The cartridge's own lines settle which is which:
-     "Without any money, I cannot sell to you.." ($C5:70DB) and "You are not allowed to carry more than
-     $99,999." ($C6:2F72).
-   - The ATM's withdrawal therefore now says "Your account currently shows a balance of $1000.",
-     "Please enter the amount of your withdrawal.", "Your account has been debited $100." and
-     "Please take your cash." — the cartridge's own words, in the cartridge's own order — and the
-     deposit says "Please enter the amount of your deposit.", "Your account will be credited $100."
-     and "Thank you very much." The port's own `AtmMenu` is gone: the retail's ATM opens no menu of
-     its own, and the port's was unreachable. The amount the money opcodes move is the "current
-     amount" the retail keeps at $97BB, and its `$1C $0A` prints that, so the credit line shows the
-     amount the deposit moved.
-
-
+19. **The ATM's amount is the script's own line, and the port now writes it that way.** The buying half is
+    the retail script's own work and the port runs it: picking an item in the shop takes the money and puts
+    the item in the bag, and a player who cannot afford it gets the shop's own "No enough cashoooooola."
+    line and keeps their money. The script's registers are the retail's own as well — the item id comes back
+    in the argument register, the price of an item is the current amount, and the condition a branch reads is
+    the secondary register — so what the script trades is carried in the registers now, not in the
+    interpreter. **The shop now asks the player before it sells, the way the retail does.** Two of the
+    opcodes the retail's buy script depends on were the port's own, and both were wrong:
+    - `$1D $02` is the retail's own "is the thing being bought of the group the operand names?" (its
+      handler is `$C1:48AC`): it asks the retail's classifier (`$C1:9EE6`) for the item's group — 1 for
+      the food, 2 for the wearables, 3 for the other things and 4 for the medicines and the battle
+      items — and the condition says whether that group is the one the operand names. The shop's buy
+      script asks with `$1D $02 $02` (`$C5:E0ED`): is the thing being bought a wearable? The port
+      read the opcode as a no-op that always answered "no", so the script never reached the question
+      and the shop took the money whether the player had agreed to the purchase or not.
+    - `$1B $05` and `$1B $06` are the retail's own save and restore of the script's registers (its
+      handlers are `$C1:7D36` and `$C1:7D5A`): they put the working register, the argument register
+      and the condition aside and put them back. The port read them as "the condition is the working
+      register" and "the working register is the condition", which put the item's id in the condition
+      where the script had worked out its own answer, and the shop's question (`$C5:E100` →
+      `$C5:E18F`, the retail's "@Ness is not be able to equip this.") was never reached.
+    The sale also hands the item over once now: the retail's `$1D $0E` (its handler is `$C1:56DB`)
+    names the character the operand names, or the one the script's argument register names when the
+    operand names none, and a character outside the party gets nothing — so the copy the shop's script
+    holds before it asks never reaches the bag, and the sale's own copy is the only one that does.
+    The selling half is the retail's own too: the shop's sell flow ($C5:E431) opens
+    the retail's list window with "$19 $19 $00 $01", and the **second operand byte is what names the
+    list**: zero is the party's members and one is the items to sell. That is how the shared script for
+    a gift ($C7:DD15) opens the party and how the shop's sell list ($C5:E441) opens the items. The port
+    read the list out of the working register instead, which happened to be right at the shop's one
+    place and wrong everywhere else.
+    **The ATM's amount is the script's own text.** The ATM's own script ($C6:2D30) writes the amount
+    itself: at `$C6:2DDB` the text "  $" and at `$C6:2DDE` the print of the amount (`$1C $0A $00`),
+    and the line ends with the text block's own end and a wait for the button. So the amount is a **line
+    of the dialogue window**, standing where the dialogue's text stands, with the dollar sign two
+    characters before the digits and the digits the amount in dollars. The port drew it as its own
+    "$ d d d d d" at a hard-coded place, with a separate underlined cents field that the retail does not
+    have, and the line it drew was **wiped every frame** by the session's own redraw of the script's
+    dialogue — so the port never actually showed the amount at all. The port now draws the amount the
+    script's way: the "  $" and the five digits at the dialogue's text margin, with the retail's own
+    cursor under the digit the player is changing, and the dialogue is no longer drawn over it while the
+    entry is up.
 20. **The opening sequence is the retail's own.** The opening after a New Game is not a meteorite and a
    hand-held pan: it is the retail's three flyovers over the live overworld with the camera running along
    the road, each caption card alone on black in the retail's serif intro font, and then the bedroom the

@@ -90,12 +90,14 @@ public sealed class TextWindow
     private const int ShopNameX = 112, ShopRowTop = 15, ShopRowPitch = 16;
     private const int ShopPriceRight = 230, ShopCentsX = 233;
 
-    // The retail's number entry, the amount the player types into the ATM: the line the engine writes in the
-    // dialogue window, with a dollar sign, five digits and the cents as smaller, raised digits. The line
-    // under the digit the player is changing is the retail's own cursor, two pixels below the line under
-    // the cents.
-    private const int AmountDollarX = 136, AmountDigitX = 146, AmountDigitPitch = 8, AmountDigits = 5;
-    private const int AmountCentsX = 185;
+    // The retail's number entry, the amount the player types into the ATM. It is **the script's own line
+    // of dialogue**: the ATM's own script ($C6:2D30) writes the text "  $" at $C6:2DDB and then the
+    // print of the amount at $C6:2DDE, so the amount stands where the dialogue's text stands, on the last
+    // line of the dialogue window. The prefix is those two spaces and the dollar sign, and the digits
+    // follow it, eight pixels apart, with the retail's own cursor — a short line — under the digit the
+    // player is changing.
+    private const string AmountPrefix = "  $";
+    private const int AmountDigitPitch = 8, AmountDigits = 5;
 
     // The retail's cursor in the menus: the small arrow the retail puts to the left of the command or the item
     // the cursor is on. Measured in a recording of the retail game at the game's own resolution, it is a
@@ -754,9 +756,16 @@ public sealed class TextWindow
 
 
     /// <summary>
-    /// Draws the retail's number entry, the amount the player types into the ATM: the line the engine writes
-    /// on the last line of the retail's dialogue window, with a dollar sign, the four digits of the amount and
-    /// the cents as smaller, raised digits, and a line under the digit the player is changing.
+    /// Draws the retail's number entry, the amount the player types into the ATM.
+    ///
+    /// The amount is **the script's own line of dialogue**. The ATM's own script ($C6:2D30) writes it:
+    /// at `$C6:2DDB` the text "  $" and then `$C6:2DDE` the print of the amount
+    /// (`$1C $0A $00`), and the line ends with the text block's own end and a wait for the button. So the
+    /// amount stands where the dialogue's text stands, on the last line of the dialogue window, with the
+    /// dollar sign two characters before the digits and the digits the amount in dollars.
+    ///
+    /// The digits are drawn one at a time, so the one the player is changing can have the retail's own
+    /// cursor under it: a short line under that digit.
     /// </summary>
     public void DrawNumberEntry(string[] lines, int[] digits, int cursor)
     {
@@ -770,21 +779,24 @@ public sealed class TextWindow
         for (int i = 0; i < keep; i++)
             DrawString(lines[lines.Length - keep + i], DialogueTextLeft, DialogueTextTop + i * DialogueLinePitch, palette: 0, ref tile);
 
+        // The amount's line: the script's own text, "  $" and then the amount.
         int y = DialogueTextTop + keep * DialogueLinePitch;
-        DrawString("$", AmountDollarX, y, palette: 0, ref tile);
+        int x = DialogueTextLeft;
+        foreach (char c in AmountPrefix)
+        {
+            DrawString(c.ToString(), x, y, palette: 0, ref tile);
+            x += MeasureWith(_font, c.ToString());
+        }
         for (int i = 0; i < AmountDigits && i < digits.Length; i++)
         {
-            int x = AmountDigitX + i * AmountDigitPitch;
-            DrawString(digits[i].ToString(), x, y, palette: 0, ref tile);
-            // The cursor is the retail's own line under the digit being edited: seven pixels wide, two rows
-            // tall, and two rows lower than the line under the cents.
+            int digitX = x + i * AmountDigitPitch;
+            DrawString(digits[i].ToString(), digitX, y, palette: 0, ref tile);
+            // The cursor is the retail's own line under the digit being edited.
             if (i == cursor)
                 for (int dx = 0; dx < 7; dx++)
                     for (int dy = 0; dy < 2; dy++)
-                        SetPixel(x - 1 + dx, y + 12 + dy, TextWhite, palette: 0, ref tile);
+                        SetPixel(digitX - 1 + dx, y + 12 + dy, TextWhite, palette: 0, ref tile);
         }
-        DrawTinyString("00", AmountCentsX, y + 1, ref tile);
-        for (int x = AmountCentsX; x <= AmountCentsX + 6; x++) SetPixel(x, y + 10, TextWhite, palette: 0, ref tile);
 
         Upload();
     }
