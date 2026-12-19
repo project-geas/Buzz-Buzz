@@ -811,7 +811,13 @@ Ordered by how visible the difference is.
    of power in the left window at x=48 and the *powers* in the right one at x=104 and their marks at x=184.
    So the battle menu was two windows wide where the retail's left window holds the powers, and the retail's
    right window holds the target and the cost where the port's held a list. The world's contracts now pin the
-   window and the two columns against the measurement. Also verified in Wave 6: ROM per-character stat growth rates (`$D5:EA5B`, keeping Jeff at
+   window and the two columns against the measurement.
+   **And the menu is the retail's one list.** The cartridge's own A button handler (`$C2:4C4F`) takes the
+   menu's cursor on to the next item through the retail's own menu engine (`$C4:A67E`) and, when the cursor
+   runs off the end of the list, puts it back at the top and steps the kind on — so there is no second state
+   of the menu where the cursor stands on a kind and the powers of that kind are shown in a window of their
+   own. The port follows it: the menu is one list of the powers, the kind is stepped by the left and right
+   buttons and the cursor moved by the up and down ones. Also verified in Wave 6: ROM per-character stat growth rates (`$D5:EA5B`, keeping Jeff at
    0 PP), retail field status damage scripts (`$EF:7768`/`$EF:7787`/`$EF:77B1`/`$EF:77DB`), two-column
    overworld Goods window (`TextWindow.DrawGoodsMenu`), `SingleRow` PSI Fire targeting by enemy type,
    Starstorm Psychic Shield layer strip, and battle Homesickness turn-skip. Also verified in Wave 7:
