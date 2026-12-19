@@ -693,11 +693,37 @@ Ordered by how visible the difference is.
    recovery figures are the cartridge's own: each power's own script says what it deals or restores
    ("about 50 points of damage each" for PSI Special alpha, "about 180 points of damage each" for PSI Fire
    beta, "Restores 100 HP to one person." for Lifeup alpha and "Restores 400 HP to everyone." for Lifeup
-   omega), and the port uses those figures. What is still the port's own: the way
-   Psychic Shield halves an enemy's defense (the cartridge's text says only
-   "Decreases an enemy's Defense"), and the odds Flash picks one condition from. Psychic Shield has nothing
-   to halve yet, since the port's enemies have no PSI attacks, and Starstorm's "decreased by 1" of an
-   enemy's Psychic Shield strength is still missing. "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
+    omega), and the port uses those figures. What is still the port's own: the odds Flash picks one
+    condition from. **The cartridge says what each of the four shields does, and the port does that and
+    no more.** The Shield of light (alpha and sigma) is "Protect one/everyone person with the shield of
+    light. It reduces the damage caused by an enemy's attack by 50%."; the power shield (beta and omega)
+    is "Protects one/everyone person with a power shield. Cuts damage in half and some of the blocked
+    damage is dealt back to the enemy."; the psychic shield (alpha and sigma) is "Protects one/everyone
+    person with a psychic shield. It blocks an enemy's PSI attack."; and the psychic power shield (beta
+    and omega) is "Protects one/everyone person with a psychic power shield. It reflects an enemy's PSI
+    attack back at the attacker." So the shield of light and the power shield halve a *physical* hit and
+    the power shield gives the blocked damage back, and the two psychic shields stop a *PSI* attack and
+    the psychic power shield reflects it — and none of them touches an enemy's defense. ("Decreases the
+    Defense of one/every enemy for the duration of the current battle." is the cartridge's own text for
+    **Defense Down** ($EF:5603 and $EF:562E), not for the Psychic Shield.) Starstorm's "decreased by 1" of
+    an enemy's Psychic Shield strength is still missing.
+    **The retail says what the shields did, and the port says it too.** The cartridge holds the battle
+    messages for the four shields: "$EF:6F9B" "@<name>'s body was protected by the shield of light!",
+    "$EF:6FBE" "@<name>'s shield became stronger!", "$EF:6FD4" "@<name>'s body was protected by the power
+    shield!", "$EF:6FF5" "@<name>'s power shield became stronger!", "$EF:700D" "@<name>'s body was protected
+    by the psychic shield!", "$EF:7033" "@<name>'s psychic shield became stronger!", "$EF:7051" "@<name>'s
+    body was protected by the psychic power shield!", "$EF:707B" "@<name>'s psychic power shield became
+    stronger!", "$EF:709A" "@<name>'s shield disappeared!" and "$EF:70FB" "@<name>'s psychic shield made
+    <name> disappear!". The port said none of them; it now says the line for a body going behind a shield
+    and for a shield that is already there growing stronger, and the line for a shield that goes away when
+    it has done its work.
+    **The retail's own lines for the conditions a power lays on an enemy are said too.** The cartridge
+    holds them: "$EF:69EB" "@<name>'s Offense is <name>!", "$EF:6A00" "@Defense is <name>!", "$EF:6B82"
+    "@<name> began to feel strange!" and "$EF:6BD4" "@<name> suddenly could not move!". The port said
+    none of them; it now says the line for a member whose offense is up, the line for an enemy whose
+    defense is down, the line for an enemy that feels strange and the line for one that cannot move.
+    The retail's own line for an enemy that wakes up is said too: "$EF:6F55" "@<name> woke up!".
+   "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
    Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
    nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
    it. What each power aims at is the cartridge's own: the PP table's row for the power names the target out

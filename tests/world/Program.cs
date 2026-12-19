@@ -301,6 +301,32 @@ static bool HasVisiblePixels(byte[] rgba)
     if (psi.IsPowerShield(psi.Read(31)) || psi.IsPowerShield(psi.Read(32)))
         throw new InvalidOperationException("Shield alpha and sigma must not be the power shields.");
 
+    // The cartridge says what each of the four shields does, and the port does that and no more:
+    // the shield of light and the power shield halve a *physical* hit and the power shield gives the
+    // blocked damage back, and the two psychic shields stop a *PSI* attack and the psychic power shield
+    // reflects it. None of them touches an enemy's defense -- that is what Defense Down does.
+    var shieldOfLight = psi.Description(31, "Ness");
+    if (!shieldOfLight.Any(l => l.Contains("reduces the damage caused by an enemy's attack by 50%")))
+        throw new InvalidOperationException($"Shield alpha's description was '{string.Join(" / ", shieldOfLight)}', expected the damage to be halved.");
+    var powerShield = psi.Description(34, "Ness");
+    if (!powerShield.Any(l => l.Contains("Cuts damage in half")) ||
+        !powerShield.Any(l => l.Contains("dealt back to the enemy")))
+        throw new InvalidOperationException($"Shield omega's description was '{string.Join(" / ", powerShield)}', expected the damage to be halved and the blocked damage dealt back.");
+    var psychicShield = psi.Description(35, "Ness");
+    if (!psychicShield.Any(l => l.Contains("blocks an enemy's PSI attack")))
+        throw new InvalidOperationException($"Psychic Shield alpha's description was '{string.Join(" / ", psychicShield)}', expected the PSI attack to be blocked.");
+    var psychicPowerShield = psi.Description(38, "Ness");
+    if (!psychicPowerShield.Any(l => l.Contains("reflects an enemy's PSI attack back at the attacker")))
+        throw new InvalidOperationException($"Psychic Shield omega's description was '{string.Join(" / ", psychicPowerShield)}', expected the PSI attack to be reflected.");
+    var defenseDown = psi.Description(41, "Ness");
+    if (!defenseDown.Any(l => l.Contains("Decreases the Defense")))
+        throw new InvalidOperationException($"Defense Down alpha's description was '{string.Join(" / ", defenseDown)}', expected the defense to be decreased.");
+    foreach (var (row, name) in new[] { (31, "Shield alpha"), (33, "Shield beta"), (35, "Psychic Shield alpha"), (37, "Psychic Shield beta") })
+    {
+        if (psi.Description(row, "Ness").Any(l => l.Contains("Defense")))
+            throw new InvalidOperationException($"{name} must not touch an enemy's defense: that is Defense Down's own effect.");
+    }
+
     // Heal's tiers cure the conditions the cartridge's own text names. Alpha cures the cold and the
     // sunstroke, beta also the poisonings and the nausea, gamma also the diamondized and the paralysis.
     // The three conditions of the text that the retail does not name among its ten - falling asleep,
@@ -2016,15 +2042,34 @@ static bool HasVisiblePixels(byte[] rgba)
     UsePower(1, 39); // Paula: Offense Up alpha
     if (!session.Battle.PartyCondition(1).OffenseUp)
         throw new InvalidOperationException("Offense Up did not raise the party's offense.");
+    // The retail's own line for a member whose offense is up: "@<name>'s Offense is <name>!" ($EF:69EB).
+    if (!session.Battle.Message.Any(l => l.Contains("Offense is")))
+        throw new InvalidOperationException($"The retail's Offense Up line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
     UsePower(0, 43); // Ness: Hypnosis alpha
     if (session.Battle.EnemyConditions.Asleep != 1)
         throw new InvalidOperationException("Hypnosis did not put the enemy to sleep.");
+    // The retail's own line for an enemy that cannot move: "@<name> suddenly could not move!" ($EF:6BD4).
+    if (!session.Battle.Message.Any(l => l.Contains("could not move")))
+        throw new InvalidOperationException($"The retail's Hypnosis line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
     UsePower(1, 41); // Paula: Defense Down alpha
     if (session.Battle.EnemyConditions.DefenseDown != 1)
         throw new InvalidOperationException("Defense Down did not lower the enemy's defense.");
+    // The retail's own line for an enemy whose defense is down: "@Defense is <name>!" ($EF:6A00).
+    if (!session.Battle.Message.Any(l => l.Contains("Defense is")))
+        throw new InvalidOperationException($"The retail's Defense Down line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
     UsePower(0, 31); // Ness: Shield alpha
     if (!session.Battle.PartyCondition(0).Shield)
         throw new InvalidOperationException("Shield did not halve the damage the party takes.");
+    // The retail's own line for a body going behind a shield: "@<name>'s body was protected by the
+    // shield of light!" ($EF:6F9B) for the shield of light and "@<name>'s body was protected by the
+    // power shield!" ($EF:6FD4) for the power shield. The retail casts the highest tier the character
+    // has learned, so the line is the one for that tier.
+    bool saidProtected = session.Battle.Message.Any(l => l.Contains("body was protected by the shield of light"))
+        || session.Battle.Message.Any(l => l.Contains("body was protected by the power shield"));
+    if (!saidProtected)
+        throw new InvalidOperationException($"The retail's shield line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
+    if (!session.Battle.Message.Any(l => l.Contains("Ness's body was protected by")))
+        throw new InvalidOperationException($"The retail's shield line did not name the member: '{string.Join(" / ", session.Battle.Message)}'.");
     state.Characters[1].Pp = 100;
     int paulaPpBeforeMagnet = state.Characters[1].Pp;
     UsePower(1, 45); // Paula: PSI Magnet alpha, which grabs 2-8 points of PP
