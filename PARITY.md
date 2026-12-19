@@ -768,7 +768,15 @@ Ordered by how visible the difference is.
    The retail shows the damage of a hit in the hit points window and not in the text, so none of those lines
    carries a number. The enemy that is asleep and the enemy that cannot move are the cartridge's own too:
    the battle action table holds their lines at $EF:838A ("@<enemy> has fallen asleep!") and $EF:83A8
-   ("@<enemy> cannot move around!"), and the port reads them out of that table now. The enemy's idle
+   ("@<enemy> cannot move around!"), and the port reads them out of that table now. **The table's own
+   record is twelve bytes: the address of the script that shows the action's message, the address of the
+   script that plays its animation, two bytes of flags and the number of the message in the script the
+   action shows.** It is at `$D5:7FE0`, and the lines for the conditions a power lays on an enemy are its
+   entries 157 to 160 — `$EF:7192` ("@<enemy>'s body is numb and he can't move!"), `$EF:71DF` ("@<enemy>
+   has fallen asleep!"), `$EF:71F6` ("@<enemy> cannot move around!") and `$EF:6F0B` ("@<enemy> was able to
+   move!") — so the numbness that a power lays and the numbness that wears off are the retail's own two
+   lines, and the world's contracts now pin the table's shape, those four entries and the words the
+   cartridge's own scripts hold for them. The enemy's idle
    actions are the table's entries 25 to 28 — "fell down!", "is being absentminded.", "is reeling.",
    "is wobbly." — and the port had been making its own line up for them. What the cartridge holds no
    line for at all is a *party* member who is asleep, paralyzed or confused, and a critical hit: the only
