@@ -1036,17 +1036,16 @@ public sealed class TextWindow
     /// <summary>
     /// Draws the retail's overworld PSI menu: the command window and the cash window stay on the screen, and
     /// the character's own powers that can be used outside a battle stand in the retail's own windows — the
-    /// window of the kinds of power on the left and the window of the powers on the right — with the box of
-    /// what the power the cursor is on aims at and what it costs over the lower part of the window of the kinds.
+    /// window of the powers on the left and the window of what the power aims at and what it costs on the
+    /// right.
     ///
     /// The cartridge says that the field's own PSI screen and the battle's are the same screen: the retail
     /// writes the marks of the levels of the powers in the same column in both of them — the field's own PSI
     /// page sets the column at tile $17 and $18 ($C4:D9BB) and the battle's own sets the same two tiles
-    /// ($C0:B6DB) — and both write the names and the marks with the same routine ($C0:9321). So the field
-    /// screen stands in the same windows as the battle one: the window of the kinds runs x=32..95 and the
-    /// window of the powers runs x=96..247, the names are at x=104 and the marks in the column at x=184,
-    /// the rows are sixteen pixels apart from y=15, and the box of what the power aims at and what it costs
-    /// runs x=8..95 and y=23..70.
+    /// ($C0:B6DB) — and both write the names and the marks with the same routine ($C0:9321). And the
+    /// recording of the retail game shows them the same too: the field's own PSI page is a window of the
+    /// powers on the left, whose frame runs x=9..95 with the names at x=24 and the marks at x=72, and a
+    /// window beside it, which runs x=99..244, holding what the power aims at and what it costs.
     /// </summary>
     public void DrawFieldPsiMenu(
         string memberName,
@@ -1066,29 +1065,29 @@ public sealed class TextWindow
         // from the command window, so both are drawn here as well.
         DrawCommandWindows(commands, cursorIndex: -1, money, ref tile);
 
-        // The window of the powers that can be used outside a battle, on the right.
-        DrawFrame(PsiListLeft, PsiListTop, PsiListRight, PsiListBottom, ref tile);
+        // The window of the powers that can be used outside a battle, on the left.
+        DrawFrame(PsiBattleListLeft, PsiBattleListTop, PsiBattleListRight, PsiBattleListBottom, ref tile);
 
         // The character's name is written into the window's top border, the way the retail writes it.
-        FillFrameRect(PsiNameX - 3, PsiListTop, Measure(memberName) + 6, 4, ref tile);
-        DrawString(memberName, PsiNameX, PsiListTop - 8, palette: 0, ref tile);
+        FillFrameRect(PsiBattleNameX - 3, PsiBattleListTop, Measure(memberName) + 6, 4, ref tile);
+        DrawString(memberName, PsiBattleNameX, PsiBattleListTop - 8, palette: 0, ref tile);
 
-        // The powers, four to a page, with the mark of the level of each in the column the retail keeps them in.
+        // The powers, with the mark of the level of each in the column the retail keeps them in.
         int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
         int count = Math.Min(FieldPsiListRows, psiNames.Count - start);
         for (int i = 0; i < count; i++)
         {
             int y = PsiRowTop + i * PsiRowPitch;
             string entry = psiNames[start + i];
-            DrawPowerName(entry, PsiNameX, y, ref tile);
-            DrawPowerMark(entry, PsiMarkX, y, ref tile);
-            if (start + i == cursorIndex) DrawBattlePsiCursor(PsiMarkX, y, arrow: true, ref tile);
+            DrawPowerName(entry, PsiBattleNameX, y, ref tile);
+            DrawPowerMark(entry, PsiBattleMarkX, y, ref tile);
+            if (start + i == cursorIndex) DrawBattlePsiCursor(PsiBattleMarkX, y, arrow: true, ref tile);
         }
 
-        // What the power aims at, and what it costs, in a box over the lower part of the window of the kinds.
-        DrawFrame(PsiTargetLeft, PsiTargetTop, PsiTargetRight, PsiTargetBottom, ref tile);
-        DrawString(targetText, PsiTargetTextX, PsiTargetTextTop, palette: 0, ref tile);
-        DrawString($"{ppCostLabel} {ppCost}", PsiTargetTextX, PsiCostTextTop, palette: 0, ref tile);
+        // What the power aims at, and what it costs, in the window beside it.
+        DrawFrame(PsiBattleTargetLeft, PsiBattleTargetTop, PsiBattleTargetRight, PsiBattleTargetBottom, ref tile);
+        DrawString(targetText, PsiBattleTargetTextX, PsiBattleTargetTextTop, palette: 0, ref tile);
+        DrawString($"{ppCostLabel} {ppCost}", PsiBattleTargetTextX, PsiBattleCostTextTop, palette: 0, ref tile);
 
         DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
