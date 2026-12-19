@@ -798,11 +798,20 @@ Ordered by how visible the difference is.
    menus never let the cursor land on an empty slot, so the player never sees them.
    (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
    (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
-3. **The battle's PSI list** now uses retail's split-window layout (`TextWindow.DrawBattlePsiMenu`):
-   top-left target wording (`$C3:F124`) + `"PP Cost:"` (`$C3:F11C`) box, top-right power list with the
-   acting character's name in the top border and Greek level letters (`α β γ Σ Ω`) aligned in the retail
-   column with the cursor right in front of the level mark, and the bottom rolling HP/PP party cards
-   preserved. Also verified in Wave 6: ROM per-character stat growth rates (`$D5:EA5B`, keeping Jeff at
+3. **The battle's PSI list is the retail's own window now** (`TextWindow.DrawBattlePsiMenu`). Measured in a
+   recording of the retail game at the game's own resolution, the retail's battle PSI menu is **one window
+   of the powers**: its frame runs x=11..95 with its top border's white band at row 9 and its bottom band's
+   at row 68, the names of the powers of the kind that is chosen are written in it at x=24 and the marks of
+   the levels of each of them at x=72 — the Greek letters `α β γ Σ Ω`, which the cartridge's own tier mark
+   table gives at `$C3:F112` — the rows sixteen pixels apart from row 15. And while the cursor is on a power
+   the retail opens a **second** window beside it, which runs x=99..244 and holds what the power aims at and
+   what it costs (the cartridge's own wording at `$C3:F124` and `$C3:F11C`, written at x=105). The bottom
+   rolling HP/PP party cards are preserved in both.
+   The port had it the other way round: two windows side by side whatever the cursor was on, with the *kinds*
+   of power in the left window at x=48 and the *powers* in the right one at x=104 and their marks at x=184.
+   So the battle menu was two windows wide where the retail's left window holds the powers, and the retail's
+   right window holds the target and the cost where the port's held a list. The world's contracts now pin the
+   window and the two columns against the measurement. Also verified in Wave 6: ROM per-character stat growth rates (`$D5:EA5B`, keeping Jeff at
    0 PP), retail field status damage scripts (`$EF:7768`/`$EF:7787`/`$EF:77B1`/`$EF:77DB`), two-column
    overworld Goods window (`TextWindow.DrawGoodsMenu`), `SingleRow` PSI Fire targeting by enemy type,
    Starstorm Psychic Shield layer strip, and battle Homesickness turn-skip. Also verified in Wave 7:

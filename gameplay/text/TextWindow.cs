@@ -173,6 +173,25 @@ public sealed class TextWindow
     private const int PsiTargetTop = 23, PsiTargetBottom = 70;
     private const int PsiTargetTextX = 16, PsiTargetTextTop = 31, PsiCostTextTop = 47;
 
+    // **The retail's battle PSI menu is one window of the powers while the cursor is on a kind, and a second
+    // window beside it while the cursor is on a power.** Measured in a recording of the retail game at the
+    // game's own resolution: the window of the powers runs x=11..95 with its top border's white band at row 9
+    // and its bottom band's at row 68 — the names of the powers of the kind that is chosen are written in it
+    // at x=24 and the marks of the levels of each of them at x=72, the rows sixteen pixels apart from row 15.
+    // While the cursor is on a power the retail opens a **second** window beside it, which runs x=99..244, and
+    // it holds what the power aims at and what it costs ("To all enemies", "PP Cost: 5"), written at x=105.
+    //
+    // The port drew the two windows side by side whatever the cursor was on, and it put the *kinds* of power
+    // in the left window and the *powers* in the right one — so the battle menu was two windows wide where
+    // the retail's left window holds the powers, and the retail's right window holds the target and the cost
+    // where the port's held a list.
+    private const int PsiBattleListLeft = 11, PsiBattleListRight = 95;
+    private const int PsiBattleListTop = 7, PsiBattleListBottom = 70;
+    private const int PsiBattleNameX = 24, PsiBattleMarkX = 72;
+    private const int PsiBattleTargetLeft = 99, PsiBattleTargetRight = 244;
+    private const int PsiBattleTargetTop = 7, PsiBattleTargetBottom = 70;
+    private const int PsiBattleTargetTextX = 105, PsiBattleTargetTextTop = 19, PsiBattleCostTextTop = 35;
+
     // The PSI info screen, the one the status sheet's own line opens: the whole screen stands in a window of
     // its own, x=8..247 and y=7..150, the window of the kinds is a row deeper for the kind "Other", and the
     // cartridge's own description of the power the cursor is on stands in a window below them, its text
@@ -1076,11 +1095,11 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws EarthBound's retail battle PSI menu: the window of the kinds of power on the left and the
-    /// window of the powers of the kind that is chosen on the right, both with the retail's own frame and
-    /// both on the screen at the same time, the box of what the chosen power aims at and what it costs over
-    /// the lower part of the window of the kinds when the cursor is on a power, and the bottom rolling HP/PP
-    /// party cards.
+    /// Draws EarthBound's retail battle PSI menu. While the cursor is on a kind the whole menu stands in
+    /// **one** window — the kinds of power in it at x=24 and the powers of the kind that is chosen beside them
+    /// at x=72 — and while the cursor is on a power the retail opens a second window beside it, which runs
+    /// x=99..247, and puts the box of what the chosen power aims at and what it costs over the lower part of
+    /// the first window. The bottom rolling HP/PP party cards are there in both.
     /// </summary>
     public void DrawBattlePsiMenu(
         IReadOnlyList<string> kindNames,
@@ -1097,11 +1116,55 @@ public sealed class TextWindow
         BeginBuild();
         int tile = FirstOwnTile;
 
-        DrawPsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel, ppCost,
-            PsiKindBottom, ref tile);
+        DrawBattlePsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel,
+            ppCost, ref tile);
 
         DrawPartyCards(party, activeIndex, ref tile);
         Upload();
+    }
+
+    /// <summary>
+    /// Draws the retail's battle PSI menu.
+    ///
+    /// While the cursor is on a kind the whole menu stands in **one** window, which runs x=9..174, and it
+    /// holds the powers of the kind that is chosen: their names at x=24 and the marks of the levels of each
+    /// of them at x=72, the rows sixteen pixels apart from row 15.
+    ///
+    /// While the cursor is on a power the retail opens a **second** window beside the first, which runs
+    /// x=99..244, and it holds what the power aims at and what it costs. The first window keeps its own
+    /// shape and the cursor's mark stays on the power it is on.
+    /// </summary>
+    private void DrawBattlePsiWindows(
+        IReadOnlyList<string> kindNames,
+        int kindCursor,
+        IReadOnlyList<Battle.PsiPower> powers,
+        int cursorIndex,
+        bool cursorArrow,
+        string targetText,
+        string ppCostLabel,
+        int ppCost,
+        ref int tile)
+    {
+        bool onPower = kindCursor < 0;
+
+        // The window of the powers of the kind that is chosen, in both states of the menu.
+        DrawFrame(PsiBattleListLeft, PsiBattleListTop, PsiBattleListRight, PsiBattleListBottom, ref tile);
+        for (int i = 0; i < powers.Count; i++)
+        {
+            int y = PsiRowTop + i * PsiRowPitch;
+            DrawString(powers[i].Name, PsiBattleNameX, y, palette: 0, ref tile);
+            for (int m = 0; m < powers[i].Marks.Length; m++)
+                DrawString(powers[i].Marks[m].ToString(), PsiBattleMarkX + m * PsiMarkPitch, y, palette: 0, ref tile);
+            if (onPower && i == cursorIndex)
+                DrawBattlePsiCursor(PsiBattleMarkX, y, cursorArrow, ref tile);
+        }
+
+        if (!onPower) return;
+
+        // The second window, which holds what the power aims at and what it costs.
+        DrawFrame(PsiBattleTargetLeft, PsiBattleTargetTop, PsiBattleTargetRight, PsiBattleTargetBottom, ref tile);
+        DrawString(targetText, PsiBattleTargetTextX, PsiBattleTargetTextTop, palette: 0, ref tile);
+        DrawString($"{ppCostLabel} {ppCost}", PsiBattleTargetTextX, PsiBattleCostTextTop, palette: 0, ref tile);
     }
 
     /// <summary>
