@@ -1103,9 +1103,18 @@ public sealed class BattleEngine
                         int allyIdx = _chosenAllyIndex >= 0 ? _chosenAllyIndex : charIdx;
                         _chosenAllyIndex = -1;
                         var ally = _state.Characters[allyIdx];
-                        ApplyItemEffect(ally, allyIdx, item);
-                        actionLines = RetailMessage(ItemTable.UseOnMessageAddress, actor.Name, subjectName: ally.Name,
-                            workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
+                        // The retail's own line for a medicine is the one that names the condition it cured:
+                        // the cartridge's dispatcher at `$C2:9AEA` reads the condition out of the
+                        // character's record and picks the line, so the port asks the same question of the
+                        // same record and says the line the retail would say.
+                        var cured = ally.ApplyItem(item, _rng);
+                        _rollingTargetHp[allyIdx] = ally.Hp;
+                        _rollingTargetPp[allyIdx] = ally.Pp;
+                        actionLines = cured.Message != 0
+                            ? RetailMessage(cured.Message, actor.Name, subjectName: ally.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId)
+                            : RetailMessage(ItemTable.UseOnMessageAddress, actor.Name, subjectName: ally.Name,
+                                workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                         break;
                     }
                     case ItemTable.TypeCondiment:
@@ -2185,6 +2194,10 @@ public sealed class BattleEngine
                 foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
                 {
                     var ally = _state.Characters[idx];
+                    // The retail's own line for a character who is cured is the one that names the condition
+                    // it cured, and its dispatcher ($C2:9AEA) reads the condition out of the character's
+                    // record. So the port reads the condition before it is cleared and says that line.
+                    int cureLine = ItemTable.CureMessageFor(ally, ally.Status);
                     if (cures.Contains(ally.Status)) ally.Status = StatusAilment.None;
                     // The gamma tier revives the unconscious but does not max the hit points out; the omega
                     // tier does both.
@@ -2194,6 +2207,7 @@ public sealed class BattleEngine
                         ally.Hp = _psi.HealMaxesHp(psi.Tier) ? ally.MaxHp : (ushort)Math.Max(1, (int)ally.Hp);
                     }
                     _rollingTargetHp[idx] = ally.Hp;
+                    lines.AddRange(RetailMessage(cureLine, ally.Name, subjectName: ally.Name));
                 }
                 break;
             }

@@ -1017,7 +1017,10 @@ Ordered by how visible the difference is.
    and the Secret herb and the Horn of life cure those and the paralysis and the diamondizing as well, and
    wake the unconscious, as Nintendo's chart says. The Horn of life also maxes the hit points of the one it
    brings back; that is a reading of the chart's "completely cures unconsciousness and all other adverse
-   conditions", and the cartridge's own text does not say it. The PSI powers' own text names the same
+   conditions", and the cartridge's own text does not say it. **And the retail's own dispatcher for the
+   cures is at `$C2:9AEA`**, which is the item-effect dispatcher at `$C2:B280` taking its ninth branch: it
+   reads the condition out of the character's record and runs the line that names it, so the port says the
+   same line it does (see item 22). The PSI powers' own text names the same
    conditions, and the port's Heal follows it: alpha cures the cold and the sunstroke, beta also the
    poisonings and the nausea, gamma also the diamondizing and the paralysis. Bytes 29 and 30 of the item
    row are the item's **action id**, the cartridge's own identifier for what the item does: the native code
@@ -1394,15 +1397,23 @@ Ordered by how visible the difference is.
     when the two are the same, "recovered <number> HP!" when they are not, and "no visible effect" when the
     target had nothing to give back. The world's contracts now pin the seven groups and the three messages
     against the cartridge.
-    **The per-condition cure lines are still unreachable, and the port still says the generic one.** The
-    cartridge holds a line for every condition it can cure, and each one names the condition it is about:
-    `$EF:6F7D` "<name> was revived!", `$EF:6F39` "<name>'s sunstroke was cured!", `$EF:6EBD` "<name> got
-    over the cold!", `$EF:6F0C` "<name> was able to move!", `$EF:6ED2` "<name> finally stopped crying...",
-    `$EF:6F65` "<name> was able to concentrate!", `$EF:6F55` "<name> woke up!" and `$EF:6E68` "<name>'s
-    numbness is gone!". None of them is named by an address anywhere in the cartridge: they are not in any
-    pointer, not in any table of the game's own, and not loaded by any instruction, so the retail reaches
-    them by an address it computes. Until that computation is read, the port says the generic `$EF:6E82`
-    "<name> felt much better!" for every cure, which is the line the cartridge gives for the nausea and the
-    poison. The lines themselves are pinned by the world's contracts, so they cannot be lost, and the
-    ledger says plainly that the port does not yet say them.
+    **And the retail says which condition a cure cured.** The cartridge's dispatcher for the cure lines is
+    at `$C2:9AEA`, and it reads the condition out of the character's own record — the body group at `$1D`, the
+    mind group at `$1F` and the strange group at `$20` — and runs the line that names it. All ten of those
+    lines are loaded in the one stretch of code, so the whole table of them can be read out of the cartridge:
+    the seventh condition of the body group is the cold (`$EF:6EBC`, "@<name> got over the cold!"), the
+    sixth the sunstroke (`$EF:6F38`, "@<name>'s sunstroke was cured!"), the fifth the poison (`$EF:6E97`,
+    "@The poison was removed from <name>'s body!"), the fourth the nausea (`$EF:6E81`, "@<name> felt much
+    better!"), the third the numbness (`$EF:6E67`, "@<name>'s numbness is gone!") and the second the
+    diamondizing (`$EF:6E4A`, "@<name>'s body returned to normal!"); the first is the one who has fallen,
+    and the retail brings that one back instead of saying anything (`$C2:9C85`, and `$EF:6F8E` "It didn't
+    work..." when it cannot). The mind group holds the one who is asleep (`$EF:6F54`, "@<name> woke up!") and
+    the one who is crying (`$EF:6ED1`, "@<name> finally stopped crying..."), and the strange group holds the
+    one who felt strange (`$EF:6F1E`, "@<name> went back to normal!").
+    **The port says the same line for the same condition now.** It used to say the generic "$EF:6E81" for
+    every cure, so a character whose sunstroke was cured was told they felt much better. The port reads the
+    same record the retail reads, picks the same line, and says it after the item's own line — which is the
+    order the retail uses: the line for the item first ("@<name> took the <item> and used it on
+    <target>.") and the line for the condition after it. The world's contracts now pin the ten lines against
+    the cartridge's dispatcher and check that the port picks the same one for the same condition.
 

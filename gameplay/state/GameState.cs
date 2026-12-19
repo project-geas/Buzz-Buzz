@@ -143,13 +143,22 @@ public sealed class CharacterState
     /// 2 restores HP and PP, 3 raises a random stat, 4 to 8 raise IQ, Guts, Speed, Vitality or Luck, 9 cures a
     /// cold and 10 cures poison).
     /// </summary>
-    public void ApplyItem(ItemConfig item, Random rng)
+    /// <returns>
+    /// The condition the item cured, and the retail's own line for it: the cartridge's dispatcher at `$C2:9AEA`
+    /// reads the condition out of the character's record and picks the line that names it, so the caller asks
+    /// the same question of the same record.
+    /// </returns>
+    public (StatusAilment Condition, int Message) ApplyItem(ItemConfig item, Random rng)
     {
         // The retail's medicines cure the conditions their own text says they cure, and the Secret herb and
         // the Horn of life bring back a character who has fallen.
         var medicine = ItemTable.Medicine(item.Id);
         if (medicine is { } cure)
         {
+            // The condition that was cured is the one the character had, and the retail's line is chosen from
+            // the record before the condition is cleared, because the record is what the retail reads.
+            StatusAilment cured = Status;
+            int message = ItemTable.CureMessageFor(this, cured);
             foreach (StatusAilment ailment in cure.Cures)
                 CureAilment(ailment);
             if (cure.Revives && (Hp == 0 || HasAilment(StatusAilment.Unconscious)))
@@ -157,14 +166,14 @@ public sealed class CharacterState
                 CureAilment(StatusAilment.Unconscious);
                 Hp = cure.MaxesHp ? MaxHp : (ushort)Math.Max(1, MaxHp / 4);
             }
-            return;
+            return (cured, message);
         }
 
         // Kraken soup (Item 109, TypeDrink with b31=0, b32=0) restores all HP in retail.
         if (item.Id == 109)
         {
             Hp = MaxHp;
-            return;
+            return (StatusAilment.None, 0);
         }
 
         int healHp = 0;
@@ -198,6 +207,7 @@ public sealed class CharacterState
         }
         if (healHp > 0) Hp = (ushort)Math.Min(MaxHp, Hp + healHp);
         if (healPp > 0) Pp = (ushort)Math.Min(MaxPp, Pp + healPp);
+        return (StatusAilment.None, 0);
     }
 
     /// <summary>
