@@ -1414,6 +1414,8 @@ Ordered by how visible the difference is.
     **And that list is three rows deep too.** The recording shows nothing in the rows below the third row's
     own line in any of the retail's field PSI pages, and the port's list was four rows deep, so the fourth
     power was drawn over the window's own bottom border. The world's contracts now check that as well.
+    The window of the powers is the retail's too: its frame runs x=9..95 with its top at row 7 and its bottom
+    at row 68, the same window the battle PSI menu uses.
     **And the window beside it holds the target and nothing else.** The retail's field PSI page writes what
     the power aims at in the window at x=99..244, in the rows 18 to 25, and writes no cost there at all: the
     recording shows nothing in the rows below the target's own line in any of its field PSI pages. The port
