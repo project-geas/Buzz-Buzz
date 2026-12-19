@@ -1381,4 +1381,28 @@ Ordered by how visible the difference is.
    shape the port follows. The world's contracts now pin all of this against the cartridge, so the page
    dispatch, the two marks of the level's column, the three buttons of the field PSI page, the grid of the
    command window's cursor and the six command names (`$EF:A37A`) are all checked against the ROM.
+22. **The retail's seven status groups and the message it runs when a status changes are read from the
+    cartridge.** A character's conditions are kept in seven groups, one byte each, at `$99EA` to `$99F0` with
+    the character's index in Y; the routine that clears them all is at `$C1:D8D0`, and it writes one to each
+    of the seven in turn. That is the model the port's own seven status groups follow.
+    **And the retail says what a change did.** The routine that restores hit points and reports it is at
+    `$C2:7294`, and it ends by running one of three of the cartridge's own battle messages, all loaded in
+    the same stretch of code: `$EF:69A1` "<name>'s HP are maxed out!", `$EF:69BA` "<name> recovered
+    <number> HP!" and `$EF:7696` "It had no visible effect on <name>!". The choice between them is the
+    retail's own: the routine compares the hit points that were restored with the hit points the character
+    has left (`$0015` in the actor's record is the most the character has ever had), and says "maxed out"
+    when the two are the same, "recovered <number> HP!" when they are not, and "no visible effect" when the
+    target had nothing to give back. The world's contracts now pin the seven groups and the three messages
+    against the cartridge.
+    **The per-condition cure lines are still unreachable, and the port still says the generic one.** The
+    cartridge holds a line for every condition it can cure, and each one names the condition it is about:
+    `$EF:6F7D` "<name> was revived!", `$EF:6F39` "<name>'s sunstroke was cured!", `$EF:6EBD` "<name> got
+    over the cold!", `$EF:6F0C` "<name> was able to move!", `$EF:6ED2` "<name> finally stopped crying...",
+    `$EF:6F65` "<name> was able to concentrate!", `$EF:6F55` "<name> woke up!" and `$EF:6E68` "<name>'s
+    numbness is gone!". None of them is named by an address anywhere in the cartridge: they are not in any
+    pointer, not in any table of the game's own, and not loaded by any instruction, so the retail reaches
+    them by an address it computes. Until that computation is read, the port says the generic `$EF:6E82`
+    "<name> felt much better!" for every cure, which is the line the cartridge gives for the nausea and the
+    poison. The lines themselves are pinned by the world's contracts, so they cannot be lost, and the
+    ledger says plainly that the port does not yet say them.
 
