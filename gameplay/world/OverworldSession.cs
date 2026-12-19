@@ -582,6 +582,10 @@ public sealed class OverworldSession : ITextScriptHost
         _map.RenderViewport(display, CameraX, CameraY, _state);
         _map.StepTileAnimations(display);
         RenderSprites(display);
+        // The retail's own list window stands over the dialogue window: the recording of the shop's sell
+        // list shows the shopkeeper's line in the dialogue window and the list of the items to sell in a
+        // window of its own below it, so the list is drawn last.
+        if (_itemList.IsOpen) _itemList.Redraw();
     }
 
     private void StepMovement(ushort held)

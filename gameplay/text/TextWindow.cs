@@ -115,6 +115,23 @@ public sealed class TextWindow
     private const int DialogueTextLeft = 105, DialogueTextTop = 15, DialogueLinePitch = 16;
     private const int DialogueChoiceMark = 105, DialogueChoiceText = 109, DialogueLines = 3;
 
+    // The retail's own list window ($19 $19), the one the gift and the shop's sell list open.
+    //
+    // The cartridge says what the two list windows are: the list handler ($C2:7F59) opens them in two
+    // places, and the items to sell are the taller one — the window's height is `$3C` and its width `$0C`
+    // (12 tiles) at `$C2:80B9` — while the party's members are the shorter one, of a height of `$2A`, at
+    // `$C2:80E8`.
+    //
+    // The retail's own recording says where the two list windows stand. The **items to sell**: its
+    // frame's white bands are at y=105 and y=212 and its sides at x=130 and x=221, and its rows of names
+    // are from y=112. The **party's members**: the white bands are at y=148 and y=169 and its sides at
+    // the same place, and its names are at y=155. The frame's white band is the third row of the frame,
+    // so a window's own bounds are three pixels above its first band and three below its last.
+    private const int ListLeft = 127, ListRight = 224;
+    private const int ListItemsTop = 103, ListItemsBottom = 214;
+    private const int ListPartyTop = 146, ListPartyBottom = 171;
+    private const int ListTextLeft = 137, ListItemsTextTop = 112, ListPartyTextTop = 156, ListRowPitch = 16;
+
     // The retail battle command window ($C2:35A0 onwards), measured in a recording of the retail game at the
     // game's own resolution: the window's frame runs x=8..175 and y=7..54, its commands stand in columns at
     // x=24, x=72 and x=112 with the two rows sixteen pixels apart from y=15, and the acting character's name is
@@ -376,6 +393,64 @@ public sealed class TextWindow
             int y = startY + i * 16;
             DrawString(lines[i], x, y, 0, ref tile);
         }
+        Upload();
+    }
+
+    /// <summary>
+    /// Draws the retail's own list window: the list the "$19 $19" opcode opens, the one the gift and
+    /// the shop's sell list use.
+    ///
+    /// The retail has **two** list windows and the cartridge says how big they are. The list handler
+    /// ($C2:7F59) opens them in two places:
+    ///
+    ///   * the **items to sell** (the list's kind is not zero) at `$C2:80B9`: the window's height is
+    ///     `$3C` (60) and its width `$0C` (12 tiles);
+    ///   * the **party's members** (the list's kind is zero) at `$C2:80E8`: the window's height is
+    ///     `$2A` (42).
+    ///
+    /// The retail's own recording says where the items-to-sell window stands: its frame's sides are at
+    /// x=130 and x=221 and its white bands at y=105 and y=212, and its rows of names are sixteen pixels
+    /// apart from y=112.
+    ///
+    /// The frame is the retail's own window frame, the same one the dialogue window has, and the list's
+    /// rows are written inside it.
+    /// </summary>
+    /// <param name="lines">The rows the list shows.</param>
+    /// <param name="cursorLine">The row the cursor is on, or -1 for no cursor.</param>
+    /// <param name="partyList">True for the party's members, false for the items to sell.</param>
+    public void DrawListWindow(string[] lines, int cursorLine, bool partyList)
+    {
+        // The retail's list window stands **over** the dialogue window: the recording of the shop's sell
+        // list shows the shopkeeper's line in the dialogue window and the list of the items to sell in a
+        // window of its own below it, so the list is drawn over what is already there and the dialogue
+        // is left alone.
+        int tile = FirstOwnTile;
+
+        // The two list windows: the items to sell are the taller one, lower on the screen, and the
+        // party's members the shorter one above it.
+        int top = partyList ? ListPartyTop : ListItemsTop;
+        int bottom = partyList ? ListPartyBottom : ListItemsBottom;
+        int textTop = partyList ? ListPartyTextTop : ListItemsTextTop;
+
+        DrawFrame(ListLeft, top, ListRight, bottom, ref tile);
+
+        // The rows: the first one is a line below the frame's inner edge, and the rows are sixteen
+        // pixels apart.
+        for (int i = 0; i < lines.Length; i++)
+            DrawString(lines[i], ListTextLeft, textTop + i * ListRowPitch, palette: 0, ref tile);
+
+        // The cursor is the retail's own mark: a small right-pointing triangle to the left of the row.
+        if (cursorLine >= 0 && cursorLine < lines.Length)
+        {
+            int cy = textTop + cursorLine * ListRowPitch + 3;
+            for (int row = 0; row < 8; row++)
+            {
+                int white = Math.Min(row, 7 - row);
+                for (int col = 0; col < white; col++) SetPixel(ListTextLeft - 7 + col, cy + row, TextWhite, palette: 0, ref tile);
+                SetPixel(ListTextLeft - 7 + white, cy + row, CursorEdge, palette: 0, ref tile);
+            }
+        }
+
         Upload();
     }
 
