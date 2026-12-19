@@ -881,11 +881,19 @@ Ordered by how visible the difference is.
    $C4:5C78 is "(Nothing)", and the port reads it from there for the goods window and the battle's item list. The shop's own
    wording is gone: the shop list only picks an item and hands it to the retail shop script, which does
    the buying and says every line the player reads ("I'm sorry, but you don't have enough money.",
-   "Here you go!  Your [item]!", "Do you still want to buy it?"). The ATM and storage menus the port
-   still has are the last of that kind, and the player never sees them: the ATM in the world is the
-   cartridge's own script (TPT 1375, $C6:2D30), which says everything the port's own ATM menu used to
-   say, and the storage has no script to speak at all — "Escargo Express" is only a place name in the
-   cartridge ($D5:7AEC).
+   "Here you go!  Your [item]!", "Do you still want to buy it?"). The last of that kind is the
+   ATM, and the player never sees it: the ATM in the world is the cartridge's own script (TPT 1375,
+   $C6:2D30), which says everything the port's own ATM menu used to say.
+   **The storage is the cartridge's own too, and it is Escargo Express.** The phone directory at
+   $D5:7AAE gives Escargo Express its own script, $C6:36E5, and the script is the storage: it says
+   "Hello! This is Escargo Express." and "What can I do for you?", and it opens a menu of **"Pick-up"**
+   and **"Delivery"** — the two labels are the cartridge's own words, added with `$19 $02` at $C6:3732
+   and $C6:373C — and it then asks "You want us to store something for you?" and says "We'll send
+   someone over immediately to pick it up." The two other paths are the retail's own as well: the flag
+   $02B4 sends it to "Pick up the <Pencil Era>?" and the flag $02B5 to "Deliver the <item>?", each with
+   a "Yes"/"No" menu, and the flags $00B4, $00B5, $0285, $01BE, $0286, $0287 and $0288 are the
+   player's stored things ($C7:DD8D checks them all). So "Escargo Express" is not only a place name in
+   the cartridge ($D5:7AEC): it is the storage, and the port runs its script.
 11. **The battle window's frame is the retail's own, but the guide's battle windows are drawn in
    other flavours.** The frame and the interior of every window are now the retail's own greys (see
    item 5), so the battle command window no longer takes the player's window flavour. The guide's
