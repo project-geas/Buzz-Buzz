@@ -100,17 +100,53 @@ public sealed class ItemTable
     public const int NothingHappenedMessageAddress = 0xC77DD2;
 
     /// <summary>
-    /// The retail's own line for a character who is cured ($EF:6E82): "&lt;name&gt; felt much better!".
+    /// The retail's own line for a character who is cured ($EF:6E81): "&lt;name&gt; felt much better!".
     ///
     /// The cartridge holds a line for every condition it can cure, and each one names the condition it
-    /// is about: "$EF:6F7D" "@&lt;name&gt; was revived!", "$EF:6F39" "@&lt;name&gt;'s sunstroke was cured!",
-    /// "$EF:6EBD" "@&lt;name&gt; got over the cold!", "$EF:6F0C" "@&lt;name&gt; was able to move!",
-    /// "$EF:6ED2" "@&lt;name&gt; finally stopped crying...", "$EF:6F65" "@&lt;name&gt; was able to
-    /// concentrate!", "$EF:6F55" "@&lt;name&gt; woke up!" and "$EF:6E68" "@&lt;name&gt;'s numbness is
-    /// gone!". This one is the one for the nausea and the poison, which the retail says nothing more
-    /// about than that the character feels better.
+    /// is about. The retail's own dispatcher for them is at `$C2:9AEA`, and it reads the condition that was
+    /// cured out of the character's record and picks the line that names it: "$EF:6EBC" "@&lt;name&gt; got over
+    /// the cold!" for the cold, "$EF:6F38" "@&lt;name&gt;'s sunstroke was cured!" for the sunstroke,
+    /// "$EF:6E97" "@The poison was removed from &lt;name&gt;'s body!" for the poison, "$EF:6E81" "@&lt;name&gt;
+    /// felt much better!" for the nausea, "$EF:6E67" "@&lt;name&gt;'s numbness is gone!" for the numbness,
+    /// "$EF:6E4A" "@&lt;name&gt;'s body returned to normal!" for the diamondizing, "$EF:6F54" "@&lt;name&gt; woke
+    /// up!" for the one who was asleep, "$EF:6ED1" "@&lt;name&gt; finally stopped crying..." for the crying,
+    /// "$EF:6F1E" "@&lt;name&gt; went back to normal!" for the one who felt strange, and "$EF:6F8E" "It didn't
+    /// work..." for the one who could not be brought back.
     /// </summary>
-    public const int CuredMessageAddress = 0xEF6E82;
+    public const int CuredMessageAddress = 0xEF6E81;
+
+    /// <summary>The retail's own line for a character whose cold was cured ($EF:6EBC).</summary>
+    public const int ColdCuredMessageAddress = 0xEF6EBC;
+
+    /// <summary>The retail's own line for a character whose sunstroke was cured ($EF:6F38).</summary>
+    public const int SunstrokeCuredMessageAddress = 0xEF6F38;
+
+    /// <summary>The retail's own line for a character whose poison was cured ($EF:6E97).</summary>
+    public const int PoisonCuredMessageAddress = 0xEF6E97;
+
+    /// <summary>The retail's own line for a character whose numbness was cured ($EF:6E67).</summary>
+    public const int NumbnessCuredMessageAddress = 0xEF6E67;
+
+    /// <summary>
+    /// The retail's own line for a character whose body returned to normal ($EF:6E4A): the diamondizing is
+    /// the one the retail's dispatcher puts in the body group as its second condition.
+    /// </summary>
+    public const int BodyNormalMessageAddress = 0xEF6E4A;
+
+    /// <summary>The retail's own line for a character who woke up ($EF:6F54).</summary>
+    public const int WokeUpMessageAddress = 0xEF6F54;
+
+    /// <summary>The retail's own line for a character who stopped crying ($EF:6ED1).</summary>
+    public const int StoppedCryingMessageAddress = 0xEF6ED1;
+
+    /// <summary>The retail's own line for a character who went back to normal ($EF:6F1E).</summary>
+    public const int BackToNormalMessageAddress = 0xEF6F1E;
+
+    /// <summary>
+    /// The retail's own line for a medicine that could not bring anyone back ($EF:6F8E): "It didn't
+    /// work...".
+    /// </summary>
+    public const int CureDidNotWorkMessageAddress = 0xEF6F8E;
 
     public const int EquippedMessageAddress = 0xC77E12;
     /// <summary>
@@ -584,6 +620,47 @@ public sealed class ItemTable
         252 => new MedicineEffect(SecretCures, true, true),
         _ => null,
     };
+
+    /// <summary>
+    /// The retail's own line for the condition that was cured, read out of the character's record the way the
+    /// cartridge's dispatcher at `$C2:9AEA` reads it.
+    ///
+    /// The retail keeps a character's conditions in three of its seven groups: the body group holds the
+    /// condition the character is in as a number, and the retail's dispatcher reads it and picks the line that
+    /// names it — the seventh is the cold ("$EF:6EBC"), the sixth the sunstroke ("$EF:6F38"), the fifth the
+    /// poison ("$EF:6E97"), the fourth the nausea ("$EF:6E81"), the third the numbness ("$EF:6E67") and the
+    /// second the diamondizing ("$EF:6E4A"). The first is the one who has fallen, and the retail brings that
+    /// one back instead of saying anything. The two groups it reads after the body hold the conditions of a
+    /// battle: the second holds the one who is asleep (the retail says "$EF:6F54", "@&lt;name&gt; woke up!")
+    /// and the one who is crying ("$EF:6ED1", "@&lt;name&gt; finally stopped crying..."), and the third holds
+    /// the one who felt strange ("$EF:6F1E", "@&lt;name&gt; went back to normal!").
+    ///
+    /// So the port asks the same question the retail asks and gives the same answer: which condition was
+    /// cured, and what does the cartridge say about it.
+    /// </summary>
+    public static int CureMessageFor(CharacterState character, StatusAilment cured)
+    {
+        // The body group holds the condition as the retail's own number, and the retail's dispatcher reads
+        // it there.
+        byte body = character.StatusGroups[0];
+        // The second group holds the conditions of a battle: one for the one who is asleep, one for the one
+        // who is crying. The third holds the one who felt strange.
+        byte mind = character.StatusGroups[2];
+        byte strange = character.StatusGroups[3];
+        return (body, mind, strange) switch
+        {
+            (7, _, _) => ColdCuredMessageAddress,
+            (6, _, _) => SunstrokeCuredMessageAddress,
+            (5, _, _) => PoisonCuredMessageAddress,
+            (4, _, _) => CuredMessageAddress,
+            (3, _, _) => NumbnessCuredMessageAddress,
+            (2, _, _) => BodyNormalMessageAddress,
+            (_, 1, _) => WokeUpMessageAddress,
+            (_, 2, _) => StoppedCryingMessageAddress,
+            (_, _, 1) => BackToNormalMessageAddress,
+            _ => CuredMessageAddress,
+        };
+    }
 
     private readonly CartridgeRom _rom;
 

@@ -1763,6 +1763,14 @@ static bool HasVisiblePixels(byte[] rgba)
     if (state.Leader.Status != StatusAilment.None)
         throw new InvalidOperationException($"The Wet towel left the sunstroke ({state.Leader.Status}).");
     Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the second page
+    Step(14);                                     // the line for the condition that was cured
+    // The retail's own line for the condition a medicine cured is the one that names it, and the
+    // cartridge's dispatcher at $C2:9AEA picks it out of the character's record: the sunstroke is the sixth
+    // condition of the body group, and the line it names is "$EF:6F38", "@<name>'s sunstroke was cured!".
+    if (!OneLine(session.TextScripts.CurrentText).Contains("sunstroke was cured"))
+        throw new InvalidOperationException(
+            $"The retail's own line for the condition the medicine cured did not show: '{OneLine(session.TextScripts.CurrentText)}'");
+    Step(1, pressed: EarthBoundGame.ButtonA);    // dismiss the cure line
     Step(2);                                     // let the cartridge's script finish
 
     // The retail opens a menu of the item's own commands when the player picks an item out of the Goods
@@ -3628,6 +3636,75 @@ static bool HasVisiblePixels(byte[] rgba)
     }
 
     Console.WriteLine("retail's status: the seven groups at $99EA to $99F0, and the battle message the\nretail runs when a status changes OK");
+}
+
+// 2j. The retail's own line for the condition that was cured, read out of the cartridge's dispatcher.
+{
+    // The retail's dispatcher for the cure lines is at $C2:9AEA. It reads the condition out of the
+    // character's own record -- the body group at $1D, the mind group at $1F and the strange group at $20 --
+    // and picks the line that names it. Every one of those lines is loaded in the same stretch of code, so
+    // the whole table of them can be read out of the cartridge.
+    //
+    // The cartridge writes the 65816's immediates the other way round from the processor's own order, so
+    // "LDA #$6EBC" is stored as A9 BC 6E: the low byte of the address comes first.
+    var dispatch = rom.From(0xC29AEA);
+    var loaded = new List<int>();
+    // The dispatcher runs from $C2:9AEA to $C2:9CB6, and every line it names is loaded in it.
+    for (int i = 0; i + 5 < 0x9CB6 - 0x9AEA + 8; i++)
+    {
+        if (dispatch[i] != 0xA9) continue;
+        // The immediate is the low two bytes of the address, and each one of them is followed by the store
+        // of the low byte and then by the bank it is in.
+        if (dispatch[i + 3] != 0x85 || dispatch[i + 4] != 0x0E) continue;
+        int value = (dispatch[i + 2] << 8) | dispatch[i + 1];
+        if (value >= 0x6E00 && value <= 0x6FFF) loaded.Add(value);
+    }
+    // The ten lines the retail names a condition with: the cold, the sunstroke, the poison, the nausea, the
+    // numbness, the diamondizing, the one who was asleep, the one who was crying, the one who felt strange,
+    // and the one who could not be brought back.
+    int[] expected =
+    {
+        0x6EBC, 0x6F38, 0x6E97, 0x6E81, 0x6E67, 0x6E4A, 0x6F54, 0x6ED1, 0x6F1E, 0x6F8E,
+    };
+    foreach (int address in expected)
+    {
+        if (!loaded.Contains(address))
+            throw new InvalidOperationException(
+                $"The retail's cure dispatcher does not name $EF:{address:X4}; it names {string.Join(", ", loaded.Select(v => $"$EF:{v:X4}"))}.");
+        // And each of them says something.
+        string said = string.Join(" ", TextScriptInterpreter.RunBattleMessage(rom, new GameState(),
+            0xEF0000 | address, "Ness", 0, 0, subjectName: "Ness").Lines);
+        if (said.Length == 0)
+            throw new InvalidOperationException($"The retail's message at $EF:{address:X4} says nothing.");
+    }
+
+    // And the port picks the same line for the same condition. The port's own body group holds the retail's
+    // condition number, so the numbers the retail's dispatcher reads are the numbers the port reads.
+    var cases = new (byte Body, byte Mind, byte Strange, int Message)[]
+    {
+        (7, 0, 0, ItemTable.ColdCuredMessageAddress),
+        (6, 0, 0, ItemTable.SunstrokeCuredMessageAddress),
+        (5, 0, 0, ItemTable.PoisonCuredMessageAddress),
+        (4, 0, 0, ItemTable.CuredMessageAddress),
+        (3, 0, 0, ItemTable.NumbnessCuredMessageAddress),
+        (2, 0, 0, ItemTable.BodyNormalMessageAddress),
+        (0, 1, 0, ItemTable.WokeUpMessageAddress),
+        (0, 2, 0, ItemTable.StoppedCryingMessageAddress),
+        (0, 0, 1, ItemTable.BackToNormalMessageAddress),
+    };
+    foreach (var (body, mind, strange, message) in cases)
+    {
+        var character = new CharacterState { Name = "Ness" };
+        character.StatusGroups[0] = body;
+        character.StatusGroups[2] = mind;
+        character.StatusGroups[3] = strange;
+        int chosen = ItemTable.CureMessageFor(character, StatusAilment.None);
+        if (chosen != message)
+            throw new InvalidOperationException(
+                $"The port's cure line for body {body}, mind {mind}, strange {strange} is $EF:{chosen:X4}, expected $EF:{message:X4}.");
+    }
+
+    Console.WriteLine("retail's cure lines: the dispatcher at $C2:9AEA names the condition it cured, and the\nport says the same line for the same condition OK");
 }
 
 

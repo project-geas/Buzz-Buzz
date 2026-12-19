@@ -566,6 +566,11 @@ public sealed class OverworldMenu
             {
                 member.Pp -= (ushort)psi.PpCost;
                 var cures = _psi.HealCures(psi.Tier);
+                var labelTarget = psi.Effect.Target == PsiTarget.AllAllies ? member : selectedTarget;
+                // The retail's own line for a character who is cured is the one that names the condition it
+                // cured, and its dispatcher ($C2:9AEA) reads the condition out of the character's record.
+                // So the port reads the condition before it is cleared and says the line for it.
+                int cureLine = ItemTable.CureMessageFor(labelTarget, labelTarget.Status);
                 foreach (var target in Targets(psi, selectedTarget))
                 {
                     if (cures.Contains(target.Status)) target.Status = StatusAilment.None;
@@ -577,9 +582,8 @@ public sealed class OverworldMenu
                         target.Hp = _psi.HealMaxesHp(psi.Tier) ? target.MaxHp : (ushort)Math.Max(1, (int)target.Hp);
                     }
                 }
-                var labelTarget = psi.Effect.Target == PsiTarget.AllAllies ? member : selectedTarget;
                 // The retail's own line for a character who is cured.
-                ShowCharacterMessage(labelTarget, ItemTable.CuredMessageAddress);
+                ShowCharacterMessage(labelTarget, cureLine);
                 break;
             }
             case PsiEffectKind.Overworld:
@@ -994,6 +998,9 @@ public sealed class OverworldMenu
         // does when the player uses it, so it does not apply to wearing one: the retail equips a weapon and
         // says "$C7:7E12" ("@Ness equipped the Cracked bat instead.") instead.
         int message;
+        // The line that follows the item's own line, when the retail has one: the line for the condition a
+        // medicine cured.
+        int after = 0;
         switch (item.Type)
         {
             case ItemTable.TypeWeapon:
@@ -1047,9 +1054,15 @@ public sealed class OverworldMenu
                     message = ItemTable.CannotUseMessageAddress;
                     break;
                 }
-                recipient.ApplyItem(item, _rng);
+                // The retail's own line for a medicine is the one that names the condition it cured: the
+                // cartridge's dispatcher at `$C2:9AEA` reads the condition out of the character's record and
+                // picks the line, so the port does the same and says that line and not a general one.
+                var cured = recipient.ApplyItem(item, _rng);
                 leader.Inventory[invSlot] = 0;
                 message = ItemTable.UseOnMessageAddress;
+                // The retail says the item's own line first and the line for the condition it cured after it,
+                // so the cure line follows the item's line.
+                after = cured.Message;
                 break;
             }
             case ItemTable.TypeCondiment:
@@ -1074,7 +1087,7 @@ public sealed class OverworldMenu
             }
         }
 
-        ShowItemMessage(leader, id, message, recipient);
+        ShowItemMessage(leader, id, message, recipient, after);
     }
 
     /// <summary>
