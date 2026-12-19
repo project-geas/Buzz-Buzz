@@ -77,7 +77,7 @@ with the differing pixels marked. What it has settled so far:
   compare the port's gameplay screens with the retail's.
 - **The overworld command window and the cash window are the retail's windows, in the retail's
   places.** Measured in a recording of the retail game at the game's own resolution — a frame a
-  second, squeezed back to 256 by 224 — the command window's frame runs x=8..111 and y=7..70, its
+  second, squeezed back to 256 by 224 — the command window's frame runs x=9..110 and y=7..68, its
   two columns of three commands start at x=24 and x=72 with their rows sixteen pixels apart from
   y=15, and the cursor is the retail's own mark — the same mark the battle command window, the
   battle PSI menu and the shop's list show: a right-pointing triangle three pixels wide and six rows
@@ -1414,6 +1414,8 @@ Ordered by how visible the difference is.
     **And that list is three rows deep too.** The recording shows nothing in the rows below the third row's
     own line in any of the retail's field PSI pages, and the port's list was four rows deep, so the fourth
     power was drawn over the window's own bottom border. The world's contracts now check that as well.
+    The window of the powers is the retail's too: its frame runs x=9..95 with its top at row 7 and its bottom
+    at row 68, the same window the battle PSI menu uses.
     **And the window beside it holds the target and nothing else.** The retail's field PSI page writes what
     the power aims at in the window at x=99..244, in the rows 18 to 25, and writes no cost there at all: the
     recording shows nothing in the rows below the target's own line in any of its field PSI pages. The port
