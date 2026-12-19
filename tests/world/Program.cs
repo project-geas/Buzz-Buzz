@@ -1604,6 +1604,34 @@ static bool HasVisiblePixels(byte[] rgba)
             if (Lit(x, y)) { costShown = true; break; }
     if (costShown)
         throw new InvalidOperationException("The field PSI screen shows a cost in the window beside it, and the retail shows only the target there.");
+    // And the retail's list there is three rows deep too: the recording shows nothing in the rows below the
+    // third row's own line, which is at row 49. A character with more powers of the kind than fit shows it:
+    // the fourth power would be drawn over the window's own bottom border.
+    {
+        var fieldState = GameState.CreateNew(0, 0, 0, 0);
+        foreach (int row in new[] { 5, 6, 7, 8 }) fieldState.Leader.LearnedPsi.Add(row);
+        var fieldWindow = new TextWindow(game);
+        fieldWindow.ApplyFlavorPalette(0);
+        var fieldPowers = new List<string>();
+        var fieldPsi2 = new PsiTable(rom);
+        foreach (int row in new[] { 5, 6, 7, 8 }) fieldPowers.Add(fieldPsi2.ListName(row));
+        fieldWindow.DrawFieldPsiMenu("Ness", fieldPowers, 0, "To enemy", "PP Cost:", 5,
+            new[] { "Talk to", "Goods", "PSI" }, 0, fieldState.Characters);
+        game.Display.SetMode(1);
+        game.Display.SetBackground(0, 0, TextWindow.TilemapVram, TextWindow.TilesVram);
+        game.Display.MainScreen = 0x01;
+        game.Display.Brightness = 15;
+        game.Display.VerticalBlank();
+        var fieldPixels = game.Display.Video.Render().Pixels;
+        bool FieldLit(int x, int y) =>
+            fieldPixels[(y * 256 + x) * 4] > 150 && fieldPixels[(y * 256 + x) * 4 + 1] > 150;
+        bool fieldFourthRow = false;
+        for (int y = 60; y < 67 && !fieldFourthRow; y++)
+            for (int x = 24; x < 70; x++)
+                if (FieldLit(x, y)) { fieldFourthRow = true; break; }
+        if (fieldFourthRow)
+            throw new InvalidOperationException("The field PSI screen's list is deeper than the retail's three rows.");
+    }
     // The power's own name is written at x=24, six pixels to the left of the mark's column's first glyph
     // is not: the name's own ink starts at x=24 and stops before the mark's column.
     bool nameInColumn = false;

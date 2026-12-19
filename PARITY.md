@@ -1392,6 +1392,9 @@ Ordered by how visible the difference is.
     x=104 and the marks in a column at x=189 that the cartridge does not use; it now stands in the retail's
     own windows with the names at x=24 and the marks at x=72, and the world contracts check that the mark's
     ink runs from x=72 to x=76, that the name's starts at x=24 and that nothing is left in the old column.
+    **And that list is three rows deep too.** The recording shows nothing in the rows below the third row's
+    own line in any of the retail's field PSI pages, and the port's list was four rows deep, so the fourth
+    power was drawn over the window's own bottom border. The world's contracts now check that as well.
     **And the window beside it holds the target and nothing else.** The retail's field PSI page writes what
     the power aims at in the window at x=99..244, in the rows 18 to 25, and writes no cost there at all: the
     recording shows nothing in the rows below the target's own line in any of its field PSI pages. The port

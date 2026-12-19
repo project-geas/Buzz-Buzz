@@ -207,14 +207,13 @@ public sealed class TextWindow
     private const int PsiInfoPromptText = 0xC45B4D, PsiInfoPromptLength = 35;
 
 
-    // The overworld PSI menu: the character's own powers that can be used outside a battle, four to a page.
+    // The overworld PSI menu: the character's own powers that can be used outside a battle, three to a page.
     // The cartridge says the field's own PSI screen and the battle's are the same screen: the retail writes
     // the marks of the levels of the powers in the same column in both of them — the field's own PSI page
     // sets the column at tile $17 and $18 ($C4:D9BB) and the battle's own sets the same two tiles
     // ($C0:B6DB) — and both write the names and the marks with the same routine ($C0:9321). So the field
-    // screen stands in the same windows as the battle one (see the constants above) and the powers are
-    // four to a page.
-    private const int FieldPsiListRows = 4;
+    // screen stands in the same windows as the battle one (see the constants above) and the list is three
+    // rows deep, as the battle's is.
 
     // The cursor stands right in front of the mark of the level: the guide's pictures show the cursor's ink
     // seven pixels to the left of the mark's.
@@ -1065,9 +1064,10 @@ public sealed class TextWindow
         FillFrameRect(PsiBattleNameX - 3, PsiBattleListTop, Measure(memberName) + 6, 4, ref tile);
         DrawString(memberName, PsiBattleNameX, PsiBattleListTop - 8, palette: 0, ref tile);
 
-        // The powers, with the mark of the level of each in the column the retail keeps them in.
-        int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
-        int count = Math.Min(FieldPsiListRows, psiNames.Count - start);
+        // The powers, with the mark of the level of each in the column the retail keeps them in. The retail's
+        // list is three rows deep and scrolls so that the power the cursor is on is one of them.
+        int start = Math.Clamp(cursorIndex - (PsiBattleRows - 1), 0, Math.Max(0, psiNames.Count - PsiBattleRows));
+        int count = Math.Min(PsiBattleRows, psiNames.Count - start);
         for (int i = 0; i < count; i++)
         {
             int y = PsiRowTop + i * PsiRowPitch;
