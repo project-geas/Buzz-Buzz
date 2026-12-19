@@ -467,6 +467,7 @@ public sealed class BattleEngine
     private const int OffenseUpMessage = 0xEF69EB;
     private const int DefenseDownMessage = 0xEF6A00;
     private const int FeelingStrangeMessage = 0xEF6B82;
+    private const int FellAsleepMessage = 0xEF6C56;
     private const int CannotMoveMessage = 0xEF6BD4;
     private const int WokeUpMessage = 0xEF6F55;
 
@@ -2201,7 +2202,9 @@ public sealed class BattleEngine
                 {
                     if (enemy.Asleep) continue;
                     enemy.Asleep = true;
-                    lines.AddRange(RetailMessage(CannotMoveMessage, enemy.Config.Name));
+                    // The retail's own line for an enemy that falls asleep: "@<name> fell asleep!"
+                    // ($EF:6C56). The enemy's own turn says "$EF:838A", "@<name> has fallen asleep!".
+                    lines.AddRange(RetailMessage(FellAsleepMessage, enemy.Config.Name, subjectName: enemy.Config.Name));
                 }
                 return;
             case PsiStatus.Paralysis:

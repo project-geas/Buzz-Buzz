@@ -719,9 +719,11 @@ Ordered by how visible the difference is.
     it has done its work.
     **The retail's own lines for the conditions a power lays on an enemy are said too.** The cartridge
     holds them: "$EF:69EB" "@<name>'s Offense is <name>!", "$EF:6A00" "@Defense is <name>!", "$EF:6B82"
-    "@<name> began to feel strange!" and "$EF:6BD4" "@<name> suddenly could not move!". The port said
-    none of them; it now says the line for a member whose offense is up, the line for an enemy whose
-    defense is down, the line for an enemy that feels strange and the line for one that cannot move.
+    "@<name> began to feel strange!", "$EF:6BD4" "@<name> suddenly could not move!" and "$EF:6C56"
+    "@<name> fell asleep!". The port said none of them; it now says the line for a member whose offense
+    is up, the line for an enemy whose defense is down, the line for an enemy that feels strange, the
+    line for one that cannot move and the line for one that falls asleep. Hypnosis and Paralysis have
+    lines of their own: Hypnosis puts an enemy to sleep and says so, and Paralysis stops it moving.
     The retail's own line for an enemy that wakes up is said too: "$EF:6F55" "@<name> woke up!".
    "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
    Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
