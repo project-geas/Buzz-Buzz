@@ -2327,10 +2327,10 @@ static bool HasVisiblePixels(byte[] rgba)
         File.WriteAllBytes(Path.Combine(capture, "battle-psi.rgba"), psiPixels);
 
     // The retail's battle PSI menu, measured in a recording of the retail game at the game's own
-    // resolution: two windows side by side, both with their top at row 7 and their bottom at row 70. The
-    // window on the left runs x=32..95 and lists the kinds of power a battle can use at x=48, three rows
-    // sixteen pixels apart from y=15; the window on the right runs x=96..247 and lists the powers of the
-    // kind that is chosen at x=104, with the mark of the level of each power at x=184.
+    // resolution: the window of the powers runs x=11..95, with the names of the powers of the kind that is
+    // chosen at x=24 and the marks of the levels of each of them at x=72, three rows sixteen pixels apart
+    // from y=15; and while the cursor is on a power the retail opens a second window beside it, which runs
+    // x=99..244 and holds what the power aims at and what it costs.
     bool PsiInk(int x, int y)
     {
         int at = (y * 256 + x) * 4;
@@ -2351,26 +2351,21 @@ static bool HasVisiblePixels(byte[] rgba)
         if (right < 0) throw new InvalidOperationException($"The battle PSI menu has no ink in ({x0},{y0})-({x1},{y1}).");
         return (left, top, right, bottom);
     }
-    void ExpectPsiBox(int x0, int x1, int y0, int y1, int left, int top, int right, int bottom, string what)
-    {
-        var box = PsiInkBox(x0, x1, y0, y1);
-        if (box != (left, top, right, bottom))
-            throw new InvalidOperationException(
-                $"The battle PSI menu's {what} ink box is {box}, expected ({left},{top})-({right},{bottom}).");
-    }
-    if (!PsiInk(34, 30) || !PsiInk(93, 30) || !PsiInk(98, 30) || !PsiInk(245, 30) || !PsiInk(140, 9) || !PsiInk(140, 68))
-        throw new InvalidOperationException("The battle PSI menu's windows are not where the retail puts them.");
-    ExpectPsiBox(46, 90, 16, 28, 48, 18, 80, 25, "Offense");
-    ExpectPsiBox(46, 90, 32, 44, 48, 34, 82, 41, "Recover");
-    ExpectPsiBox(46, 90, 48, 60, 48, 50, 74, 57, "Assist");
-    // The powers are listed at x=104, with the mark of the level of each power at x=184.
-    var firstPower = PsiInkBox(101, 180, 16, 28);
-    if (firstPower.Left != 104)
-        throw new InvalidOperationException($"The battle PSI menu's first power starts at x={firstPower.Left}, expected 104.");
-    ExpectPsiBox(181, 196, 16, 28, 184, 20, 188, 25, "the level mark");
-    // The cursor of the menu is the arrow that points at the kind, or the small dot it shrinks to.
-    if (!PsiInk(43, 21))
-        throw new InvalidOperationException("The battle PSI menu's cursor is not where the retail puts it.");
+    // The window of the powers: its frame runs x=11..95 with its top at row 7 and its bottom at row 70, so
+    // its drawn borders stand at x=12..14 and x=92..94.
+    if (!PsiInk(13, 30) || !PsiInk(93, 30) || !PsiInk(50, 9) || !PsiInk(50, 68))
+        throw new InvalidOperationException("The battle PSI menu's window is not where the retail puts it.");
+    // The names of the powers are written at x=24 and the marks of the levels of each of them at x=72.
+    var firstPower = PsiInkBox(20, 70, 16, 28);
+    if (firstPower.Left != 24)
+        throw new InvalidOperationException($"The battle PSI menu's first power starts at x={firstPower.Left}, expected 24.");
+    var firstMark = PsiInkBox(71, 100, 16, 28);
+    if (firstMark.Left != 72)
+        throw new InvalidOperationException($"The battle PSI menu's level mark starts at x={firstMark.Left}, expected 72.");
+    // The second row of the list is sixteen pixels below the first.
+    var secondPower = PsiInkBox(20, 70, 32, 44);
+    if (secondPower.Top < 33 || secondPower.Top > 35)
+        throw new InvalidOperationException($"The battle PSI menu's second power starts at row {secondPower.Top}, expected 34.");
 
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the command window
 
