@@ -1314,13 +1314,30 @@ Ordered by how visible the difference is.
    **The overworld's own PSI screen is the retail's now, and the cartridge says what it is.** The field's
    own PSI screen and the battle's are the same screen: the retail writes the marks of the levels of the
    powers in the same column in both of them — the field's own PSI page sets the column at tile `$17` and
-   `$18` (`$C4:D9BB`) and the battle's own sets the same two tiles (`$C0:B6DB`) — and both write the
-   names and the marks with the same routine (`$C0:9321`). So the field screen stands in the same windows
-   as the battle one: the window of the kinds runs x=32..95 and the window of the powers runs x=96..247,
+   `$18` (`$C4:D9BB`) and the battle's own sets the same two tiles (`$C0:B6DB`), and the two blocks of code
+   are byte for byte the same — and both write the names and the marks with the same routine. So the field
+   screen stands in the same windows as the battle one: the window of the kinds runs x=32..95 and the
+   window of the powers runs x=96..247,
    the names are at x=104 and the marks in the column at x=184, the rows are sixteen pixels apart from
    y=15, and the box of what the power aims at and what it costs runs x=8..95 and y=23..70. The port's
    own field screen had been a redraw of the guide's picture, with the marks in a column at x=189 that
    the cartridge does not use; it now stands in the retail's own windows with the mark of the level in the
    cartridge's own column, and the world contracts check that the mark's ink runs from x=184 to x=188 and
    that nothing is left in the guide's old column.
+   **The retail's field menu is a state machine of ten pages, and the cartridge says how each one is
+   entered.** The dispatcher is at `$C4:DB2A`: it reads the page number in `$02` and jumps to that page's
+   own code, and the field's own PSI page is the third one (`$C4:DC40`), whose code is the field menu's
+   own page code at `$C4:D989`. That page's own **buttons** are at `$C4:DA58`, and the three it tests are
+   the B button, the A button and the R button: B and A leave the page and R goes on to the next command.
+   None of the four directions is tested there, so the field page is not walked with the direction pad by
+   the page's own code — the list is an entity (`$C0:B65F` makes it), and the entity's own script is what
+   moves the cursor. **The command window's cursor is a table of the six places it may stand**, at
+   `$C3:E964`, two bytes each, the column and the row: `(0,0)`, `(6,0)`, `(0,1)`, `(6,1)`, `(0,2)` and
+   `(6,2)` — the retail's grid is two columns of three read left to right and then down, so the row that
+   holds "Talk to" also holds "Goods". The cursor moves with the direction pad, which the retail reads from
+   the pad that is *held* at `$0069` (up `$0008`, down `$0004`, right `$0001`, left `$0002`), and the pad
+   that is *newly pressed* at `$006D` confirms with the A button and the X button (`$00A0`) — the same
+   shape the port follows. The world's contracts now pin all of this against the cartridge, so the page
+   dispatch, the two marks of the level's column, the three buttons of the field PSI page, the grid of the
+   command window's cursor and the six command names (`$EF:A37A`) are all checked against the ROM.
 
