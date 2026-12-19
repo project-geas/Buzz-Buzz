@@ -461,6 +461,15 @@ public sealed class BattleEngine
     private const int PsychicShieldDisappearedMessage = 0xEF70FB;
 
     /// <summary>
+    /// The retail's own lines for the conditions a power lays on an enemy, out of the cartridge's own
+    /// battle messages: what it says when a condition takes hold and when it wears off.
+    /// </summary>
+    private const int OffenseUpMessage = 0xEF69EB;
+    private const int DefenseDownMessage = 0xEF6A00;
+    private const int FeelingStrangeMessage = 0xEF6B82;
+    private const int CannotMoveMessage = 0xEF6BD4;
+
+    /// <summary>
     /// The retail's battle action for an enemy that is asleep: the battle action table holds its line at
     /// $EF:838A, and the enemy acts out of that table.
     /// </summary>
@@ -2123,7 +2132,14 @@ public sealed class BattleEngine
         switch (_psi.StatusOf(psi))
         {
             case PsiStatus.OffenseUp:
-                foreach (int idx in PsiAllyIndices(effect.Target, charIdx)) _offenseBoost[idx] = true;
+                foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
+                {
+                    // The retail's own line for a member whose offense is up: "@<name>'s Offense is <name>!"
+                    // ($EF:69EB). The name the retail prints is the member's own.
+                    string who = _state.Characters[idx].Name;
+                    lines.AddRange(RetailMessage(OffenseUpMessage, who, subjectName: who));
+                    _offenseBoost[idx] = true;
+                }
                 return;
             case PsiStatus.Shield:
                 foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
@@ -2161,13 +2177,28 @@ public sealed class BattleEngine
                 }
                 return;
             case PsiStatus.DefenseDown:
-                foreach (var enemy in PsiEnemyTargets(effect.Target)) enemy.DefenseDown = true;
+                foreach (var enemy in PsiEnemyTargets(effect.Target))
+                {
+                    if (enemy.DefenseDown) continue;
+                    enemy.DefenseDown = true;
+                    lines.AddRange(RetailMessage(DefenseDownMessage, enemy.Config.Name));
+                }
                 return;
             case PsiStatus.Hypnosis:
-                foreach (var enemy in PsiEnemyTargets(effect.Target)) enemy.Asleep = true;
+                foreach (var enemy in PsiEnemyTargets(effect.Target))
+                {
+                    if (enemy.Asleep) continue;
+                    enemy.Asleep = true;
+                    lines.AddRange(RetailMessage(CannotMoveMessage, enemy.Config.Name));
+                }
                 return;
             case PsiStatus.Paralysis:
-                foreach (var enemy in PsiEnemyTargets(effect.Target)) enemy.Paralyzed = true;
+                foreach (var enemy in PsiEnemyTargets(effect.Target))
+                {
+                    if (enemy.Paralyzed) continue;
+                    enemy.Paralyzed = true;
+                    lines.AddRange(RetailMessage(CannotMoveMessage, enemy.Config.Name));
+                }
                 return;
             case PsiStatus.Magnet:
             {
@@ -2184,11 +2215,17 @@ public sealed class BattleEngine
                 return;
             }
             case PsiStatus.Flash:
-                ApplyFlash(actor, psi);
+                ApplyFlash(actor, psi, lines);
                 return;
             case PsiStatus.BrainShock:
             {
-                foreach (var enemy in PsiEnemyTargets(effect.Target)) enemy.Condition = StatusAilment.Possessed;
+                foreach (var enemy in PsiEnemyTargets(effect.Target))
+                {
+                    enemy.Condition = StatusAilment.Possessed;
+                    // The retail's own line for an enemy that feels strange: "@<name> began to feel strange!"
+                    // ($EF:6B82).
+                    lines.AddRange(RetailMessage(FeelingStrangeMessage, enemy.Config.Name));
+                }
                 return;
             }
             default:
@@ -2203,7 +2240,7 @@ public sealed class BattleEngine
     /// "It generates glorious rays that have a high probability of destroying all the enemies on the scene in a
     /// single strike". Each enemy gets one of the conditions its tier names.
     /// </summary>
-    private void ApplyFlash(CharacterState actor, PsiConfig psi)
+    private void ApplyFlash(CharacterState actor, PsiConfig psi, List<string> lines)
     {
         StatusAilment[] conditions = psi.Tier switch
         {
@@ -2221,6 +2258,15 @@ public sealed class BattleEngine
             enemy.Condition = condition;
             if (condition == StatusAilment.Paralyzed) enemy.Paralyzed = true;
             if (condition == StatusAilment.Unconscious) enemy.Hp = 0;
+            // The retail's own line for the condition the enemy is left in: "@<name> began to feel strange!"
+            // ($EF:6B82) and "@<name> suddenly could not move!" ($EF:6BD4).
+            int message = condition switch
+            {
+                StatusAilment.Possessed => FeelingStrangeMessage,
+                StatusAilment.Paralyzed => CannotMoveMessage,
+                _ => 0,
+            };
+            if (message != 0) lines.AddRange(RetailMessage(message, enemy.Config.Name));
         }
     }
 

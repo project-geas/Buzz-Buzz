@@ -2042,12 +2042,21 @@ static bool HasVisiblePixels(byte[] rgba)
     UsePower(1, 39); // Paula: Offense Up alpha
     if (!session.Battle.PartyCondition(1).OffenseUp)
         throw new InvalidOperationException("Offense Up did not raise the party's offense.");
+    // The retail's own line for a member whose offense is up: "@<name>'s Offense is <name>!" ($EF:69EB).
+    if (!session.Battle.Message.Any(l => l.Contains("Offense is")))
+        throw new InvalidOperationException($"The retail's Offense Up line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
     UsePower(0, 43); // Ness: Hypnosis alpha
     if (session.Battle.EnemyConditions.Asleep != 1)
         throw new InvalidOperationException("Hypnosis did not put the enemy to sleep.");
+    // The retail's own line for an enemy that cannot move: "@<name> suddenly could not move!" ($EF:6BD4).
+    if (!session.Battle.Message.Any(l => l.Contains("could not move")))
+        throw new InvalidOperationException($"The retail's Hypnosis line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
     UsePower(1, 41); // Paula: Defense Down alpha
     if (session.Battle.EnemyConditions.DefenseDown != 1)
         throw new InvalidOperationException("Defense Down did not lower the enemy's defense.");
+    // The retail's own line for an enemy whose defense is down: "@Defense is <name>!" ($EF:6A00).
+    if (!session.Battle.Message.Any(l => l.Contains("Defense is")))
+        throw new InvalidOperationException($"The retail's Defense Down line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
     UsePower(0, 31); // Ness: Shield alpha
     if (!session.Battle.PartyCondition(0).Shield)
         throw new InvalidOperationException("Shield did not halve the damage the party takes.");
