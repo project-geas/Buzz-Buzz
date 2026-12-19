@@ -640,6 +640,58 @@ static bool HasVisiblePixels(byte[] rgba)
     Console.WriteLine("retail field menu: the page dispatch, the field PSI page's mark column and its\nbuttons, the command window's cursor grid and its direction pad, and the six command names OK");
 }
 
+
+// 2e. The retail's battle PSI menu: the buttons that move its cursor and the kind of power it shows.
+{
+    // The retail's battle PSI menu reads the pad at $C2:4B64 and the four directions at $C2:4BC5, and
+    // the immediate operand of the 65816 is read most significant byte first, so "AND #$0001" is 29 00 01.
+    var psiInput = rom.From(0xC24B64);
+    var masks = new List<int>();
+    for (int i = 0; i + 3 < psiInput.Length && i < 260; i++)
+        if (psiInput[i] == 0x29 && psiInput[i - 1] == 0x00) masks.Add((psiInput[i + 1] << 8) | psiInput[i + 2]);
+
+    // The four directions are the bits of the pad that is held at $0069: right $0001, left $0002,
+    // down $0004 and up $0008.
+    foreach (int direction in new[] { 0x0001, 0x0002, 0x0004, 0x0008 })
+        if (!masks.Contains(direction))
+            throw new InvalidOperationException(
+                $"The retail's battle PSI menu does not read the direction {direction:X4} of the held pad.");
+
+    // The buttons it reads from the pad that is newly pressed at $006D are the R button ($0010),
+    // the L button ($0020), the Y button ($4000), the B button ($8000) and the A button ($0080).
+    foreach (int button in new[] { 0x0010, 0x0020, 0x4000, 0x8000, 0x0080 })
+        if (!masks.Contains(button))
+            throw new InvalidOperationException(
+                $"The retail's battle PSI menu does not read the button ${button:X4} of the newly pressed pad.");
+
+    // The A button is the one that moves the kind of power: the handler at $C2:4C4F keeps the kind in
+    // $AA74 as one of $0000, $0100, $0200 and $0300 -- the four kinds the cartridge's own table at
+    // $C3:F090 names -- and it advances it to the next, wrapping round the four.
+    var kindStep = rom.From(0xC24C68);
+    if (kindStep[0] != 0x9C || kindStep[1] != 0x72 || kindStep[2] != 0xAA)
+        throw new InvalidOperationException("The retail's battle PSI menu does not clear its kind cursor on the A button.");
+    if (kindStep[3] != 0xAD || kindStep[4] != 0x74 || kindStep[5] != 0xAA)
+        throw new InvalidOperationException("The retail's battle PSI menu does not read its kind on the A button.");
+    // "ASL" then "AND #$0300" then "STA $AA74": the kind is kept in two bits, so it wraps round the four.
+    if (kindStep[6] != 0x1A || kindStep[7] != 0x29 || kindStep[8] != 0x03 || kindStep[9] != 0x00)
+        throw new InvalidOperationException("The retail's battle PSI menu does not keep its kind in two bits.");
+    if (kindStep[10] != 0x8D || kindStep[11] != 0x74 || kindStep[12] != 0xAA)
+        throw new InvalidOperationException("The retail's battle PSI menu does not keep its kind at $AA74.");
+
+    // The four kinds of power the cartridge names, at $C3:F090, eight bytes each.
+    var kindNames = new[] { "Offense", "Recover", "Assist", "Other" };
+    for (int i = 0; i < kindNames.Length; i++)
+    {
+        var bytes = rom.From(0xC3F090 + i * 8);
+        var text = new System.Text.StringBuilder();
+        for (int k = 0; k < 8 && bytes[k] != 0; k++) text.Append((char)(bytes[k] - 0x30));
+        if (text.ToString() != kindNames[i])
+            throw new InvalidOperationException($"The retail's kind of power {i} is '{text}', expected '{kindNames[i]}'.");
+    }
+
+    Console.WriteLine("retail battle PSI menu: the four directions of the held pad, the five buttons of the\nnewly pressed pad, the A button's step to the next kind, and the four kinds OK");
+}
+
 // 2b. The retail's own target wording and the four kinds of PSI it groups the powers into.
 {
     var psi = new PsiTable(rom);
