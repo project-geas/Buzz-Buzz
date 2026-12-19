@@ -164,6 +164,7 @@ public sealed class TextWindow
     // under it, so only the kind that is chosen is left showing, its name half covered by the box.
     private const int PsiMarkPitch = 16;
     private const int PsiRowTop = 15, PsiRowPitch = 16;
+    private const int PsiBattleRows = 3;
 
     // **The retail's battle PSI menu is one window of the powers while the cursor is on a kind, and a second
     // window beside it while the cursor is on a power.** Measured in a recording of the retail game at the
@@ -1140,13 +1141,17 @@ public sealed class TextWindow
 
         // The window of the powers of the kind that is chosen, in both states of the menu.
         DrawFrame(PsiBattleListLeft, PsiBattleListTop, PsiBattleListRight, PsiBattleListBottom, ref tile);
-        for (int i = 0; i < powers.Count; i++)
+        // The retail's list shows three rows and scrolls so that the power the cursor is on is one of them.
+        int first = Math.Clamp(cursorIndex - (PsiBattleRows - 1), 0, Math.Max(0, powers.Count - PsiBattleRows));
+        int count = Math.Min(PsiBattleRows, powers.Count - first);
+        for (int i = 0; i < count; i++)
         {
             int y = PsiRowTop + i * PsiRowPitch;
-            DrawString(powers[i].Name, PsiBattleNameX, y, palette: 0, ref tile);
-            for (int m = 0; m < powers[i].Marks.Length; m++)
-                DrawString(powers[i].Marks[m].ToString(), PsiBattleMarkX + m * PsiMarkPitch, y, palette: 0, ref tile);
-            if (onPower && i == cursorIndex)
+            DrawString(powers[first + i].Name, PsiBattleNameX, y, palette: 0, ref tile);
+            for (int m = 0; m < powers[first + i].Marks.Length; m++)
+                DrawString(powers[first + i].Marks[m].ToString(), PsiBattleMarkX + m * PsiMarkPitch, y,
+                    palette: 0, ref tile);
+            if (onPower && first + i == cursorIndex)
                 DrawBattlePsiCursor(PsiBattleMarkX, y, cursorArrow, ref tile);
         }
 

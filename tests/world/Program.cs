@@ -2382,6 +2382,50 @@ static bool HasVisiblePixels(byte[] rgba)
     var secondPower = PsiInkBox(20, 70, 32, 44);
     if (secondPower.Top < 33 || secondPower.Top > 35)
         throw new InvalidOperationException($"The battle PSI menu's second power starts at row {secondPower.Top}, expected 34.");
+    // And the retail's list is three rows deep: nothing is written in the rows below the third row's own
+    // line, which is at row 49, so a power beyond the third is not drawn until the list scrolls to it.
+    bool fourthRow = false;
+    for (int y = 62; y < 66 && !fourthRow; y++)
+        for (int x = 20; x < 70; x++)
+            if (PsiInk(x, y)) { fourthRow = true; break; }
+    if (fourthRow)
+        throw new InvalidOperationException("The battle PSI menu's list is deeper than the retail's three rows.");
+    // And the list of a character with more powers of one kind than fit is three rows deep as well, with the
+    // list scrolled so that the power the cursor is on is one of the three.
+    {
+        var manyState = GameState.CreateNew(0, 0, 0, 0);
+        // Five offensive powers of the same kind: the retail's list shows three of them and scrolls.
+        foreach (int row in new[] { 5, 6, 7, 8, 9 }) manyState.Leader.LearnedPsi.Add(row);
+        manyState.Leader.Level = 40;
+        manyState.Leader.MaxPp = 200;
+        manyState.Leader.Pp = 200;
+        manyState.Leader.MaxHp = 350;
+        manyState.Leader.Hp = 350;
+        var manyWindow = new TextWindow(game);
+        manyWindow.ApplyFlavorPalette(0);
+        var manyPowers = new List<PsiPower>();
+        foreach (int row in new[] { 5, 6, 7, 8, 9 })
+        {
+            var cfg = battlePsi.Read(row);
+            manyPowers.Add(new PsiPower(battlePsi.ReadName(cfg.NameIndex), battlePsi.TierMark(cfg.Tier), row));
+        }
+        manyWindow.DrawBattlePsiMenu(new[] { "Offense" }, -1, manyPowers, 0, true, "To enemy", "PP Cost:", 5,
+            manyState.Characters, 0);
+        game.Display.SetMode(1);
+        game.Display.SetBackground(0, 0, TextWindow.TilemapVram, TextWindow.TilesVram);
+        game.Display.MainScreen = 0x01;
+        game.Display.Brightness = 15;
+        game.Display.VerticalBlank();
+        var manyPixels = game.Display.Video.Render().Pixels;
+        bool Lit2(int x, int y) =>
+            manyPixels[(y * 256 + x) * 4] > 150 && manyPixels[(y * 256 + x) * 4 + 1] > 150;
+        bool below = false;
+        for (int y = 60; y < 67 && !below; y++)
+            for (int x = 24; x < 70; x++)
+                if (Lit2(x, y)) { below = true; break; }
+        if (below)
+            throw new InvalidOperationException("The battle PSI menu's list is deeper than the retail's three rows.");
+    }
 
     Step(1, pressed: EarthBoundGame.ButtonB);    // back to the command window
 

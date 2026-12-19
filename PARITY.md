@@ -812,6 +812,11 @@ Ordered by how visible the difference is.
    So the battle menu was two windows wide where the retail's left window holds the powers, and the retail's
    right window holds the target and the cost where the port's held a list. The world's contracts now pin the
    window and the two columns against the measurement.
+   **And the retail's list is three rows deep and scrolls.** The list in the retail's window holds three
+   powers and scrolls so that the power the cursor is on is one of them, and the port's did the same: it
+   wrote every power of the kind into a window three rows deep, so the powers beyond the third were drawn
+   over the window's own bottom border. The world's contracts now check that the list is three rows deep
+   for a character with more powers of one kind than fit.
    **And the menu is the retail's one list.** The cartridge's own A button handler (`$C2:4C4F`) takes the
    menu's cursor on to the next item through the retail's own menu engine (`$C4:A67E`) and, when the cursor
    runs off the end of the list, puts it back at the top and steps the kind on — so there is no second state
