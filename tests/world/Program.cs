@@ -721,6 +721,74 @@ static bool HasVisiblePixels(byte[] rgba)
 }
 
 
+// 2g. The retail's battle PSI menu: the buttons that move its cursor, and the kinds it lists.
+{
+    // The menu's own pad handling is at $C2:4B64, and it reads the pad that is newly pressed at $006D
+    // and the pad that is held at $0069. The 65816 reads an immediate operand most significant byte
+    // first, so "AND #$0010" is 29 10 00.
+    var psiInput = rom.From(0xC24B64);
+    var pressed = new List<int>();
+    var held = new List<int>();
+    for (int i = 0; i + 5 < 260; i++)
+    {
+        if (psiInput[i] != 0x29) continue;
+        int mask = (psiInput[i + 1] << 8) | psiInput[i + 2];
+        // The routine reads the newly pressed pad at $006D and the held one at $0069; the two differ in
+        // the address they read, so the mask is attributed by the address the read uses.
+        // "LDA $006D" is three bytes: the opcode, the low byte of the address and the high byte of it.
+        int read = psiInput[i - 2] | (psiInput[i - 1] << 8);
+        if (read == 0x006D) pressed.Add(mask);
+        else if (read == 0x0069) held.Add(mask);
+    }
+    // The R button ($0010) is the one that uses the power that is chosen: its handler at $C2:4CD5 reads
+    // the number of kinds and then runs the power.
+    if (!pressed.Contains(0x0010))
+        throw new InvalidOperationException(
+            $"The retail's battle PSI menu does not read the R button: {string.Join(", ", pressed.Select(m => m.ToString("X4")))}.");
+    // The L button ($0020) opens the list window.
+    if (!pressed.Contains(0x0020))
+        throw new InvalidOperationException(
+            $"The retail's battle PSI menu does not read the L button: {string.Join(", ", pressed.Select(m => m.ToString("X4")))}.");
+    // The B button ($8000) leaves the menu.
+    if (!pressed.Contains(0x8000))
+        throw new InvalidOperationException(
+            $"The retail's battle PSI menu does not read the B button: {string.Join(", ", pressed.Select(m => m.ToString("X4")))}.");
+    // The A button ($0080) takes the cursor on to the next power.
+    if (!pressed.Contains(0x0080))
+        throw new InvalidOperationException(
+            $"The retail's battle PSI menu does not read the A button: {string.Join(", ", pressed.Select(m => m.ToString("X4")))}.");
+    // The Y button ($4000) puts the power's own cursor back where it was.
+    if (!pressed.Contains(0x4000))
+        throw new InvalidOperationException(
+            $"The retail's battle PSI menu does not read the Y button: {string.Join(", ", pressed.Select(m => m.ToString("X4")))}.");
+    // The four directions come from the pad that is held.
+    foreach (int direction in new[] { 0x0001, 0x0002, 0x0004, 0x0008 })
+        if (!held.Contains(direction))
+            throw new InvalidOperationException(
+                $"The retail's battle PSI menu does not read the direction {direction:X4} of the held pad.");
+
+    // The kinds the menu lists are the kinds the character has powers in, and the code that builds the
+    // list is at $C2:4C78: it reads a bitmask of the kinds at $33 and puts the index of each of them
+    // into $986F, one a byte, and the number of them into $98A4.
+    var kindList = rom.From(0xC24C78);
+    bool readsMask = false, writesList = false, writesCount = false;
+    for (int i = 0; i + 3 < 140; i++)
+    {
+        // "LDA $33" reads the mask of the kinds, "STA $986F,X" puts the index of a kind into the list
+        // and "STA $98A4" puts the number of them there.
+        if (kindList[i] == 0xA5 && kindList[i + 1] == 0x33) readsMask = true;
+        if ((kindList[i] == 0x9D || kindList[i] == 0x8D) && kindList[i + 1] == 0x6F && kindList[i + 2] == 0x98)
+            writesList = true;
+        if (kindList[i] == 0x8D && kindList[i + 1] == 0xA4 && kindList[i + 2] == 0x98) writesCount = true;
+    }
+    if (!readsMask || !writesList || !writesCount)
+        throw new InvalidOperationException(
+            "The retail's battle PSI menu does not build its list of the kinds from the mask at $33.");
+
+    Console.WriteLine("retail battle PSI menu: the R button that uses the power, the L, B, A and Y buttons,\nthe four directions of the held pad, and the list of the kinds the character has OK");
+}
+
+
 // 2f. The retail's battle action table: the record's shape and the lines it holds for the conditions.
 {
     // The retail's battle action table is at $D5:7FE0, twelve bytes an entry: the address of the script
@@ -2177,12 +2245,20 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(1, pressed: EarthBoundGame.ButtonLeft);   // Defend -> PSI
     if (session.Battle.CommandCursor != 4)
         throw new InvalidOperationException($"Left moved the command cursor to {session.Battle.CommandCursor}, expected 4.");
-    Step(1, pressed: EarthBoundGame.ButtonA);       // the window of the kinds of power
-    Step(1, pressed: EarthBoundGame.ButtonDown);    // Offense -> Recover
+    Step(1, pressed: EarthBoundGame.ButtonA);       // the PSI menu opens on the list of the powers
+    // The retail's battle PSI menu is one list: the kinds the character has powers in, each with its
+    // powers under it. The left and right buttons change the kind ($C2:4BC5 and $C2:4BD9), the up and
+    // down buttons move the power the cursor is on ($C2:4BEF and $C2:4C04), the A button takes the
+    // cursor on to the next power ($C2:4C4F) and the R button uses the power that is chosen
+    // ($C2:4B64).
+    Step(1, pressed: EarthBoundGame.ButtonRight);   // Offense -> Recover
     if (session.Battle.PsiKind != session.Battle.PsiKindOf(23))
         throw new InvalidOperationException($"The kind cursor is on kind {session.Battle.PsiKind}, expected Recover.");
-    Step(1, pressed: EarthBoundGame.ButtonA);       // the powers of the kind
-    Step(1, pressed: EarthBoundGame.ButtonA);       // use the first one (Lifeup)
+    Step(1, pressed: EarthBoundGame.ButtonLeft);    // Recover -> Offense
+    if (session.Battle.PsiKind != session.Battle.PsiKindOf(5))
+        throw new InvalidOperationException($"The kind cursor is on kind {session.Battle.PsiKind}, expected Offense.");
+    Step(1, pressed: EarthBoundGame.ButtonA);       // the cursor goes on to the next power
+    Step(1, pressed: EarthBoundGame.ButtonR);       // use the power that is chosen
     if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)
         Step(1, pressed: EarthBoundGame.ButtonA);    // confirm the ally target
     if (state.Leader.Pp >= ppBeforePsi)
@@ -2309,14 +2385,17 @@ static bool HasVisiblePixels(byte[] rgba)
             if (kindPowers[i].Name == wanted) { index = i; break; }
         if (index < 0) throw new InvalidOperationException($"Ability {abilityId} is not in the list of the kind {kind}.");
         if (session.Battle.CommandCursor != 4) Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
-        Step(1, pressed: EarthBoundGame.ButtonA);     // the window of the kinds of power
+        Step(1, pressed: EarthBoundGame.ButtonA);     // the PSI menu opens on the list of the powers
+        // The retail's battle PSI menu is one list: the left and right buttons change the kind
+        // ($C2:4BC5 and $C2:4BD9), the up and down buttons move the power the cursor is on, the A button
+        // takes the cursor on to the next power ($C2:4C4F) and the R button uses the power that is
+        // chosen ($C2:4B64).
         for (int i = 0; i < 8 && session.Battle.PsiKind != kind; i++)
-            Step(1, pressed: EarthBoundGame.ButtonDown);
+            Step(1, pressed: EarthBoundGame.ButtonRight);
         if (session.Battle.PsiKind != kind)
             throw new InvalidOperationException($"The kind cursor is on kind {session.Battle.PsiKind}, expected {kind}.");
-        Step(1, pressed: EarthBoundGame.ButtonA);     // the powers of the kind
-        for (int i = 0; i < index; i++) Step(1, pressed: EarthBoundGame.ButtonDown);
-        Step(1, pressed: EarthBoundGame.ButtonA);     // use the power (or open ally target picker)
+        for (int i = 0; i < index; i++) Step(1, pressed: EarthBoundGame.ButtonUp);
+        Step(1, pressed: EarthBoundGame.ButtonR);     // use the power (or open ally target picker)
         if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)
             Step(1, pressed: EarthBoundGame.ButtonA); // confirm ally target (defaults to caster)
         // The retail says what the power did before it says that the power was used, and the window shows
@@ -3096,6 +3175,7 @@ static bool HasVisiblePixels(byte[] rgba)
         b6.StepFrame(g6.Display, EarthBoundGame.ButtonA); // open Battle PSI menu
         g6.Display.VerticalBlank();
         File.WriteAllBytes(Path.Combine(capture, "battle-psi-retail.rgba"), g6.Display.Video.Render().Pixels);
+
     }
 
     // Wave 7: Franklin badge is ROM Item 1 ($D5:5000).
@@ -3433,9 +3513,77 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"Wave 20 the line after the equip was '{w20bText3}'.");
 }
 
+// The retail's battle PSI menu lists the kinds of power the character has powers in and no others:
+// the code that builds the list is at $C2:4C78, and it reads the mask of the kinds at $33.
+{
+    var kindsState = GameState.CreateNew(0, 0, 0, 0);
+    var kindsItems = new ItemTable(rom);
+    var kindsPsi = new PsiTable(rom);
+    var kindsWindow = new TextWindow(new EarthBoundGame(rom));
+    var kindsBattle = new BattleEngine(kindsState, new EnemyTable(rom), new EnemyGroupTable(rom), kindsItems,
+        kindsPsi, new ExpTable(rom), new BattleSprites(rom), new BattleBackgrounds(rom), kindsWindow, seed: 1);
+    var oneKind = kindsState.Characters[0];
+    oneKind.LearnedPsi.Add(5);  // PSI Fire alpha, an offensive power
+    oneKind.LearnedPsi.Add(9);  // PSI Freeze alpha, an offensive power
+    var retailKinds = kindsBattle.PsiKinds(oneKind);
+    if (retailKinds.Count != 1 || retailKinds[0] != 0)
+        throw new InvalidOperationException(
+            $"The retail's battle menu lists the kinds {string.Join(", ", retailKinds)} for a character with only\noffensive powers, expected just the one.");
+    var allKinds = kindsBattle.PsiKinds(oneKind);
+    foreach (int kind in allKinds)
+        if (kindsBattle.BattlePowerList(oneKind, kind).Count == 0)
+              throw new InvalidOperationException($"The retail's battle menu lists the kind {kind}, which the character has no power of.");
+    for (int i = 1; i < allKinds.Count; i++)
+        if (allKinds[i] <= allKinds[i - 1])
+            throw new InvalidOperationException(
+                $"The retail's battle menu lists the kinds {string.Join(", ", allKinds)}, which is not in the cartridge's order.");
+
+    // The A button takes the cursor on to the next power and, at the end of the kind, steps the kind on;
+    // the left and right buttons change the kind; and the R button uses the power that is chosen.
+    var menuState = GameState.CreateNew(0, 0, 0, 0);
+    var menuPsi = new PsiTable(rom);
+    var menuWindow = new TextWindow(new EarthBoundGame(rom));
+    var menuBattle = new BattleEngine(menuState, new EnemyTable(rom), new EnemyGroupTable(rom),
+        new ItemTable(rom), menuPsi, new ExpTable(rom), new BattleSprites(rom), new BattleBackgrounds(rom),
+        menuWindow, seed: 1);
+    menuState.Characters[0].LearnedPsi.Add(5);   // PSI Fire alpha, an offensive power
+    menuState.Characters[0].LearnedPsi.Add(23);  // Lifeup alpha, a recovery
+    menuState.Characters[0].LearnedPsi.Add(27);  // Healing alpha, a recovery
+    var menuDisplay = new EarthBoundGame(rom).Display;
+    menuBattle.StartGroup(menuDisplay, groupId: 3);
+    for (int i = 0; i < 40; i++) { menuBattle.StepFrame(menuDisplay, 0); menuDisplay.VerticalBlank(); }
+    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonA);    // dismiss the encounter banner
+    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonDown); // Bash -> PSI
+    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonA);    // open the PSI menu
+    if (menuBattle.CurrentPhase != BattleEngine.Phase.ChoosePsiKind)
+        throw new InvalidOperationException($"The PSI menu did not open: {menuBattle.CurrentPhase}.");
+    if (menuBattle.PsiKind != 0)
+        throw new InvalidOperationException($"The PSI menu opened on the kind {menuBattle.PsiKind}, expected the first.");
+    // The left and the right change the kind.
+    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonRight);
+    if (menuBattle.PsiKind != 1)
+        throw new InvalidOperationException($"Right did not change the kind: {menuBattle.PsiKind}.");
+    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonLeft);
+    if (menuBattle.PsiKind != 0)
+        throw new InvalidOperationException($"Left did not change the kind back: {menuBattle.PsiKind}.");
+    // The A button takes the cursor on to the next power, and at the end of the kind it steps the kind on.
+    int offensePowers = menuBattle.BattlePowerList(menuState.Characters[0], 0).Count;
+    for (int i = 0; i < offensePowers; i++) menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonA);
+    if (menuBattle.PsiKind != 1)
+        throw new InvalidOperationException($"The A button did not step the kind on: {menuBattle.PsiKind}.");
+    // And the R button is the one that uses the power that is chosen.
+    int ppBefore = menuState.Characters[0].Pp;
+    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonR);
+    if (menuState.Characters[0].Pp >= ppBefore)
+        throw new InvalidOperationException($"The R button did not use the power: {menuState.Characters[0].Pp} of {ppBefore}.");
+
+    Console.WriteLine("retail battle PSI menu: the kinds the character has powers in, the left and right\nbuttons on the kind, the A button on to the next power, and the R button that uses it OK");
+}
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 
 /// <summary>A host that records which list the retail's list window asked for.</summary>
+
 sealed class ListHost : ITextScriptHost
 {
     /// <summary>The list the window asked for: -1 when it has not asked yet.</summary>

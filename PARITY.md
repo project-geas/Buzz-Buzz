@@ -744,19 +744,30 @@ Ordered by how visible the difference is.
    or "Other") in a tab beside the character's name, what the power aims at and what it costs in a box on the
    left — the cartridge's own words, "To all enemies" and "PP Cost:  10" — and the character's own powers of
    that kind in a box on the right, with the left and right buttons changing the kind. What is still the
-   port's own there is the way the kind is chosen: the retail draws the four kinds as the items of a menu and
-   the guide does not say which button moves them, so the port moves the kind with the left and right buttons.
-   **The cartridge says which button moves the kind of the battle's own PSI menu.** The menu reads the pad
-   at `$C2:4B64`: the four directions come from the pad that is *held* at `$0069` — right `$0001`, left
-   `$0002`, down `$0004` and up `$0008` — and the five buttons come from the pad that is *newly pressed* at
-   `$006D`: the R button (`$0010`), the L button (`$0020`), the Y button (`$4000`), the B button (`$8000`)
-   and the A button (`$0080`). **The A button is the one that steps to the next kind**: its handler
-   (`$C2:4C4F`) keeps the kind in `$AA74` as one of `$0000`, `$0100`, `$0200` and `$0300` — the four kinds
-   the cartridge's own table at `$C3:F090` names, "Offense", "Recover", "Assist" and "Other", eight bytes
-   each — and it advances it with "ASL" and "AND #$0003", so the kind wraps round the four. The Y button
-   puts the power's own cursor back where it was, the B button leaves the menu, and the L button opens the
-   list window. So the retail's kind is chosen with the A button and the port's own use of the left and
-   right buttons for it is the port's own; the world's contracts now pin all of this against the cartridge.
+   port's own there was the way the kind is chosen: the retail draws the four kinds as the items of a menu and
+   the guide does not say which button moves them, so the port moved the kind with the up and down buttons
+   and used the A button to open the list of the powers.
+   **The cartridge says exactly how the retail's battle PSI menu is driven, and the port does it that way
+   now.** The menu reads the pad at `$C2:4B64`: the **R button** (`$0010`) is the one that uses the power
+   that is chosen — its handler at `$C2:4CD5` reads the number of kinds and then runs the power — the
+   **L button** (`$0020`) opens the list window, the **B button** (`$8000`) leaves the menu, the **Y
+   button** (`$4000`) puts the power's own cursor back where it was, and the **A button** (`$0080`) takes
+   the cursor on to the next power: its handler (`$C2:4C4F`) moves the menu's cursor on through the
+   retail's own menu engine and, when the cursor runs off the end of the list, puts it back at the top
+   and takes the kind on to the next of the four, wrapping round them. The four directions come from the
+   pad that is *held* at `$0069`: **right** (`$0001`) and **left** (`$0002`) change the kind, and **down**
+   (`$0004`) and **up** (`$0008`) move the power the cursor is on, stopping at the ends of the list
+   rather than running round it.
+   **And the menu lists only the kinds the character has powers in.** The code that builds the list is
+   at `$C2:4C78`: it reads a *mask* of the kinds at `$33` and, for each bit of that mask, puts the index
+   of the kind into `$986F` and counts them into `$98A4`. So a character whose powers are only offensive
+   and recoverable has the window of the kinds holding just those two — which is what the recording of
+   the retail game shows, while a character with a power of the third kind holds three. The port had
+   listed all three kinds whatever powers the character had; it now lists the kinds the character has
+   powers in, in the cartridge's own order.
+   The world's contracts now pin all of this against the cartridge, and the port does it: the R button
+   uses the chosen power, the left and right change the kind, the up and down move the power, and the A
+   button takes the cursor on to the next power and, at the end of the kind, steps the kind on.
    The overworld's own PSI page is the list restricted to the
    powers the field can use, and it leaves the Command Window while nobody in the party has a power; it now
    shows the retail's own target and cost as well ("To one of us" and "PP Cost:  5"), and the field's Heal
