@@ -1596,7 +1596,15 @@ static bool HasVisiblePixels(byte[] rgba)
             if (Lit(x, y)) { nothingLeftOfIt = false; break; }
     if (!nothingLeftOfIt)
         throw new InvalidOperationException("The field PSI screen's mark of the level does not start at x=72, the column the retail puts them in.");
-    // And the power's own name is written at x=24, six pixels to the left of the mark's column's first glyph
+    // And the window beside it holds what the power aims at and nothing else: the retail's field PSI page
+    // writes the target there and no cost, so there is nothing in the rows below the target's own line.
+    bool costShown = false;
+    for (int y = 34; y < 64 && !costShown; y++)
+        for (int x = 106; x < 240; x++)
+            if (Lit(x, y)) { costShown = true; break; }
+    if (costShown)
+        throw new InvalidOperationException("The field PSI screen shows a cost in the window beside it, and the retail shows only the target there.");
+    // The power's own name is written at x=24, six pixels to the left of the mark's column's first glyph
     // is not: the name's own ink starts at x=24 and stops before the mark's column.
     bool nameInColumn = false;
     for (int y = 14; y < 32 && !nameInColumn; y++)
