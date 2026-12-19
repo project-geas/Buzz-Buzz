@@ -162,16 +162,8 @@ public sealed class TextWindow
     // When the cursor is on a power, the retail draws the window of the kinds no deeper than the box of what
     // the power aims at and what it costs: that box runs x=8..95 and y=23..70 and stands over the kinds
     // under it, so only the kind that is chosen is left showing, its name half covered by the box.
-    private const int PsiKindLeft = 32, PsiKindRight = 95;
-    private const int PsiKindX = 48;
-    private const int PsiKindTop = 7, PsiKindBottom = 70, PsiKindShortBottom = 25;
-    private const int PsiListLeft = 96, PsiListRight = 247;
-    private const int PsiListTop = 7, PsiListBottom = 70;
-    private const int PsiNameX = 104, PsiMarkX = 184, PsiMarkPitch = 16;
-    private const int PsiRowTop = 15, PsiRowPitch = 16, PsiRows = 3;
-    private const int PsiTargetLeft = 8, PsiTargetRight = 95;
-    private const int PsiTargetTop = 23, PsiTargetBottom = 70;
-    private const int PsiTargetTextX = 16, PsiTargetTextTop = 31, PsiCostTextTop = 47;
+    private const int PsiMarkPitch = 16;
+    private const int PsiRowTop = 15, PsiRowPitch = 16;
 
     // **The retail's battle PSI menu is one window of the powers while the cursor is on a kind, and a second
     // window beside it while the cursor is on a power.** Measured in a recording of the retail game at the
@@ -198,7 +190,6 @@ public sealed class TextWindow
     // written at x=16 with its lines sixteen pixels apart from row 79.
     private const int PsiInfoMainLeft = 8, PsiInfoMainRight = 247;
     private const int PsiInfoMainTop = 7, PsiInfoMainBottom = 150;
-    private const int PsiInfoKindBottom = 86;
     private const int PsiInfoDescriptionTop = 71;
     private const int PsiInfoTextLeft = 16, PsiInfoTextRight = 243, PsiInfoTextTop = 79, PsiInfoTextRows = 4;
 
@@ -978,10 +969,9 @@ public sealed class TextWindow
 
     /// <summary>
     /// Draws the retail's PSI info screen, the one the status sheet's own line opens: the whole screen stands
-    /// in a window of its own, the window of the kinds of power stands in the top left of it with the window of
-    /// the powers of the kind that is chosen beside it, the box of what the chosen power aims at and what it
-    /// costs stands over the lower part of the window of the kinds when the cursor is on a power, and the
-    /// cartridge's own description of the power stands in a window below them.
+    /// in a window of its own, the window of the powers of the kind that is chosen stands in the top left of
+    /// it with the window of what the chosen power aims at and what it costs beside it, and the cartridge's
+    /// own description of the power stands in a window below them.
     /// </summary>
     public void DrawPsiInfoSheet(
         IReadOnlyList<string> kindNames,
@@ -1001,8 +991,8 @@ public sealed class TextWindow
         // The window the whole screen stands in.
         DrawFrame(PsiInfoMainLeft, PsiInfoMainTop, PsiInfoMainRight, PsiInfoMainBottom, ref tile);
 
-        DrawPsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel, ppCost,
-            PsiInfoKindBottom, ref tile);
+        DrawBattlePsiWindows(kindNames, kindCursor, powers, cursorIndex, cursorArrow, targetText, ppCostLabel,
+            ppCost, ref tile);
 
         // The cartridge's own description of the power stands in a window below the two, but only once the
         // cursor is on a power: the retail leaves the lower part of the screen empty while the cursor is on
@@ -1164,66 +1154,6 @@ public sealed class TextWindow
         DrawFrame(PsiBattleTargetLeft, PsiBattleTargetTop, PsiBattleTargetRight, PsiBattleTargetBottom, ref tile);
         DrawString(targetText, PsiBattleTargetTextX, PsiBattleTargetTextTop, palette: 0, ref tile);
         DrawString($"{ppCostLabel} {ppCost}", PsiBattleTargetTextX, PsiBattleCostTextTop, palette: 0, ref tile);
-    }
-
-    /// <summary>
-    /// Draws the two windows the retail's PSI screens stand in: the window of the kinds of power on the left
-    /// and the window of the powers of the kind that is chosen on the right. The cursor is on the kinds when
-    /// <paramref name="kindCursor"/> is the kind it is on, and on the powers when it is -1: then the retail
-    /// draws the window of the kinds no deeper than the box of what the power aims at and what it costs, and
-    /// the box stands over the kinds under it, so only the kind that is chosen is left showing.
-    /// </summary>
-    private void DrawPsiWindows(
-        IReadOnlyList<string> kindNames,
-        int kindCursor,
-        IReadOnlyList<Battle.PsiPower> powers,
-        int cursorIndex,
-        bool cursorArrow,
-        string targetText,
-        string ppCostLabel,
-        int ppCost,
-        int kindBottom,
-        ref int tile)
-    {
-        bool onPower = kindCursor < 0;
-
-        // The kinds of power, in the window on the left.
-        DrawFrame(PsiKindLeft, PsiKindTop, PsiKindRight, onPower ? PsiKindShortBottom : kindBottom, ref tile);
-        for (int i = 0; i < kindNames.Count; i++)
-        {
-            int y = PsiRowTop + i * PsiRowPitch;
-            DrawString(kindNames[i], PsiKindX, y, palette: 0, ref tile);
-            if (!onPower && i == kindCursor) DrawBattlePsiCursor(PsiKindX, y, cursorArrow, ref tile);
-        }
-
-        // The powers of the kind that is chosen, in the window on the right.
-        DrawFrame(PsiListLeft, PsiListTop, PsiListRight, PsiListBottom, ref tile);
-        int start = Math.Clamp(cursorIndex - (PsiRows - 1), 0, Math.Max(0, powers.Count - PsiRows));
-        int count = Math.Min(PsiRows, powers.Count - start);
-        for (int i = 0; i < count; i++)
-        {
-            int y = PsiRowTop + i * PsiRowPitch;
-            DrawPowerRow(powers[start + i], PsiNameX, PsiMarkX, y, ref tile);
-            if (onPower && start + i == cursorIndex) DrawBattlePsiCursor(PsiMarkX, y, cursorArrow, ref tile);
-        }
-
-        if (!onPower) return;
-
-        // What the power aims at, and what it costs, in a box over the lower part of the window of the kinds.
-        DrawFrame(PsiTargetLeft, PsiTargetTop, PsiTargetRight, PsiTargetBottom, ref tile);
-        DrawString(targetText, PsiTargetTextX, PsiTargetTextTop, palette: 0, ref tile);
-        DrawString($"{ppCostLabel} {ppCost}", PsiTargetTextX, PsiCostTextTop, palette: 0, ref tile);
-    }
-
-    /// <summary>
-    /// Draws one row of the retail's PSI lists: the name of the power, and a mark for every level of it the
-    /// character has learned, the first of them in the column the retail keeps the marks in.
-    /// </summary>
-    private void DrawPowerRow(Battle.PsiPower power, int nameX, int markX, int y, ref int tile)
-    {
-        DrawString(power.Name, nameX, y, palette: 0, ref tile);
-        for (int i = 0; i < power.Marks.Length; i++)
-            DrawString(power.Marks[i].ToString(), markX + i * PsiMarkPitch, y, palette: 0, ref tile);
     }
 
     /// <summary>

@@ -1364,6 +1364,10 @@ Ordered by how visible the difference is.
    cartridge's own description of the power opens in a window below. The recording shows the cursor moving
    out of the kinds into the list of the powers and back again, though it does not show which button does
    it; the port moves between the two with the A button and the left direction.
+    **The PSI info screen — the one the status sheet's own line opens — is the retail's windows too.** It
+    stands in a window of its own, and in the top left of it is the window of the powers of the kind that is
+    chosen, with the window of what the chosen power aims at and what it costs beside it, and the
+    cartridge's own description of the power below them in a window of its own.
     **The overworld's own PSI screen is the retail's now, and the cartridge says what it is.** The field's
     own PSI screen and the battle's are the same screen: the retail writes the marks of the levels of the
     powers in the same column in both of them — the field's own PSI page sets the column at tile `$17` and
