@@ -301,6 +301,32 @@ static bool HasVisiblePixels(byte[] rgba)
     if (psi.IsPowerShield(psi.Read(31)) || psi.IsPowerShield(psi.Read(32)))
         throw new InvalidOperationException("Shield alpha and sigma must not be the power shields.");
 
+    // The cartridge says what each of the four shields does, and the port does that and no more:
+    // the shield of light and the power shield halve a *physical* hit and the power shield gives the
+    // blocked damage back, and the two psychic shields stop a *PSI* attack and the psychic power shield
+    // reflects it. None of them touches an enemy's defense -- that is what Defense Down does.
+    var shieldOfLight = psi.Description(31, "Ness");
+    if (!shieldOfLight.Any(l => l.Contains("reduces the damage caused by an enemy's attack by 50%")))
+        throw new InvalidOperationException($"Shield alpha's description was '{string.Join(" / ", shieldOfLight)}', expected the damage to be halved.");
+    var powerShield = psi.Description(34, "Ness");
+    if (!powerShield.Any(l => l.Contains("Cuts damage in half")) ||
+        !powerShield.Any(l => l.Contains("dealt back to the enemy")))
+        throw new InvalidOperationException($"Shield omega's description was '{string.Join(" / ", powerShield)}', expected the damage to be halved and the blocked damage dealt back.");
+    var psychicShield = psi.Description(35, "Ness");
+    if (!psychicShield.Any(l => l.Contains("blocks an enemy's PSI attack")))
+        throw new InvalidOperationException($"Psychic Shield alpha's description was '{string.Join(" / ", psychicShield)}', expected the PSI attack to be blocked.");
+    var psychicPowerShield = psi.Description(38, "Ness");
+    if (!psychicPowerShield.Any(l => l.Contains("reflects an enemy's PSI attack back at the attacker")))
+        throw new InvalidOperationException($"Psychic Shield omega's description was '{string.Join(" / ", psychicPowerShield)}', expected the PSI attack to be reflected.");
+    var defenseDown = psi.Description(41, "Ness");
+    if (!defenseDown.Any(l => l.Contains("Decreases the Defense")))
+        throw new InvalidOperationException($"Defense Down alpha's description was '{string.Join(" / ", defenseDown)}', expected the defense to be decreased.");
+    foreach (var (row, name) in new[] { (31, "Shield alpha"), (33, "Shield beta"), (35, "Psychic Shield alpha"), (37, "Psychic Shield beta") })
+    {
+        if (psi.Description(row, "Ness").Any(l => l.Contains("Defense")))
+            throw new InvalidOperationException($"{name} must not touch an enemy's defense: that is Defense Down's own effect.");
+    }
+
     // Heal's tiers cure the conditions the cartridge's own text names. Alpha cures the cold and the
     // sunstroke, beta also the poisonings and the nausea, gamma also the diamondized and the paralysis.
     // The three conditions of the text that the retail does not name among its ten - falling asleep,

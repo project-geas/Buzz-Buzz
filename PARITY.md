@@ -693,11 +693,21 @@ Ordered by how visible the difference is.
    recovery figures are the cartridge's own: each power's own script says what it deals or restores
    ("about 50 points of damage each" for PSI Special alpha, "about 180 points of damage each" for PSI Fire
    beta, "Restores 100 HP to one person." for Lifeup alpha and "Restores 400 HP to everyone." for Lifeup
-   omega), and the port uses those figures. What is still the port's own: the way
-   Psychic Shield halves an enemy's defense (the cartridge's text says only
-   "Decreases an enemy's Defense"), and the odds Flash picks one condition from. Psychic Shield has nothing
-   to halve yet, since the port's enemies have no PSI attacks, and Starstorm's "decreased by 1" of an
-   enemy's Psychic Shield strength is still missing. "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
+    omega), and the port uses those figures. What is still the port's own: the odds Flash picks one
+    condition from. **The cartridge says what each of the four shields does, and the port does that and
+    no more.** The Shield of light (alpha and sigma) is "Protect one/everyone person with the shield of
+    light. It reduces the damage caused by an enemy's attack by 50%."; the power shield (beta and omega)
+    is "Protects one/everyone person with a power shield. Cuts damage in half and some of the blocked
+    damage is dealt back to the enemy."; the psychic shield (alpha and sigma) is "Protects one/everyone
+    person with a psychic shield. It blocks an enemy's PSI attack."; and the psychic power shield (beta
+    and omega) is "Protects one/everyone person with a psychic power shield. It reflects an enemy's PSI
+    attack back at the attacker." So the shield of light and the power shield halve a *physical* hit and
+    the power shield gives the blocked damage back, and the two psychic shields stop a *PSI* attack and
+    the psychic power shield reflects it — and none of them touches an enemy's defense. ("Decreases the
+    Defense of one/every enemy for the duration of the current battle." is the cartridge's own text for
+    **Defense Down** ($EF:5603 and $EF:562E), not for the Psychic Shield.) Starstorm's "decreased by 1" of
+    an enemy's Psychic Shield strength is still missing.
+   "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
    Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
    nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
    it. What each power aims at is the cartridge's own: the PP table's row for the power names the target out
