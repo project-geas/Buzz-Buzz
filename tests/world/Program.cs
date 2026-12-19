@@ -661,6 +661,23 @@ static bool HasVisiblePixels(byte[] rgba)
     if (items.KindFor(28) != 1)
         throw new InvalidOperationException($"The Fry pan's kind was {items.KindFor(28)}, expected 1.");
 
+    // The retail's own battle item-use dispatcher ($C9:7B6B) is a cartridge script. Its three tests —
+    // the item's kind ($19 $21), the item's price ($19 $25) and whether the item still has an effect
+    // ($1D $20) — all write the script's *working* register, while the branch it makes ($1B $03) tests the
+    // script's *condition*, which only the first test ($0B $02) ever sets. That test asks whether the
+    // item's kind is 2, and $19 $21 leaves a 0 or a 1 there, so it is never true: the drink line and the
+    // "used it on" line are both unreachable, and what the dispatcher says is the "ate it" line when the
+    // item still has an effect and the "took it out" line when it does not.
+    if (items.LineFor(88) != ItemTable.DispatcherLine.Ate)
+        throw new InvalidOperationException($"The Cookie (88) was {items.LineFor(88)}, expected Ate: it has an effect of its own.");
+    if (items.LineFor(127) != ItemTable.DispatcherLine.TookItOut)
+        throw new InvalidOperationException($"The Wet towel (127) was {items.LineFor(127)}, expected TookItOut: it has no effect of its own.");
+    if (items.LineFor(24) != ItemTable.DispatcherLine.Ate)
+        throw new InvalidOperationException($"The Magicant bat (24) was {items.LineFor(24)}, expected Ate: it has an effect of its own.");
+    // The price the retail's own $19 $25 leaves in the working register is the item's byte 26.
+    if (items.PriceForScript(17) != 18 || items.PriceForScript(37) != 150 || items.PriceForScript(24) != 0)
+        throw new InvalidOperationException($"The retail's price lookup was wrong: {items.PriceForScript(17)}, {items.PriceForScript(37)}, {items.PriceForScript(24)}.");
+
     // The retail's own classifier for the field equip path ($C1:9EE6) reads the item's type byte and
     // keeps its top two bits: the wearables (the types $10, $11, $14, $18 and $1C) are group 2, and
     // the field equip path only goes on to equip an item when the group is 2.

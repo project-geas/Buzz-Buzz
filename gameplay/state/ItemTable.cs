@@ -331,19 +331,27 @@ public sealed class ItemTable
     ///
     /// <list type="bullet">
     /// <item><c>$19 $21 $00</c> reads the item's <em>kind</em> out of the table at <c>$D7:B200</c> and leaves
-    /// <c>1</c> in the working register when the kind is 2 and <c>0</c> otherwise (<c>$C1:80D7</c>: it reads
+    /// <c>1</c> in the working register when the kind is 2 and <c>0</c> otherwise (<c>$C1:80DC</c>: it reads
     /// the word, keeps its low three bits, and compares the result with 2). The dispatcher then tests that
     /// register with <c>$0B $02</c> — and a register that can only be 0 or 1 never matches 2, so the drink
     /// line at <c>$C9:7C30</c> is <em>unreachable</em>.</item>
     /// <item><c>$19 $25 $00</c> is the second test, and it is the price lookup rather than a branch on the
-    /// item: its operand <c>$00</c> goes to <c>$C1:4EF8</c>, which reads the item row's price (bytes 26 and
-    /// 27) into the working register.</item>
-    /// <item><c>$1D $20</c> asks whether the item still has an effect, and the condition it leaves says
-    /// so.</item>
+    /// item: its operand <c>$00</c> goes to <c>$C1:4EF8</c>, which reads the item row's price (byte 26) into
+    /// the <em>working</em> register.</item>
+    /// <item><c>$1D $20</c> asks whether the item still has an effect, and it leaves its answer in the
+    /// working register too.</item>
     /// </list>
     ///
+    /// **All three of them write the working register, and <c>$1B $03</c> — the branch the dispatcher uses —
+    /// tests the <em>condition</em>, which is a different register of the script's own record.** The retail's
+    /// record holds the working register at <c>+$17</c> (written by <c>$C1:045D</c>, which every one of the
+    /// three ends with) and the condition at <c>+$1B</c> (written by <c>$C1:0489</c>), and
+    /// <c>$C1:0489</c> is called from only two places in the whole cartridge. So the condition the
+    /// dispatcher branches on is the one <c>$0B $02</c> left, and that is false: <c>$19 $25</c> and
+    /// <c>$1D $20</c> both write the working register and neither of them touches the condition.
+    ///
     /// So the dispatcher says the "ate it" line when the item still has an effect and the "took it out"
-    /// line when it does not, and it never says the drink line.
+    /// line when it does not, it never takes the "used it on" branch, and it never says the drink line.
     /// </summary>
     public enum DispatcherLine
     {
@@ -365,9 +373,37 @@ public sealed class ItemTable
     /// the retail decides it. The kind the dispatcher reads is the item's own kind and not its type: the
     /// Minor league bat (item 20) and the cracked bat (item 22) are both of type <c>$10</c>, but their kinds
     /// are 2 and 0, so the type cannot be what decides the line.
+    ///
+    /// The retail's dispatcher is a script, and this is what it says, opcode by opcode:
+    ///
+    /// <code>
+    /// $C9:7B6B: $19 $1F $1B $04        read the item's id into register 4
+    ///          $19 $21 $00             the item's kind -> the working register
+    ///          $0B $02                 the condition says whether the working register is 2
+    ///          $1B $03 $C97C30         ... which never happens, so the drink line is unreachable
+    ///          $19 $25 $00             the item's price -> the working register
+    ///          $1B $03 $C97BC4         ... the condition is still false, so the "used it on" line is
+    ///                                  ... never reached either
+    ///          $1D $20                 does the item still have an effect? -> the working register
+    ///          $1B $03 $C97BAB         ... the condition is still false, so this is not taken either
+    ///          $01                     ... and the fall-through at $C9:7B8B is what is said
+    /// </code>
+    ///
+    /// So the only live branch is the one on the condition the <c>$0B $02</c> left, and the dispatcher's
+    /// line is decided by the item's own kind and its effect.
     /// </summary>
     public DispatcherLine LineFor(int itemId) =>
         HasEffect(itemId) ? DispatcherLine.Ate : DispatcherLine.TookItOut;
+
+    /// <summary>
+    /// The item's price in dollars, the byte 26 of its row — the value the retail's own <c>$19 $25</c>
+    /// leaves in the working register for the script to read.
+    /// </summary>
+    public int PriceForScript(uint itemId)
+    {
+        if (itemId == 0 || itemId >= Count) return 0;
+        return _rom.From(TableBase + (int)itemId * Stride)[26];
+    }
 
     /// <summary>
     /// Whether the item still has an effect of its own — the question the retail's dispatcher asks with
