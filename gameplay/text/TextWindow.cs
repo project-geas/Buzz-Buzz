@@ -171,7 +171,8 @@ public sealed class TextWindow
     // and its bottom band's at row 68 — the names of the powers of the kind that is chosen are written in it
     // at x=24 and the marks of the levels of each of them at x=72, the rows sixteen pixels apart from row 15.
     // While the cursor is on a power the retail opens a **second** window beside it, which runs x=99..244, and
-    // it holds what the power aims at and what it costs ("To all enemies", "PP Cost: 5"), written at x=105.
+    // it holds what the power aims at at x=105 in the rows 18 to 25, what it costs at x=110 in the rows 34 to
+    // 41 and the cartridge's own description of the power at x=105 in the rows 50 to 57.
     //
     // The port drew the two windows side by side whatever the cursor was on, and it put the *kinds* of power
     // in the left window and the *powers* in the right one — so the battle menu was two windows wide where
@@ -182,7 +183,8 @@ public sealed class TextWindow
     private const int PsiBattleNameX = 24, PsiBattleMarkX = 72;
     private const int PsiBattleTargetLeft = 99, PsiBattleTargetRight = 244;
     private const int PsiBattleTargetTop = 7, PsiBattleTargetBottom = 70;
-    private const int PsiBattleTargetTextX = 105, PsiBattleTargetTextTop = 19, PsiBattleCostTextTop = 35;
+    private const int PsiBattleTargetTextX = 105, PsiBattleTargetTextTop = 15;
+    private const int PsiBattleCostTextX = 110, PsiBattleCostTextTop = 34;
 
     // The PSI info screen, the one the status sheet's own line opens: the whole screen stands in a window of
     // its own, x=8..247 and y=7..150, the window of the kinds is a row deeper for the kind "Other", and the
@@ -1074,10 +1076,10 @@ public sealed class TextWindow
             if (start + i == cursorIndex) DrawBattlePsiCursor(PsiBattleMarkX, y, arrow: true, ref tile);
         }
 
-        // What the power aims at, and what it costs, in the window beside it.
+        // What the power aims at, in the window beside it. The retail's field PSI page shows the target and
+        // nothing else there: the cost is not written in that window at all.
         DrawFrame(PsiBattleTargetLeft, PsiBattleTargetTop, PsiBattleTargetRight, PsiBattleTargetBottom, ref tile);
         DrawString(targetText, PsiBattleTargetTextX, PsiBattleTargetTextTop, palette: 0, ref tile);
-        DrawString($"{ppCostLabel} {ppCost}", PsiBattleTargetTextX, PsiBattleCostTextTop, palette: 0, ref tile);
 
         DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();
@@ -1153,7 +1155,7 @@ public sealed class TextWindow
         // The second window, which holds what the power aims at and what it costs.
         DrawFrame(PsiBattleTargetLeft, PsiBattleTargetTop, PsiBattleTargetRight, PsiBattleTargetBottom, ref tile);
         DrawString(targetText, PsiBattleTargetTextX, PsiBattleTargetTextTop, palette: 0, ref tile);
-        DrawString($"{ppCostLabel} {ppCost}", PsiBattleTargetTextX, PsiBattleCostTextTop, palette: 0, ref tile);
+        DrawString($"{ppCostLabel} {ppCost}", PsiBattleCostTextX, PsiBattleCostTextTop, palette: 0, ref tile);
     }
 
     /// <summary>

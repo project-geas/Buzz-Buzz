@@ -1387,6 +1387,10 @@ Ordered by how visible the difference is.
     x=104 and the marks in a column at x=189 that the cartridge does not use; it now stands in the retail's
     own windows with the names at x=24 and the marks at x=72, and the world contracts check that the mark's
     ink runs from x=72 to x=76, that the name's starts at x=24 and that nothing is left in the old column.
+    **And the window beside it holds the target and nothing else.** The retail's field PSI page writes what
+    the power aims at in the window at x=99..244, in the rows 18 to 25, and writes no cost there at all: the
+    recording shows nothing in the rows below the target's own line in any of its field PSI pages. The port
+    had the cost there as well, and it does not now.
    **The retail's field menu is a state machine of ten pages, and the cartridge says how each one is
    entered.** The dispatcher is at `$C4:DB2A`: it reads the page number in `$02` and jumps to that page's
    own code, and the field's own PSI page is the third one (`$C4:DC40`), whose code is the field menu's
