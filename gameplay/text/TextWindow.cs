@@ -133,19 +133,24 @@ public sealed class TextWindow
     private const int ListTextLeft = 137, ListItemsTextTop = 112, ListPartyTextTop = 156, ListRowPitch = 16;
 
     // The retail battle command window ($C2:35A0 onwards), measured in a recording of the retail game at the
-    // game's own resolution: the window's frame runs x=8..175 and y=7..54, its commands stand in columns at
-    // x=24, x=72 and x=112 with the two rows sixteen pixels apart from y=15, and the acting character's name is
+    // game's own resolution: the window's frame runs x=9..110 and y=7..68, its commands stand in two columns at
+    // x=24 and x=72 with the three rows sixteen pixels apart from y=15, and the acting character's name is
     // written into the window's top border in the cartridge's tiny font.
     //
-    // The retail's grid holds four columns of two commands, read left to right and then down, and the window is
-    // as wide as the columns the character has commands in: a character who leads the party has three columns,
-    // and a leader who has one of their own commands in the third column pushes Auto Fight and Run Away into a
-    // fourth, which no recording of the retail game shows.
-    public const int BattleCommandColumns = 4;
-    public const int BattleCommandSlots = BattleCommandColumns * 2;
-    private const int BattleCommandLeft = 8, BattleCommandTop = 7, BattleCommandRight = 175, BattleCommandBottom = 54;
-    private static readonly int[] BattleCommandColumnX = { 24, 72, 112, 152 };
-    private const int BattleCommandWindowColumns = 3, BattleCommandColumnGap = 40;
+    // The retail's own command table is at `$C4:9FE1`, sixteen bytes a slot, and it holds the names the
+    // retail shows: "Bash", "Goods", "Auto Fight", "PSI", "Defend" and "Pray" in the first six slots, and
+    // "Shoot", "Spy", "Run Away" and "Mirror" after them. The recording shows the menu in two columns — the
+    // left one at x=24 and the right one at x=72 — with "Bash", "Goods" and "Pray" down the left and "PSI",
+    // "Defend" and "Run Away" down the right.
+    //
+    // The retail's grid holds four columns of two commands, read left to right and then down, and the port
+    // keeps the same grid: the left and right buttons move between the columns and the up and down buttons
+    // between the rows.
+    public const int BattleCommandColumns = 2;
+    public const int BattleCommandSlots = BattleCommandColumns * 3;
+    private const int BattleCommandLeft = 8, BattleCommandTop = 7, BattleCommandRight = 110, BattleCommandBottom = 70;
+    private static readonly int[] BattleCommandColumnX = { 24, 72 };
+    private const int BattleCommandWindowColumns = 2, BattleCommandColumnGap = 40;
     private const int BattleCommandRowY = 15, BattleCommandRowPitch = 16;
     private const int BattleCommandNameX = 24, BattleCommandNameY = 7, BattleCommandNameAdvance = 6;
 
@@ -164,6 +169,7 @@ public sealed class TextWindow
     // under it, so only the kind that is chosen is left showing, its name half covered by the box.
     private const int PsiMarkPitch = 16;
     private const int PsiRowTop = 15, PsiRowPitch = 16;
+    private const int PsiBattleRows = 3;
 
     // **The retail's battle PSI menu is one window of the powers while the cursor is on a kind, and a second
     // window beside it while the cursor is on a power.** Measured in a recording of the retail game at the
@@ -206,14 +212,13 @@ public sealed class TextWindow
     private const int PsiInfoPromptText = 0xC45B4D, PsiInfoPromptLength = 35;
 
 
-    // The overworld PSI menu: the character's own powers that can be used outside a battle, four to a page.
+    // The overworld PSI menu: the character's own powers that can be used outside a battle, three to a page.
     // The cartridge says the field's own PSI screen and the battle's are the same screen: the retail writes
     // the marks of the levels of the powers in the same column in both of them — the field's own PSI page
     // sets the column at tile $17 and $18 ($C4:D9BB) and the battle's own sets the same two tiles
     // ($C0:B6DB) — and both write the names and the marks with the same routine ($C0:9321). So the field
-    // screen stands in the same windows as the battle one (see the constants above) and the powers are
-    // four to a page.
-    private const int FieldPsiListRows = 4;
+    // screen stands in the same windows as the battle one (see the constants above) and the list is three
+    // rows deep, as the battle's is.
 
     // The cursor stands right in front of the mark of the level: the guide's pictures show the cursor's ink
     // seven pixels to the left of the mark's.
@@ -1064,9 +1069,10 @@ public sealed class TextWindow
         FillFrameRect(PsiBattleNameX - 3, PsiBattleListTop, Measure(memberName) + 6, 4, ref tile);
         DrawString(memberName, PsiBattleNameX, PsiBattleListTop - 8, palette: 0, ref tile);
 
-        // The powers, with the mark of the level of each in the column the retail keeps them in.
-        int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
-        int count = Math.Min(FieldPsiListRows, psiNames.Count - start);
+        // The powers, with the mark of the level of each in the column the retail keeps them in. The retail's
+        // list is three rows deep and scrolls so that the power the cursor is on is one of them.
+        int start = Math.Clamp(cursorIndex - (PsiBattleRows - 1), 0, Math.Max(0, psiNames.Count - PsiBattleRows));
+        int count = Math.Min(PsiBattleRows, psiNames.Count - start);
         for (int i = 0; i < count; i++)
         {
             int y = PsiRowTop + i * PsiRowPitch;
@@ -1140,13 +1146,17 @@ public sealed class TextWindow
 
         // The window of the powers of the kind that is chosen, in both states of the menu.
         DrawFrame(PsiBattleListLeft, PsiBattleListTop, PsiBattleListRight, PsiBattleListBottom, ref tile);
-        for (int i = 0; i < powers.Count; i++)
+        // The retail's list shows three rows and scrolls so that the power the cursor is on is one of them.
+        int first = Math.Clamp(cursorIndex - (PsiBattleRows - 1), 0, Math.Max(0, powers.Count - PsiBattleRows));
+        int count = Math.Min(PsiBattleRows, powers.Count - first);
+        for (int i = 0; i < count; i++)
         {
             int y = PsiRowTop + i * PsiRowPitch;
-            DrawString(powers[i].Name, PsiBattleNameX, y, palette: 0, ref tile);
-            for (int m = 0; m < powers[i].Marks.Length; m++)
-                DrawString(powers[i].Marks[m].ToString(), PsiBattleMarkX + m * PsiMarkPitch, y, palette: 0, ref tile);
-            if (onPower && i == cursorIndex)
+            DrawString(powers[first + i].Name, PsiBattleNameX, y, palette: 0, ref tile);
+            for (int m = 0; m < powers[first + i].Marks.Length; m++)
+                DrawString(powers[first + i].Marks[m].ToString(), PsiBattleMarkX + m * PsiMarkPitch, y,
+                    palette: 0, ref tile);
+            if (onPower && first + i == cursorIndex)
                 DrawBattlePsiCursor(PsiBattleMarkX, y, cursorArrow, ref tile);
         }
 
