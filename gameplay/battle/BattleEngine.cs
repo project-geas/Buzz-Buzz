@@ -436,9 +436,20 @@ public sealed class BattleEngine
 
     /// <summary>The retail's own battle message, run out of the cartridge at 24-bit <paramref name="address"/>.</summary>
     private string[] RetailMessage(int address, string actorName, uint workingRegister = 0, string? subjectName = null,
-        uint argumentRegister = 0) =>
+        uint argumentRegister = 0, uint condition = 0, string? workingWord = null) =>
         TextScriptInterpreter.RunBattleMessage(_enemies.Rom, _state, address, actorName, workingRegister, 0, subjectName,
-            argumentRegister).Lines;
+            argumentRegister, condition: condition, workingWord: workingWord).Lines;
+
+    /// <summary>
+    /// The retail's own words for the two conditions whose line ends in a word and not a count: the third
+    /// compressed table's word $9F is "down" and its word $B8 is " up", and the retail's own lines are
+    /// "@Defense is down!" ($EF:6A00) and "@&lt;name&gt;'s Offense is up!" ($EF:69EB).
+    /// </summary>
+    private string StatusWord(int index)
+    {
+        var compressed = new CompressedText(_enemies.Rom);
+        return compressed.Decode(2, (byte)index);
+    }
 
     /// <summary>
     /// The retail's own line for an enemy's action, out of the cartridge's battle action table ($D5:7FE0):
@@ -465,8 +476,11 @@ public sealed class BattleEngine
     /// battle messages: what it says when a condition takes hold and when it wears off.
     /// </summary>
     private const int OffenseUpMessage = 0xEF69EB;
+    private const int HpMaxedOutMessage = 0xEF69A2;
+    private const int RecoveredHpMessage = 0xEF69BA;
     private const int DefenseDownMessage = 0xEF6A00;
     private const int FeelingStrangeMessage = 0xEF6B82;
+    private const int FellAsleepMessage = 0xEF6C56;
     private const int CannotMoveMessage = 0xEF6BD4;
     private const int WokeUpMessage = 0xEF6F55;
 
@@ -2101,6 +2115,13 @@ public sealed class BattleEngine
                     int gain = Math.Max(0, Math.Min(ally.MaxHp - ally.Hp, amount));
                     ally.Hp = (ushort)(ally.Hp + gain);
                     _rollingTargetHp[idx] = ally.Hp;
+                    // The retail's own line for what a recovery did: "$EF:69BA" "@<name> recovered
+                    // <number> HP!" -- and "$EF:69A2" "@<name>'s HP are maxed out!" when there was
+                    // nothing to recover.
+                    string who = ally.Name;
+                    lines.AddRange(gain > 0
+                        ? RetailMessage(RecoveredHpMessage, who, workingRegister: (uint)gain, subjectName: who)
+                        : RetailMessage(HpMaxedOutMessage, who, subjectName: who));
                 }
                 break;
             }
@@ -2146,10 +2167,12 @@ public sealed class BattleEngine
             case PsiStatus.OffenseUp:
                 foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
                 {
-                    // The retail's own line for a member whose offense is up: "@<name>'s Offense is <name>!"
-                    // ($EF:69EB). The name the retail prints is the member's own.
+                    // The retail's own line for a member whose offense is up: "@<name>'s Offense is up!"
+                    // ($EF:69EB). The name the retail prints is the member's own, and the word at the end is
+                    // the cartridge's own " up" (the third compressed table's word $B8).
                     string who = _state.Characters[idx].Name;
-                    lines.AddRange(RetailMessage(OffenseUpMessage, who, subjectName: who));
+                    lines.AddRange(RetailMessage(OffenseUpMessage, who, subjectName: who,
+                        workingWord: StatusWord(0xB8)));
                     _offenseBoost[idx] = true;
                 }
                 return;
@@ -2193,7 +2216,11 @@ public sealed class BattleEngine
                 {
                     if (enemy.DefenseDown) continue;
                     enemy.DefenseDown = true;
-                    lines.AddRange(RetailMessage(DefenseDownMessage, enemy.Config.Name));
+                    // The retail's own line for an enemy whose defense is down: "@Defense is down!"
+                    // ($EF:6A00). The word at the end is the cartridge's own "down" (the third compressed
+                    // table's word $9F).
+                    lines.AddRange(RetailMessage(DefenseDownMessage, enemy.Config.Name,
+                        subjectName: enemy.Config.Name, workingWord: StatusWord(0x9F)));
                 }
                 return;
             case PsiStatus.Hypnosis:
@@ -2201,7 +2228,9 @@ public sealed class BattleEngine
                 {
                     if (enemy.Asleep) continue;
                     enemy.Asleep = true;
-                    lines.AddRange(RetailMessage(CannotMoveMessage, enemy.Config.Name));
+                    // The retail's own line for an enemy that falls asleep: "@<name> fell asleep!"
+                    // ($EF:6C56). The enemy's own turn says "$EF:838A", "@<name> has fallen asleep!".
+                    lines.AddRange(RetailMessage(FellAsleepMessage, enemy.Config.Name, subjectName: enemy.Config.Name));
                 }
                 return;
             case PsiStatus.Paralysis:
@@ -2209,7 +2238,7 @@ public sealed class BattleEngine
                 {
                     if (enemy.Paralyzed) continue;
                     enemy.Paralyzed = true;
-                    lines.AddRange(RetailMessage(CannotMoveMessage, enemy.Config.Name));
+                    lines.AddRange(RetailMessage(CannotMoveMessage, enemy.Config.Name, subjectName: enemy.Config.Name));
                 }
                 return;
             case PsiStatus.Magnet:
