@@ -1764,6 +1764,33 @@ static bool HasVisiblePixels(byte[] rgba)
     for (int f = 0; f < 600 && session.TextScripts.IsRunning; f++)
         Step(1, pressed: (f % 8 == 0) ? EarthBoundGame.ButtonA : (ushort)0);
 
+    // The retail's Escargo Express is the storage, and its script ($C6:36E5, the phone directory's own
+    // entry for it) opens a menu of "Pick-up" and "Delivery" — the words are the cartridge's own. The
+    // port runs the retail's script, so the menu is the retail's and not the port's own wording.
+    var escargo = new PhoneTable(rom).Read(2);
+    if (escargo.TextAddress != 0xC636E5)
+        throw new InvalidOperationException($"Escargo Express's script was ${escargo.TextAddress:X6}, expected $C636E5.");
+    state.SetFlag(0x00C9, true); // Escargo Express is in the phone book once the flag is up.
+    session.OpenPhone();
+    // Escargo Express is the third contact, so the cursor walks down to it.
+    Step(1, pressed: EarthBoundGame.ButtonDown);
+    Step(1, pressed: EarthBoundGame.ButtonDown);
+    Step(1, pressed: EarthBoundGame.ButtonA);
+    if (session.PhoneMenu.IsOpen) throw new InvalidOperationException("PhoneMenu did not close after Escargo Express's call.");
+    bool sawPickUp = false, sawDelivery = false;
+    for (int f = 0; f < 600 && session.TextScripts.IsRunning; f++)
+    {
+        // The retail's own choice menu: the labels are the cartridge's own words.
+        foreach (var choice in session.TextScripts.Choices)
+        {
+            if (choice.Label.Contains("Pick-up")) sawPickUp = true;
+            if (choice.Label.Contains("Delivery")) sawDelivery = true;
+        }
+        Step(1, pressed: (f % 8 == 0) ? EarthBoundGame.ButtonA : (ushort)0);
+    }
+    if (!sawPickUp || !sawDelivery)
+        throw new InvalidOperationException($"Escargo Express's own menu was not shown: Pick-up={sawPickUp}, Delivery={sawDelivery}.");
+
 
     // Run a multi-party battle (Ness + Paula vs EnemyGroup 3: Coil Snake) with retail battle background 261!
     int expBefore = state.Leader.Experience;
