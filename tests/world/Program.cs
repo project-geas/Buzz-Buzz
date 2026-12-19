@@ -544,6 +544,102 @@ static bool HasVisiblePixels(byte[] rgba)
     Console.WriteLine("retail battle messages: Mook, Armored Frog, Worm and Starman actions, and the standard\nattack, guard, escape, prayer, item and spy messages OK");
 }
 
+
+// 2d. The retail's own field menu: the page dispatch, the field PSI page, and the command window's cursor.
+{
+    // The retail's field menu is a state machine whose pages are numbered, and the dispatcher that runs
+    // them is at $C4:DB2A: it reads the page number in $02 and jumps to the page's own code for each of
+    // the ten pages it has. The pages are the ones the field menu opens over the command window.
+    var dispatch = rom.From(0xC4DB2A);
+    // The dispatcher compares the page number with each of the ten it knows and jumps to its code.
+    int comparisons = 0, jumps = 0;
+    for (int i = 0; i < dispatch.Length - 3 && comparisons < 10; i++)
+    {
+        if (dispatch[i] == 0xC9 && dispatch[i + 2] == 0x00)
+        {
+            comparisons++;
+            if (dispatch[i + 3] == 0xD0 && dispatch[i + 5] == 0x4C) jumps++;
+        }
+    }
+    if (comparisons != 10 || jumps != 10)
+        throw new InvalidOperationException(
+            $"The retail's field menu page dispatcher ($C4:DB2A) compares the page number {comparisons} times and jumps {jumps} times, expected 10 and 10.");
+
+    // The field's own PSI page is the one the dispatcher reaches at page 3 ($C4:DC40), and it is the
+    // field menu's own page code at $C4:D989 — the same code the other pages use, with the page's own
+    // set-up written before the call.
+    var page3 = rom.From(0xC4DC40);
+    if (page3[0] != 0xA9 || page3[1] != 0x9D || page3[2] != 0x00)
+        throw new InvalidOperationException("The retail's field menu page 3 does not start with the write it makes.");
+    if (page3[10] != 0x22 || page3[11] != 0x89 || page3[12] != 0xD9 || page3[13] != 0xC4)
+        throw new InvalidOperationException("The retail's field menu page 3 does not call the field menu's own page code at $C4:D989.");
+
+    // The field's own PSI page writes the marks of the levels of the powers in the column at tile $17
+    // and tile $18 ($C4:D9BB) — and so does the battle's own PSI page ($C0:B6DB). So the two screens
+    // put the marks in the same column, and the field screen is the battle screen's own layout.
+    var fieldMark = rom.From(0xC4D9BB);
+    var battleMark = rom.From(0xC0B6DB);
+    for (int i = 0; i < 12; i++)
+        if (fieldMark[i] != battleMark[i])
+            throw new InvalidOperationException(
+                $"The field's own PSI page and the battle's do not set the mark column alike at byte {i}.");
+
+    // The field's own PSI page reads the pad at $C4:DA58, and the three buttons it tests are the B
+    // button, the A button and the R button: the B button and the A button leave the page, and the R
+    // button goes on to the next command. None of the four directions is tested there, so the page's own
+    // list is not walked with the direction pad.
+    var fieldInput = rom.From(0xC4DA58);
+    // The 65816 reads an immediate operand most significant byte first, so "AND #$8000" is 29 80 00.
+    var masks = new List<int>();
+    for (int i = 0; i + 3 < fieldInput.Length && i < 48; i++)
+        if (fieldInput[i] == 0x29) masks.Add((fieldInput[i + 1] << 8) | fieldInput[i + 2]);
+    if (!masks.Contains(0x8000) || !masks.Contains(0x0080) || !masks.Contains(0x0010))
+        throw new InvalidOperationException(
+            $"The field's own PSI page does not test the B, A and R buttons: {string.Join(", ", masks.Select(m => m.ToString("X4")))}.");
+    foreach (int direction in new[] { 0x0800, 0x0400, 0x0200, 0x0100 })
+        if (masks.Contains(direction))
+            throw new InvalidOperationException($"The field's own PSI page tests the direction {direction:X4}.");
+
+    // The command window's own cursor is a table of the six places the cursor may stand, at $C3:E964,
+    // two bytes each: the column and the row. The retail's grid is two columns of three, read left to
+    // right and then down, so the entries are (0,0), (6,0), (0,1), (6,1), (0,2) and (6,2).
+    var grid = rom.From(0xC3E964);
+    var pairs = new List<(int Column, int Row)>();
+    for (int i = 0; i < 6; i++) pairs.Add((grid[i * 2], grid[i * 2 + 1]));
+    var expected = new (int Column, int Row)[] { (0, 0), (6, 0), (0, 1), (6, 1), (0, 2), (6, 2) };
+    for (int i = 0; i < 6; i++)
+        if (pairs[i] != expected[i])
+            throw new InvalidOperationException(
+                $"The retail's command window cursor stands at ({pairs[i].Column},{pairs[i].Row}) in the {i}th place, expected ({expected[i].Column},{expected[i].Row}).");
+
+    // The cursor moves with the direction pad, and the retail reads the pad that is held at $0069 and
+    // the pad that is newly pressed at $006D. The directions are the up, down, right and left bits of
+    // the held pad, and the A button and the X button of the newly pressed one are the two that confirm.
+    var cursor = rom.From(0xC13D77);
+    var held = new List<int>();
+    for (int i = 0; i + 7 < cursor.Length && i < 240; i++)
+        if (cursor[i] == 0xAD && cursor[i + 1] == 0x69 && cursor[i + 2] == 0x00 && cursor[i + 3] == 0x29)
+            held.Add((cursor[i + 4] << 8) | cursor[i + 5]);
+    foreach (int direction in new[] { 0x0008, 0x0004, 0x0001, 0x0002 })
+        if (!held.Contains(direction))
+            throw new InvalidOperationException(
+                $"The retail's command window cursor does not read the direction {direction:X4} of the held pad.");
+
+    // The field menu's six command names are the cartridge's own, at $EF:A37A.
+    var names = new[] { ("Talk to", 0xEFA37A, 7), ("Goods", 0xEFA384, 5), ("PSI", 0xEFA38E, 3),
+        ("Equip", 0xEFA398, 5), ("Check", 0xEFA3A2, 5), ("Status", 0xEFA3AC, 6) };
+    foreach (var (expectedName, address, length) in names)
+    {
+        var bytes = rom.From(address);
+        var text = new System.Text.StringBuilder();
+        for (int i = 0; i < length && bytes[i] != 0; i++) text.Append((char)(bytes[i] - 0x30));
+        if (text.ToString() != expectedName)
+            throw new InvalidOperationException($"The retail's field command name at ${address:X6} is '{text}', expected '{expectedName}'.");
+    }
+
+    Console.WriteLine("retail field menu: the page dispatch, the field PSI page's mark column and its\nbuttons, the command window's cursor grid and its direction pad, and the six command names OK");
+}
+
 // 2b. The retail's own target wording and the four kinds of PSI it groups the powers into.
 {
     var psi = new PsiTable(rom);
