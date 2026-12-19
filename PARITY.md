@@ -798,7 +798,26 @@ Ordered by how visible the difference is.
    menus never let the cursor land on an empty slot, so the player never sees them.
    (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
    (The retail's own tips call a critical hit a "SMAAAAASHing hit"; the word is the tips', not the game's.)
-3. **The battle's PSI list is the retail's own window now** (`TextWindow.DrawBattlePsiMenu`). Measured in a
+3. **The battle's command menu is the retail's two columns of three rows now.** The cartridge's own cursor
+   grid for it is at `$C3:E964`: `(0,0)`, `(6,0)`, `(0,1)`, `(6,1)`, `(0,2)` and `(6,2)` — two columns of
+   three rows, read left to right and then down, the columns six tiles apart. And the recording of the retail
+   game shows it: the window's frame runs x=9..110 with its top at row 7 and its bottom at row 54, the two
+   columns of commands stand at x=24 and x=72, the rows sixteen pixels apart from row 15, and what is in them
+   for a character who leads the party is "Bash" and "PSI" in the first row, "Goods" and "Defend" in the
+   second and "Auto Fight" and "Run Away" in the third.
+   The port had a **four**-column, two-row grid in a window that ran x=8..175, with the commands in the order
+   "Bash", "Goods", "Auto Fight" down the first column and "PSI", "Defend", "Run Away" down the second. So
+   the menu was three times as wide as the retail's, its commands were in the wrong places in it, and the
+   cursor moved over a grid the cartridge does not have. The port follows the cartridge now: the grid is two
+   columns of three rows, the window runs x=9..110 and y=7..68 as the retail's does, and the commands are in
+   the retail's places — "Bash" at x=24 with "PSI" at x=72 in the first row, "Goods" and "Defend" in the
+   second, and the character's own command with "Run Away" in the third.
+   **And the Auto Fight is not one of the six.** It is in the cartridge's own table of names at `$C4:9FE1`, but
+   no frame of the recording shows a word as wide as it in the last row's right column, and the retail's own
+   grid has six slots and no more, so the Auto Fight is not a command the menu offers.
+   The retail's own command names are at `$C4:9FE1`, sixteen bytes a slot — "Bash", "Goods", "Auto Fight",
+   "PSI", "Defend", "Pray", "Shoot", "Spy", "Run Away" and "Mirror" — and the port reads them from there.
+   **The battle's PSI list is the retail's own window now** (`TextWindow.DrawBattlePsiMenu`). Measured in a
    recording of the retail game at the game's own resolution, the retail's battle PSI menu is **one window
    of the powers**: its frame runs x=11..95 with its top border's white band at row 9 and its bottom band's
    at row 68, the names of the powers of the kind that is chosen are written in it at x=24 and the marks of

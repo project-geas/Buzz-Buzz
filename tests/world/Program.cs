@@ -2252,41 +2252,44 @@ static bool HasVisiblePixels(byte[] rgba)
                 throw new InvalidOperationException($"Character {charId} command slot {i} is '{names[i]}', expected '{want}'.");
         }
     }
-    // The retail command window is four columns by two rows, read left to right and then down. A slot the character
-    // does not have is empty. The character who leads the party also has Auto Fight and Run Away, in the next
-    // column after their own command.
-    CheckCommands(1, new[] { 0, 1, 2, -1, 3, 4, 8, -1 }, leadsParty: true);  // Ness: Bash, Goods, Auto Fight / PSI, Defend, Run Away
-    CheckCommands(2, new[] { 0, 1, 5, -1, 3, 4, -1, -1 });                 // Paula: Bash, Goods, Pray / PSI, Defend
-    CheckCommands(2, new[] { 0, 1, 5, 2, 3, 4, -1, 8 }, leadsParty: true); // Paula leading: Auto Fight and Run Away too
-    CheckCommands(3, new[] { 6, 1, -1, -1, 7, 4, -1, -1 });                // Jeff: Shoot, Goods / Spy, Defend
-    CheckCommands(4, new[] { 0, 1, 9, -1, 3, 4, -1, -1 });                 // Poo: Bash, Goods, Mirror / PSI, Defend
+    // The retail command window is two columns by three rows, read left to right and then down, and the
+    // cartridge's own cursor grid at $C3:E964 says so: (0,0), (6,0), (0,1), (6,1), (0,2) and (6,2). A slot the
+    // character does not have is empty. The recording shows "Bash" and "PSI" in the first row, "Goods" and
+    // "Defend" in the second and "Pray" and "Run Away" in the third.
+    // The slots are read left to right and then down, so the array is row by row.
+    CheckCommands(1, new[] { 0, 3, 1, 4, -1, 8 }, leadsParty: true);  // Ness: Bash, PSI / Goods, Defend / Run Away
+    CheckCommands(1, new[] { 0, 3, 1, 4, -1, 8 });                 // Ness: the Auto Fight is not in the menu
+    CheckCommands(2, new[] { 0, 3, 1, 4, 5, 8 });                 // Paula: Bash, PSI / Goods, Defend / Pray, Run Away
+    CheckCommands(3, new[] { 6, 7, 1, 4, -1, 8 });                 // Jeff: Shoot, Spy / Goods, Defend / Run Away
+    CheckCommands(4, new[] { 0, 3, 1, 4, 9, 8 });                 // Poo: Bash, PSI / Goods, Defend / Mirror, Run Away
 
-    // The command cursor moves over the retail three-column, two-row grid.
+    // The command cursor moves over the retail two-column, three-row grid, and the slots are read left to
+    // right and then down: 0 is Bash, 1 is PSI, 2 is Goods, 3 is Defend, 4 and 5 are the bottom row.
     Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner -> command menu
 
     if (session.Battle.CommandCursor != 0)
         throw new InvalidOperationException("The command cursor did not start on the first command.");
-    Step(1, pressed: EarthBoundGame.ButtonDown);   // Bash -> PSI, the row below it
-    if (session.Battle.CommandCursor != 4)
-        throw new InvalidOperationException($"Down moved the command cursor to {session.Battle.CommandCursor}, expected 4.");
-    Step(1, pressed: EarthBoundGame.ButtonRight);  // PSI -> Defend
-    if (session.Battle.CommandCursor != 5)
-        throw new InvalidOperationException($"Right moved the command cursor to {session.Battle.CommandCursor}, expected 5.");
-    Step(1, pressed: EarthBoundGame.ButtonDown);   // Defend is in the bottom row, so Down leaves it there
+    Step(1, pressed: EarthBoundGame.ButtonRight);  // Bash -> PSI, the column beside it
+    if (session.Battle.CommandCursor != 1)
+        throw new InvalidOperationException($"Right moved the command cursor to {session.Battle.CommandCursor}, expected 1.");
+    Step(1, pressed: EarthBoundGame.ButtonDown);   // PSI -> Defend, the row below it
+    if (session.Battle.CommandCursor != 3)
+        throw new InvalidOperationException($"Down moved the command cursor to {session.Battle.CommandCursor}, expected 3.");
+    Step(1, pressed: EarthBoundGame.ButtonDown);   // Defend -> the bottom row, which the leader has Auto Fight in
     if (session.Battle.CommandCursor != 5)
         throw new InvalidOperationException($"Down moved the command cursor to {session.Battle.CommandCursor}, expected 5.");
-    Step(1, pressed: EarthBoundGame.ButtonUp);     // Defend -> Goods, the row above it
-    if (session.Battle.CommandCursor != 1)
-        throw new InvalidOperationException($"Up moved the command cursor to {session.Battle.CommandCursor}, expected 1.");
-    Step(1, pressed: EarthBoundGame.ButtonRight);  // Goods -> Auto Fight
-    if (session.Battle.CommandCursor != 2)
-        throw new InvalidOperationException($"Right moved the command cursor to {session.Battle.CommandCursor}, expected 2.");
-    Step(1, pressed: EarthBoundGame.ButtonDown);   // Auto Fight -> Run Away
-    if (session.Battle.CommandCursor != 6)
-        throw new InvalidOperationException($"Down moved the command cursor to {session.Battle.CommandCursor}, expected 6.");
-    Step(1, pressed: EarthBoundGame.ButtonLeft);   // Run Away -> Defend
+    Step(1, pressed: EarthBoundGame.ButtonDown);   // the bottom row is the last, so Down leaves it there
     if (session.Battle.CommandCursor != 5)
-        throw new InvalidOperationException($"Left moved the command cursor to {session.Battle.CommandCursor}, expected 5.");
+        throw new InvalidOperationException($"Down moved the command cursor to {session.Battle.CommandCursor}, expected 5.");
+    Step(1, pressed: EarthBoundGame.ButtonUp);     // Auto Fight -> Defend, the row above it
+    if (session.Battle.CommandCursor != 3)
+        throw new InvalidOperationException($"Up moved the command cursor to {session.Battle.CommandCursor}, expected 3.");
+    Step(1, pressed: EarthBoundGame.ButtonLeft);   // Defend -> Goods, the column beside it
+    if (session.Battle.CommandCursor != 2)
+        throw new InvalidOperationException($"Left moved the command cursor to {session.Battle.CommandCursor}, expected 2.");
+    Step(1, pressed: EarthBoundGame.ButtonUp);     // Goods -> Bash, the row above it
+    if (session.Battle.CommandCursor != 0)
+        throw new InvalidOperationException($"Up moved the command cursor to {session.Battle.CommandCursor}, expected 0.");
 
     // The battle's PSI menu lists the powers the character has learned, and using one spends its PP.
     var battlePsi = new PsiTable(rom);
@@ -2294,9 +2297,9 @@ static bool HasVisiblePixels(byte[] rgba)
     battlePsi.TeachPowers(state.Leader);
     state.Leader.Pp = 10;
     int ppBeforePsi = state.Leader.Pp;
-    Step(1, pressed: EarthBoundGame.ButtonLeft);   // Defend -> PSI
-    if (session.Battle.CommandCursor != 4)
-        throw new InvalidOperationException($"Left moved the command cursor to {session.Battle.CommandCursor}, expected 4.");
+    Step(1, pressed: EarthBoundGame.ButtonRight);  // Bash -> PSI
+    if (session.Battle.CommandCursor != 1)
+        throw new InvalidOperationException($"Right moved the command cursor to {session.Battle.CommandCursor}, expected 1.");
     Step(1, pressed: EarthBoundGame.ButtonA);       // the PSI menu opens on the list of the powers
     // The retail's battle PSI menu is one list: the kinds the character has powers in, each with its
     // powers under it. The left and right buttons change the kind ($C2:4BC5 and $C2:4BD9), the up and
@@ -2352,7 +2355,7 @@ static bool HasVisiblePixels(byte[] rgba)
 
     // The battle's list of the character's own powers: the retail's own name for each and the retail's own
     // Greek mark for the level of it.
-    Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
+    Step(1, pressed: EarthBoundGame.ButtonRight); // Bash -> PSI, the column beside it
     Step(1, pressed: EarthBoundGame.ButtonA);    // the window of the kinds of power
     // The retail blinks the menu's cursor away now and then, and in the frames where it is away nothing is
     // drawn in its place, so the picture is taken in a frame where the cursor is there.
@@ -2475,7 +2478,7 @@ static bool HasVisiblePixels(byte[] rgba)
         for (int i = 0; i < kindPowers.Count; i++)
             if (kindPowers[i].Name == wanted) { index = i; break; }
         if (index < 0) throw new InvalidOperationException($"Ability {abilityId} is not in the list of the kind {kind}.");
-        if (session.Battle.CommandCursor != 4) Step(1, pressed: EarthBoundGame.ButtonDown); // Bash -> PSI
+        if (session.Battle.CommandCursor != 1) Step(1, pressed: EarthBoundGame.ButtonRight); // Bash -> PSI
         Step(1, pressed: EarthBoundGame.ButtonA);     // the PSI menu opens on the list of the powers
         // The retail's battle PSI menu is one list: the left and right buttons change the kind
         // ($C2:4BC5 and $C2:4BD9), the up and down buttons move the power the cursor is on, the A button
@@ -2580,7 +2583,7 @@ static bool HasVisiblePixels(byte[] rgba)
     Step(2);
     Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner
     state.Leader.Inventory[0] = 5; // Broken gadget
-    Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // Bash -> Goods, the row below it
     Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods
     Step(1, pressed: EarthBoundGame.ButtonA);    // use the Broken gadget
     Step(14);                                    // let the cartridge's line print
@@ -2604,7 +2607,7 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(2);
         Step(1, pressed: EarthBoundGame.ButtonA); // dismiss the encounter banner
         state.Leader.Inventory[0] = 54;           // the Travel charm
-        Step(1, pressed: EarthBoundGame.ButtonRight); // the cursor moves to Goods
+        Step(1, pressed: EarthBoundGame.ButtonDown);  // the cursor moves to Goods
         Step(1, pressed: EarthBoundGame.ButtonA);    // open Goods
         Step(1, pressed: EarthBoundGame.ButtonA);    // use the charm
         Step(14);                                    // let the cartridge's line print
@@ -2820,7 +2823,7 @@ static bool HasVisiblePixels(byte[] rgba)
         session.StartBattleGroup(448); // Frank (Onett Arcade boss, retail BG 180)
         Step(12);
         File.WriteAllBytes(Path.Combine(capture, "battle-frank.rgba"), session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels);
-        Step(2, pressed: EarthBoundGame.ButtonA); // Dismiss encounter banner -> retail 3-column battle command menu!
+        Step(2, pressed: EarthBoundGame.ButtonA); // Dismiss encounter banner -> retail battle command menu!
         var commandPixels = session.Battle.Backgrounds.RenderComposite(game.Display.Video).Pixels;
         File.WriteAllBytes(Path.Combine(capture, "battle-command-menu.rgba"), commandPixels);
 
@@ -2855,19 +2858,28 @@ static bool HasVisiblePixels(byte[] rgba)
                 throw new InvalidOperationException(
                     $"The battle command window's {what} ink box is {box}, expected ({left},{top})-({right},{bottom}).");
         }
-        if (!CommandInk(10, 30) || !CommandInk(173, 30) || !CommandInk(140, 9) || !CommandInk(140, 52))
+        // The retail's battle command window, measured in a recording of the retail game at the game's own
+        // resolution: the frame runs x=9..110 with its top at row 7 and its bottom at row 54, and the two
+        // columns of commands stand at x=24 and x=72, three rows sixteen pixels apart from row 15.
+        if (!CommandInk(10, 30) || !CommandInk(108, 30) || !CommandInk(60, 9) || !CommandInk(60, 68))
             throw new InvalidOperationException("The battle command window's frame is not where the retail puts it.");
-        if (CommandInk(12, 30) || CommandInk(171, 30))
+        if (CommandInk(12, 30) || CommandInk(106, 30))
             throw new InvalidOperationException("The battle command window's interior is not empty.");
         ExpectCommandBox(22, 49, 7, 14, 25, 8, 46, 13, "name");
         if (CommandInk(22, 9) || CommandInk(49, 9))
             throw new InvalidOperationException("The battle command window's top border is not open for the name.");
         ExpectCommandBox(22, 60, 16, 27, 24, 18, 43, 25, "first command");
-        ExpectCommandBox(62, 105, 16, 27, 72, 18, 96, 25, "second command");
-        ExpectCommandBox(106, 168, 16, 27, 112, 18, 155, 27, "third command");
-        ExpectCommandBox(22, 60, 31, 43, 24, 34, 36, 41, "fourth command");
-        ExpectCommandBox(62, 105, 31, 43, 72, 34, 100, 41, "fifth command");
-        ExpectCommandBox(106, 168, 31, 43, 112, 34, 154, 43, "sixth command");
+        ExpectCommandBox(70, 105, 16, 27, 72, 18, 84, 25, "second command");
+        ExpectCommandBox(22, 60, 31, 43, 24, 34, 48, 41, "third command");
+        ExpectCommandBox(70, 105, 31, 43, 72, 34, 100, 41, "fourth command");
+        // A character with no command of their own has an empty slot there, and nothing is written in it.
+        bool fifthInk = false;
+        for (int y = 47; y < 60 && !fifthInk; y++)
+            for (int x = 22; x < 60; x++)
+                if (CommandInk(x, y)) { fifthInk = true; break; }
+        if (fifthInk)
+            throw new InvalidOperationException("The battle command window's empty slot has something in it.");
+        ExpectCommandBox(70, 105, 47, 59, 72, 50, 104, 57, "sixth command");
         // The cursor stands to the left of the command it is on, as the retail's full arrow or as the dot the
         // arrow shrinks to.
         if (!CommandInk(19, 21) && !CommandInk(19, 18))
@@ -3644,7 +3656,7 @@ static bool HasVisiblePixels(byte[] rgba)
     menuBattle.StartGroup(menuDisplay, groupId: 3);
     for (int i = 0; i < 40; i++) { menuBattle.StepFrame(menuDisplay, 0); menuDisplay.VerticalBlank(); }
     menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonA);    // dismiss the encounter banner
-    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonDown); // Bash -> PSI
+    menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonRight); // Bash -> PSI, the column beside it
     menuBattle.StepFrame(menuDisplay, EarthBoundGame.ButtonA);    // open the PSI menu
     if (menuBattle.CurrentPhase != BattleEngine.Phase.ChoosePsiKind)
         throw new InvalidOperationException($"The PSI menu did not open: {menuBattle.CurrentPhase}.");

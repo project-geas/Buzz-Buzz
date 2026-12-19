@@ -133,19 +133,24 @@ public sealed class TextWindow
     private const int ListTextLeft = 137, ListItemsTextTop = 112, ListPartyTextTop = 156, ListRowPitch = 16;
 
     // The retail battle command window ($C2:35A0 onwards), measured in a recording of the retail game at the
-    // game's own resolution: the window's frame runs x=8..175 and y=7..54, its commands stand in columns at
-    // x=24, x=72 and x=112 with the two rows sixteen pixels apart from y=15, and the acting character's name is
+    // game's own resolution: the window's frame runs x=9..110 and y=7..68, its commands stand in two columns at
+    // x=24 and x=72 with the three rows sixteen pixels apart from y=15, and the acting character's name is
     // written into the window's top border in the cartridge's tiny font.
     //
-    // The retail's grid holds four columns of two commands, read left to right and then down, and the window is
-    // as wide as the columns the character has commands in: a character who leads the party has three columns,
-    // and a leader who has one of their own commands in the third column pushes Auto Fight and Run Away into a
-    // fourth, which no recording of the retail game shows.
-    public const int BattleCommandColumns = 4;
-    public const int BattleCommandSlots = BattleCommandColumns * 2;
-    private const int BattleCommandLeft = 8, BattleCommandTop = 7, BattleCommandRight = 175, BattleCommandBottom = 54;
-    private static readonly int[] BattleCommandColumnX = { 24, 72, 112, 152 };
-    private const int BattleCommandWindowColumns = 3, BattleCommandColumnGap = 40;
+    // The retail's own command table is at `$C4:9FE1`, sixteen bytes a slot, and it holds the names the
+    // retail shows: "Bash", "Goods", "Auto Fight", "PSI", "Defend" and "Pray" in the first six slots, and
+    // "Shoot", "Spy", "Run Away" and "Mirror" after them. The recording shows the menu in two columns — the
+    // left one at x=24 and the right one at x=72 — with "Bash", "Goods" and "Pray" down the left and "PSI",
+    // "Defend" and "Run Away" down the right.
+    //
+    // The retail's grid holds four columns of two commands, read left to right and then down, and the port
+    // keeps the same grid: the left and right buttons move between the columns and the up and down buttons
+    // between the rows.
+    public const int BattleCommandColumns = 2;
+    public const int BattleCommandSlots = BattleCommandColumns * 3;
+    private const int BattleCommandLeft = 8, BattleCommandTop = 7, BattleCommandRight = 110, BattleCommandBottom = 70;
+    private static readonly int[] BattleCommandColumnX = { 24, 72 };
+    private const int BattleCommandWindowColumns = 2, BattleCommandColumnGap = 40;
     private const int BattleCommandRowY = 15, BattleCommandRowPitch = 16;
     private const int BattleCommandNameX = 24, BattleCommandNameY = 7, BattleCommandNameAdvance = 6;
 

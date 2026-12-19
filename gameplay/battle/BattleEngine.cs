@@ -110,24 +110,31 @@ public sealed class BattleEngine
     // Run Away as well.
     public const byte CommandNone = 0xFF;
 
-    /// <summary>The commands the given character has, in the order the retail menu shows them.</summary>
+    /// <summary>
+    /// The commands the given character has, in the order the retail menu shows them.
+    ///
+    /// The retail's grid is two columns of three rows, read left to right and then down, and the recording
+    /// shows what is in them: "Bash" and "PSI" in the first row, "Goods" and "Defend" in the second and "Pray"
+    /// and "Run Away" in the third, for a character who leads the party. The Auto Fight is not one of the six:
+    /// no frame of the recording shows a word as wide as it in the last row's right column.
+    /// </summary>
     private static byte[] CommandsFor(byte charId, bool leadsParty)
     {
         var commands = new byte[TextWindow.BattleCommandSlots];
         for (int i = 0; i < commands.Length; i++) commands[i] = CommandNone;
-        commands[0] = (byte)(charId == 3 ? CommandShoot : CommandBash); // the character's own attack
-        commands[TextWindow.BattleCommandColumns] = (byte)(charId == 3 ? CommandSpy : CommandPsi); // and their PSI or Spy
-        commands[1] = CommandGoods;
-        commands[TextWindow.BattleCommandColumns + 1] = CommandDefend;
-        int column = 2;
-        if (charId == 2) commands[column] = CommandPray;         // the character's own command
-        else if (charId == 4) commands[column] = CommandMirror;
-        if (leadsParty)
-        {
-            if (commands[column] != CommandNone) column++;      // the leader's commands follow their own
-            commands[column] = CommandAutoFight;
-            commands[column + TextWindow.BattleCommandColumns] = CommandRunAway;
-        }
+        // The retail's grid is two columns of three rows, read left to right and then down, and the
+        // recording shows what is in them: "Bash", "Goods" and the command of their own down the left
+        // column, and "PSI", "Defend" and "Run Away" down the right.
+        //
+        // The left column is the character's own commands: their attack, the Goods and the command of their
+        // own. The right column is the shared ones: their PSI or Spy, the Defend and the Run Away.
+        commands[0] = (byte)(charId == 3 ? CommandShoot : CommandBash);          // the character's own attack
+        commands[TextWindow.BattleCommandColumns] = CommandGoods;             // the Goods
+        commands[TextWindow.BattleCommandColumns * 2] = charId == 2 ? (byte)CommandPray
+            : charId == 4 ? (byte)CommandMirror : CommandNone;                 // the command of their own
+        commands[1] = (byte)(charId == 3 ? CommandSpy : CommandPsi);           // their PSI or Spy
+        commands[TextWindow.BattleCommandColumns + 1] = CommandDefend;         // the Defend
+        commands[TextWindow.BattleCommandColumns * 2 + 1] = CommandRunAway;   // the Run Away
         return commands;
     }
 
