@@ -1562,9 +1562,10 @@ static bool HasVisiblePixels(byte[] rgba)
     // The cartridge says the field's own PSI screen and the battle's are the same screen: the retail writes
     // the marks of the levels of the powers in the same column in both of them -- the field's own PSI page
     // sets the column at tile $17 and $18 ($C4:D9BB) and the battle's own sets the same two tiles
-    // ($C0:B6DB) -- and both write the names and the marks with the same routine ($C0:9321). So the field
-    // screen stands in the same windows as the battle one, and the mark of the level is in the column at
-    // tile 23, which is x=184.
+    // ($C0:B6DB) -- and both write the names and the marks with the same routine ($C0:9321). And the
+    // recording of the retail game shows them the same too: the field's own PSI page is a window of the
+    // powers whose frame runs x=9..95, with the names at x=24 and the marks of the levels at x=72, and a
+    // window beside it which runs x=99..244 and holds what the power aims at and what it costs.
     session.Menu.Close();
     session.Menu.Open();
     Step(1, pressed: EarthBoundGame.ButtonDown);  // PSI
@@ -1574,33 +1575,40 @@ static bool HasVisiblePixels(byte[] rgba)
     // cartridge puts the marks in for the field's screen as well as the battle's, and the retail's arrow
     // stands seven pixels to the left of it.
     // The mark of the level of the power the cursor is on is a glyph five pixels wide, and it stands in the
-    // column at x=184: its ink runs from x=184 to x=188, and the retail's arrow stands seven pixels to the
-    // left of it, at x=178.
+    // column at x=72: its ink runs from x=72 to x=76, and the retail's arrow stands seven pixels to the
+    // left of it, at x=66.
     bool Lit(int x, int y) =>
         fieldPsiPixels[(y * 256 + x) * 4] > 150 && fieldPsiPixels[(y * 256 + x) * 4 + 1] > 150;
     bool markInColumn = false;
     for (int y = 14; y < 32 && !markInColumn; y++)
-        for (int x = 184; x < 189; x++)
+        for (int x = 72; x < 77; x++)
             if (Lit(x, y)) { markInColumn = true; break; }
     if (!markInColumn)
-        throw new InvalidOperationException("The field PSI screen's mark of the level is not in the column at x=184, the column the cartridge uses.");
+        throw new InvalidOperationException("The field PSI screen's mark of the level is not in the column at x=72, the column the retail puts them in.");
     bool markLeftEdge = false;
     for (int y = 14; y < 32 && !markLeftEdge; y++)
-        if (Lit(184, y)) markLeftEdge = true;
+        if (Lit(72, y)) markLeftEdge = true;
     if (!markLeftEdge)
-        throw new InvalidOperationException("The field PSI screen's mark of the level does not start at x=184, the column the cartridge uses.");
+        throw new InvalidOperationException("The field PSI screen's mark of the level does not start at x=72, the column the retail puts them in.");
     bool nothingLeftOfIt = true;
     for (int y = 14; y < 32 && nothingLeftOfIt; y++)
-        for (int x = 181; x < 184; x++)
+        for (int x = 69; x < 72; x++)
             if (Lit(x, y)) { nothingLeftOfIt = false; break; }
     if (!nothingLeftOfIt)
-        throw new InvalidOperationException("The field PSI screen's mark of the level does not start at x=184, the column the cartridge uses.");
+        throw new InvalidOperationException("The field PSI screen's mark of the level does not start at x=72, the column the retail puts them in.");
+    // And the power's own name is written at x=24, six pixels to the left of the mark's column's first glyph
+    // is not: the name's own ink starts at x=24 and stops before the mark's column.
+    bool nameInColumn = false;
+    for (int y = 14; y < 32 && !nameInColumn; y++)
+        if (Lit(24, y)) nameInColumn = true;
+    if (!nameInColumn)
+        throw new InvalidOperationException("The field PSI screen's power name does not start at x=24, the column the retail puts them in.");
     bool nothingAtTheOldColumn = true;
     for (int y = 14; y < 32 && nothingAtTheOldColumn; y++)
-        for (int x = 189; x < 195; x++)
+        for (int x = 180; x < 190; x++)
             if (Lit(x, y)) { nothingAtTheOldColumn = false; break; }
     if (!nothingAtTheOldColumn)
-        throw new InvalidOperationException("The field PSI screen's mark of the level is still in the column at x=189, the guide's redraw.");
+        throw new InvalidOperationException("The field PSI screen's mark of the level is still in the column at x=184, where the port used to put it.");
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "overworld-menu-with-psi.rgba"), menuWithPsi);
 
     // The Status sheet's PSI info screen: the A Button opens it, and it shows the cartridge's own description
