@@ -717,6 +717,9 @@ Ordered by how visible the difference is.
     <name> disappear!". The port said none of them; it now says the line for a body going behind a shield
     and for a shield that is already there growing stronger, and the line for a shield that goes away when
     it has done its work.
+    **The retail's own lines for a recovery are said too.** "$EF:69BA" "@<name> recovered <number> HP!"
+    and "$EF:69A2" "@<name>'s HP are maxed out!" — the number is what the retail's own `$1C $0F` prints,
+    the working register.
     **The retail's own lines for the conditions a power lays on an enemy are said too.** The cartridge
     holds them: "$EF:69EB" "@<name>'s Offense is up!", "$EF:6A00" "@Defense is down!", "$EF:6B82"
     "@<name> began to feel strange!", "$EF:6BD4" "@<name> suddenly could not move!" and "$EF:6C56"

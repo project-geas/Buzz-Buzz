@@ -295,6 +295,19 @@ static bool HasVisiblePixels(byte[] rgba)
     if (!magnet.Any(l => l.Contains("2-8 points of PP")))
         throw new InvalidOperationException($"PSI Magnet's description was '{string.Join(" / ", magnet)}', expected 'Grabs 2-8 points of PP'.");
 
+    // The retail's own line for a recovery: "$EF:69BA" "@<name> recovered <number> HP!". The number is
+    // the working register, which the retail's own engine fills with the amount that was restored.
+    var recovered = TextScriptInterpreter.RunBattleMessage(rom, new GameState(), 0xEF69BA, "Ness", 42, 0,
+        subjectName: "Ness").Lines;
+    if (!recovered.Any(l => l.Contains("recovered")) || !recovered.Any(l => l.Contains("42")))
+        throw new InvalidOperationException($"The retail's recovery line was '{string.Join(" / ", recovered)}', expected the number of points recovered.");
+    // The retail's own line for a member whose hit points are already full: "$EF:69A2"
+    // "@<name>'s HP are maxed out!".
+    var maxed = TextScriptInterpreter.RunBattleMessage(rom, new GameState(), 0xEF69A2, "Ness", 0, 0,
+        subjectName: "Ness").Lines;
+    if (!maxed.Any(l => l.Contains("HP are")) || !maxed.Any(l => l.Contains("maxed out")))
+        throw new InvalidOperationException($"The retail's maxed-out line was '{string.Join(" / ", maxed)}'.");
+
     // The power shields, the tiers that deal the blocked damage back, are the beta and omega ones.
     if (!psi.IsPowerShield(psi.Read(33)) || !psi.IsPowerShield(psi.Read(34)))
         throw new InvalidOperationException("Shield beta and omega must be the power shields.");
@@ -2014,6 +2027,9 @@ static bool HasVisiblePixels(byte[] rgba)
     string[] lastPowerLines = Array.Empty<string>();
     void UsePower(int actor, int abilityId)
     {
+        // Any message still open is dismissed first, so that the menu is the command window.
+        for (int i = 0; i < 8 && session.Battle.CurrentPhase == BattleEngine.Phase.Message; i++)
+            Step(1, pressed: EarthBoundGame.ButtonA);
         var powers = session.Battle.BattlePowers(state.Characters[actor]);
         if (!powers.Contains(abilityId)) throw new InvalidOperationException($"Ability {abilityId} is not in the battle power list.");
         int kind = session.Battle.PsiKindOf(abilityId);
@@ -2036,10 +2052,16 @@ static bool HasVisiblePixels(byte[] rgba)
         Step(1, pressed: EarthBoundGame.ButtonA);     // use the power (or open ally target picker)
         if (session.Battle.CurrentPhase == BattleEngine.Phase.ChooseAllyTarget)
             Step(1, pressed: EarthBoundGame.ButtonA); // confirm ally target (defaults to caster)
-        // The retail says what the power did before it says that the power was used, so the lines are
-        // read here, before the message is dismissed.
-        lastPowerLines = session.Battle.Message.ToArray();
-        Step(1, pressed: EarthBoundGame.ButtonA);     // dismiss the battle message
+        // The retail says what the power did before it says that the power was used, and the window shows
+        // one line at a time, so the lines are collected as the window is dismissed.
+        var lines = new List<string>();
+        for (int i = 0; i < 8 && session.Battle.CurrentPhase == BattleEngine.Phase.Message; i++)
+        {
+            lines.AddRange(session.Battle.Message);
+            Step(1, pressed: EarthBoundGame.ButtonA);
+        }
+        lastPowerLines = lines.ToArray();
+        if (lastPowerLines.Length == 0) lastPowerLines = session.Battle.Message.ToArray();
     }
     UsePower(0, 47); // Ness: Paralysis alpha
     if (session.Battle.EnemyConditions.Paralyzed != 1)
@@ -2082,6 +2104,9 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException($"The retail's shield line did not name the member: '{string.Join(" / ", lastPowerLines)}'.");
     state.Characters[1].Pp = 100;
     int paulaPpBeforeMagnet = state.Characters[1].Pp;
+    // Life-Up: the retail's own line for what a recovery did is "@<name> recovered <number> HP!"
+    // ($EF:69BA), and "@<name>'s HP are maxed out!" ($EF:69A2) when there was nothing to recover.
+    state.Leader.Hp = 40;
     UsePower(1, 45); // Paula: PSI Magnet alpha, which grabs 2-8 points of PP
     int magnetPp = state.Characters[1].Pp - paulaPpBeforeMagnet;
     if (magnetPp < 0 || magnetPp > 8)
