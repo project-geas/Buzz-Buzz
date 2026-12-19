@@ -645,7 +645,7 @@ public sealed class BattleEngine
                         // window of the powers of the kind that is chosen beside it.
                         _phase = Phase.ChoosePsiKind;
                         _psiCursor = 0;
-                        var kinds = PsiKinds();
+                        var kinds = PsiKinds(_state.Characters[CurrentCharIndex()]);
                         _psiKindCursor = 0;
                         _psiKind = kinds.Count > 0 ? kinds[0] : 0;
                         DrawPsiSubmenu();
@@ -721,31 +721,62 @@ public sealed class BattleEngine
 
             case Phase.ChoosePsiKind:
             {
-                var kinds = PsiKinds();
+                // The retail's battle PSI menu is one list: the kinds of power the character has powers
+                // in, each with its own powers under it, and the cursor stands on one of the powers.
+                // The kind is chosen with the left and right buttons ($C2:4BC5 and $C2:4BD9), the powers
+                // are moved with the up and down buttons ($C2:4BEF and $C2:4C04), the A button takes
+                // the cursor on to the next power and, at the end of the kind, wraps it round to the
+                // first and steps the kind on ($C2:4C4F), and the R button uses the power that is
+                // chosen ($C2:4B64).
+                var kinds = PsiKinds(_state.Characters[CurrentCharIndex()]);
+                var kindPowers = BattlePowerList(_state.Characters[CurrentCharIndex()], _psiKind);
                 if ((pressed & EarthBoundGame.ButtonB) != 0)
                 {
                     _phase = Phase.ChooseCommand;
                     DrawCommands();
                 }
-                else if ((pressed & EarthBoundGame.ButtonUp) != 0)
+                else if ((pressed & (EarthBoundGame.ButtonLeft | EarthBoundGame.ButtonRight)) != 0)
                 {
-                    _psiKindCursor = (_psiKindCursor + kinds.Count - 1) % kinds.Count;
+                    int step = (pressed & EarthBoundGame.ButtonRight) != 0 ? 1 : -1;
+                    _psiKindCursor = (_psiKindCursor + step + kinds.Count) % kinds.Count;
                     _psiKind = kinds[_psiKindCursor];
                     _psiCursor = 0;
                     DrawPsiSubmenu();
                 }
-                else if ((pressed & EarthBoundGame.ButtonDown) != 0)
+                else if ((pressed & (EarthBoundGame.ButtonUp | EarthBoundGame.ButtonDown)) != 0)
                 {
-                    _psiKindCursor = (_psiKindCursor + 1) % kinds.Count;
-                    _psiKind = kinds[_psiKindCursor];
-                    _psiCursor = 0;
+                    // The retail's up and down move the power the cursor is on, and they stop at the ends
+                    // of the list rather than running round it.
+                    int step = (pressed & EarthBoundGame.ButtonDown) != 0 ? -1 : 1;
+                    _psiCursor = Math.Clamp(_psiCursor + step, 0, Math.Max(0, kindPowers.Count - 1));
                     DrawPsiSubmenu();
                 }
                 else if ((pressed & EarthBoundGame.ButtonA) != 0)
                 {
-                    _phase = Phase.ChoosePsi;
-                    _psiCursor = 0;
+                    // The A button takes the cursor on to the next power, and at the end of the kind it
+                    // wraps round to the first and steps the kind on.
+                    if (_psiCursor + 1 >= kindPowers.Count && kinds.Count > 1)
+                    {
+                        _psiKindCursor = (_psiKindCursor + 1) % kinds.Count;
+                        _psiKind = kinds[_psiKindCursor];
+                        _psiCursor = 0;
+                    }
+                    else
+                    {
+                        _psiCursor = Math.Min(_psiCursor + 1, Math.Max(0, kindPowers.Count - 1));
+                    }
                     DrawPsiSubmenu();
+                }
+                else if ((pressed & EarthBoundGame.ButtonR) != 0)
+                {
+                    // The R button is the one that uses the power that is chosen.
+                    if (kindPowers.Count > 0)
+                        ChoosePsiTarget(kindPowers[Math.Clamp(_psiCursor, 0, kindPowers.Count - 1)].Row);
+                    else
+                    {
+                        _phase = Phase.ChooseCommand;
+                        DrawCommands();
+                    }
                 }
                 break;
             }
@@ -765,19 +796,35 @@ public sealed class BattleEngine
                     _phase = Phase.ChooseCommand;
                     DrawCommands();
                 }
-                else if ((pressed & EarthBoundGame.ButtonUp) != 0)
+                else if ((pressed & (EarthBoundGame.ButtonUp | EarthBoundGame.ButtonDown)) != 0)
                 {
-                    _psiCursor = (_psiCursor + choices - 1) % choices;
+                    // The retail's up and down move the power the cursor is on, and they stop at the ends
+                    // of the list rather than running round it.
+                    int step = (pressed & EarthBoundGame.ButtonDown) != 0 ? -1 : 1;
+                    _psiCursor = Math.Clamp(_psiCursor + step, 0, choices - 1);
                     DrawPsiSubmenu();
                 }
-                else if ((pressed & EarthBoundGame.ButtonDown) != 0)
+                else if ((pressed & EarthBoundGame.ButtonR) != 0)
                 {
-                    _psiCursor = (_psiCursor + 1) % choices;
-                    DrawPsiSubmenu();
+                    // The R button is the one that uses the power that is chosen.
+                    ChoosePsiTarget(powers[Math.Clamp(_psiCursor, 0, choices - 1)].Row);
                 }
                 else if ((pressed & EarthBoundGame.ButtonA) != 0)
                 {
-                    ChoosePsiTarget(powers[Math.Clamp(_psiCursor, 0, choices - 1)].Row);
+                    // The A button takes the cursor on to the next power, and at the end of the kind it
+                    // wraps round to the first and steps the kind on.
+                    var kinds = PsiKinds(actor);
+                    if (_psiCursor + 1 >= choices && kinds.Count > 1)
+                    {
+                        _psiKindCursor = (_psiKindCursor + 1) % kinds.Count;
+                        _psiKind = kinds[_psiKindCursor];
+                        _psiCursor = 0;
+                    }
+                    else
+                    {
+                        _psiCursor = Math.Min(_psiCursor + 1, choices - 1);
+                    }
+                    DrawPsiSubmenu();
                 }
                 break;
             }
@@ -2024,12 +2071,19 @@ public sealed class BattleEngine
     /// <summary>
     /// The kinds of power a battle can use, in the retail's own order: the cartridge's four kinds are
     /// Offense, Recover, Assist and Other, and a battle uses the first three of them — the fourth is the
-    /// field's. The retail's battle menu lists all three of them whatever powers the character has, so a
-    /// character who has only offensive powers still sees the other two.
+    /// field's. The retail's battle menu lists the kinds the character has powers in and no others: a
+    /// recording of the retail game shows a character whose powers are only offensive and recoverable
+    /// with the window of the kinds holding just those two, and the character who has a power of the
+    /// third kind holds three.
     /// </summary>
-    public List<int> PsiKinds()
+    public List<int> PsiKinds(CharacterState? ch = null)
     {
-        return new List<int> { 0, 1, 2 };
+        var kinds = new List<int> { 0, 1, 2 };
+        if (ch == null) return kinds;
+        var withPowers = new List<int>();
+        foreach (int kind in kinds)
+            if (BattlePowerList(ch, kind).Count > 0) withPowers.Add(kind);
+        return withPowers.Count > 0 ? withPowers : kinds;
     }
 
     /// <summary>
@@ -2378,7 +2432,7 @@ public sealed class BattleEngine
     private void DrawPsiSubmenu()
     {
         var actor = _state.Characters[CurrentCharIndex()];
-        var kinds = PsiKinds();
+        var kinds = PsiKinds(actor);
         var powers = BattlePowerList(actor, _psiKind);
         int index = Math.Clamp(_psiCursor, 0, Math.Max(0, powers.Count - 1));
         var kindNames = new List<string>(kinds.Count);
