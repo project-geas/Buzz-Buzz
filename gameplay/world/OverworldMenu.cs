@@ -578,7 +578,7 @@ public sealed class OverworldMenu
                     }
                 }
                 var labelTarget = psi.Effect.Target == PsiTarget.AllAllies ? member : selectedTarget;
-                // The retail's own line for a character who is cured ($EF:6E80).
+                // The retail's own line for a character who is cured.
                 ShowCharacterMessage(labelTarget, ItemTable.CuredMessageAddress);
                 break;
             }

@@ -100,9 +100,18 @@ public sealed class ItemTable
     public const int NothingHappenedMessageAddress = 0xC77DD2;
 
     /// <summary>
-    /// The retail's own line for a character who is cured ($EF:6E80): "&lt;name&gt; much better!".
+    /// The retail's own line for a character who is cured ($EF:6E82): "&lt;name&gt; felt much better!".
+    ///
+    /// The cartridge holds a line for every condition it can cure, and each one names the condition it
+    /// is about: "$EF:6F7D" "@&lt;name&gt; was revived!", "$EF:6F39" "@&lt;name&gt;'s sunstroke was cured!",
+    /// "$EF:6EBD" "@&lt;name&gt; got over the cold!", "$EF:6F0C" "@&lt;name&gt; was able to move!",
+    /// "$EF:6ED2" "@&lt;name&gt; finally stopped crying...", "$EF:6F65" "@&lt;name&gt; was able to
+    /// concentrate!", "$EF:6F55" "@&lt;name&gt; woke up!" and "$EF:6E68" "@&lt;name&gt;'s numbness is
+    /// gone!". This one is the one for the nausea and the poison, which the retail says nothing more
+    /// about than that the character feels better.
     /// </summary>
     public const int CuredMessageAddress = 0xEF6E82;
+
     public const int EquippedMessageAddress = 0xC77E12;
     /// <summary>
     /// The retail's own line for an item that cannot be used here ($C7:7EB7): "@&lt;name&gt; tried to use
