@@ -468,6 +468,7 @@ public sealed class BattleEngine
     private const int DefenseDownMessage = 0xEF6A00;
     private const int FeelingStrangeMessage = 0xEF6B82;
     private const int CannotMoveMessage = 0xEF6BD4;
+    private const int WokeUpMessage = 0xEF6F55;
 
     /// <summary>
     /// The retail's battle action for an enemy that is asleep: the battle action table holds its line at
@@ -947,11 +948,17 @@ public sealed class BattleEngine
                     dmg = Math.Max(1, baseDmg + variance);
                 }
                 target.Hp = Math.Max(0, target.Hp - dmg);
-                if (target.Asleep && _rng.Next(2) == 0) target.Asleep = false; // Retail 50% wake-up on physical hit
+                var attackLines = new List<string>(RetailMessage(AttackMessageAddress, actor.Name));
+                // Retail 50% wake-up on physical hit, and the retail's own line for it: "@<name> woke up!"
+                // ($EF:6F55).
+                if (target.Asleep && _rng.Next(2) == 0)
+                {
+                    target.Asleep = false;
+                    attackLines.AddRange(RetailMessage(WokeUpMessage, target.Config.Name));
+                }
                 _enemyFlashFrames = 14;
                 // The retail's own line for the attack: it says who attacks. The damage is shown in
                 // the hit points window, not in the text.
-                var attackLines = new List<string>(RetailMessage(AttackMessageAddress, actor.Name));
                 actionLines = attackLines.ToArray();
                 break;
             }
@@ -1349,7 +1356,12 @@ public sealed class BattleEngine
             if (!enemy.Alive) continue;
             if (enemy.Asleep)
             {
-                if (_rng.Next(4) == 0) enemy.Asleep = false;
+                // The retail's own line for an enemy that wakes up: "@<name> woke up!" ($EF:6F55).
+                if (_rng.Next(4) == 0)
+                {
+                    enemy.Asleep = false;
+                    lines.AddRange(RetailMessage(WokeUpMessage, enemy.Config.Name));
+                }
                 else
                 {
                     // The retail's own line for it, from the battle action table ($EF:838A).

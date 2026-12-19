@@ -722,6 +722,7 @@ Ordered by how visible the difference is.
     "@<name> began to feel strange!" and "$EF:6BD4" "@<name> suddenly could not move!". The port said
     none of them; it now says the line for a member whose offense is up, the line for an enemy whose
     defense is down, the line for an enemy that feels strange and the line for one that cannot move.
+    The retail's own line for an enemy that wakes up is said too: "$EF:6F55" "@<name> woke up!".
    "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
    Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
    nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
