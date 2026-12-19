@@ -3580,6 +3580,57 @@ static bool HasVisiblePixels(byte[] rgba)
     Console.WriteLine("retail battle PSI menu: the kinds the character has powers in, the left and right\nbuttons on the kind, the A button on to the next power, and the R button that uses it OK");
 }
 
+// 2i. The retail's seven status groups, and the message it runs when a status changes.
+{
+    // The retail keeps a character's conditions in seven groups, one byte each, at $99EA to $99F0 with the
+    // character's index in Y. The routine that clears them all is at $C1:D8D0: it writes one to each of
+    // $99EA, $99EB, $99EC, $99ED, $99EE, $99EF and $99F0.
+    var clear = rom.From(0xC1D8D0);
+    var groups = new List<int>();
+    for (int i = 0; i + 3 < 64; i++)
+    {
+        if (clear[i] == 0x99 && clear[i + 1] >= 0xEA && clear[i + 1] <= 0xF0 && clear[i + 2] == 0x99)
+            groups.Add(clear[i + 1]);
+    }
+    if (groups.Count != 7 || groups[0] != 0xEA || groups[6] != 0xF0)
+        throw new InvalidOperationException(
+            $"The retail's status groups are {string.Join(", ", groups.Select(g => $"${g:X2}"))}, expected seven from $EA to $F0.");
+
+    // And when a status changes the retail runs a battle message. The routine that restores hit points
+    // and says what it did is at $C2:7294: it ends by running one of three messages -- "$EF:69A1"
+    // "<name>'s HP are maxed out!", "$EF:69BA" "<name> recovered <n> HP!" and "$EF:7696"
+    // "It had no visible effect on <name>!". All three are loaded in the same window of code.
+    var statusMessage = rom.From(0xC272D0);
+    var lines = new List<string>();
+    // The cartridge's own code writes the 65816's immediates the other way round from the processor's
+    // own order, so "LDA #$69A1" is stored as A9 A1 69: the low byte of the address comes first.
+    for (int i = 0; i + 3 < 70; i++)
+    {
+        if (statusMessage[i] != 0xA9) continue;
+        int value = (statusMessage[i + 2] << 8) | statusMessage[i + 1];
+        // Every one of them is in the range of the cartridge's own battle messages, and each is followed
+        // by the bank it is in.
+        if (value >= 0x6900 && value <= 0x7FFF) lines.Add($"$EF:{value:X4}");
+    }
+    if (lines.Count != 3)
+        throw new InvalidOperationException(
+            $"The retail's status routine runs {lines.Count} messages, expected three: {string.Join(", ", lines)}.");
+    if (lines[0] != "$EF:69A1" || lines[1] != "$EF:69BA" || lines[2] != "$EF:7696")
+        throw new InvalidOperationException(
+            $"The retail's status routine runs {string.Join(", ", lines)}, expected $EF:69A1, $EF:69BA and $EF:7696.");
+    foreach (string address in lines)
+    {
+        int value = Convert.ToInt32(address.Substring(4), 16);
+        string said = string.Join(" ", TextScriptInterpreter.RunBattleMessage(rom, new GameState(),
+            0xEF0000 | value, "Ness", 0, 0).Lines);
+        if (said.Length == 0)
+            throw new InvalidOperationException($"The retail's message at {address} says nothing.");
+    }
+
+    Console.WriteLine("retail's status: the seven groups at $99EA to $99F0, and the battle message the\nretail runs when a status changes OK");
+}
+
+
 Console.WriteLine("WORLD_CONTRACTS_OK: text scripts, sprites, TPT NPCs, doors, items, enemies, overworld menu, battle engine, and opening sequence");
 
 /// <summary>A host that records which list the retail's list window asked for.</summary>
