@@ -692,6 +692,54 @@ static bool HasVisiblePixels(byte[] rgba)
     Console.WriteLine("retail battle PSI menu: the four directions of the held pad, the five buttons of the\nnewly pressed pad, the A button's step to the next kind, and the four kinds OK");
 }
 
+
+// 2f. The retail's battle action table: the record's shape and the lines it holds for the conditions.
+{
+    // The retail's battle action table is at $D5:7FE0, twelve bytes an entry: the address of the script
+    // that shows the action's message, the address of the script that plays its animation, two bytes of
+    // flags and the number of the message in the script the action shows.
+    var actions = new BattleActionTable(rom);
+    int MessageOf(int actionId) => actions.Read(actionId).MessageAddress;
+
+    // The two the port uses for an enemy that cannot act: the line for one that has fallen asleep and the
+    // line for one that cannot move around.
+    if (MessageOf(111) != 0xEF838A)
+        throw new InvalidOperationException($"The retail's battle action 111 says ${MessageOf(111):X6}, expected $EF:838A.");
+    if (MessageOf(112) != 0xEF83A8)
+        throw new InvalidOperationException($"The retail's battle action 112 says ${MessageOf(112):X6}, expected $EF:83A8.");
+
+    // The four that are the conditions a power lays on an enemy: the body goes numb, the enemy falls
+    // asleep, it cannot move around, and the numbness wears off.
+    if (MessageOf(157) != 0xEF7192)
+        throw new InvalidOperationException($"The retail's battle action 157 says ${MessageOf(157):X6}, expected $EF:7192.");
+    if (MessageOf(158) != 0xEF71DF)
+        throw new InvalidOperationException($"The retail's battle action 158 says ${MessageOf(158):X6}, expected $EF:71DF.");
+    if (MessageOf(159) != 0xEF71F6)
+        throw new InvalidOperationException($"The retail's battle action 159 says ${MessageOf(159):X6}, expected $EF:71F6.");
+    if (MessageOf(160) != 0xEF6F0B)
+        throw new InvalidOperationException($"The retail's battle action 160 says ${MessageOf(160):X6}, expected $EF:6F0B.");
+
+    // And the words the cartridge's own scripts hold for them.
+    var lines = new (int Address, string Text)[]
+    {
+        (0xEF7192, "body is numb and"),
+        (0xEF71DF, "has fallen asleep!"),
+        (0xEF71F6, "cannot move around!"),
+        (0xEF6F0B, "was able to move!"),
+        (0xEF838A, ""),
+    };
+    foreach (var (address, text) in lines)
+    {
+        if (text.Length == 0) continue;
+        string said = string.Join(" ", TextScriptInterpreter.RunBattleMessage(rom, new GameState(), address,
+            "Ness", 0, 0).Lines);
+        if (!said.Contains(text))
+            throw new InvalidOperationException($"The retail's line at ${address:X6} is '{said}', expected it to say '{text}'.");
+    }
+
+    Console.WriteLine("retail battle action table: the asleep and the cannot-move lines, the four the\nconditions a power lays on an enemy, and the words the cartridge's own scripts hold OK");
+}
+
 // 2b. The retail's own target wording and the four kinds of PSI it groups the powers into.
 {
     var psi = new PsiTable(rom);
