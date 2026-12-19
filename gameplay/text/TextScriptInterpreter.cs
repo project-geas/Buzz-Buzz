@@ -209,6 +209,12 @@ public sealed class TextScriptInterpreter
     public int MenuCursor => _menuCursor;
     public IReadOnlyList<ScriptChoice> Choices => _choices;
     public uint WorkingRegister { get => _working; set => _working = value; }
+
+    /// <summary>
+    /// The word the retail's own <c>$1C $0F</c> prints instead of the working register's number, when the
+    /// line being shown wants a word and not a count: the cartridge's own "down" and " up".
+    /// </summary>
+    public string? WorkingWord { get; set; }
     public uint ArgumentRegister { get => _argument; set => _argument = value; }
     public uint SecondaryRegister { get => _secondary; set => _secondary = value; }
 
@@ -363,7 +369,7 @@ public sealed class TextScriptInterpreter
     /// </summary>
     public static BattleMessageText RunBattleMessage(CartridgeRom rom, GameState state, int address, string actorName,
         uint workingRegister, int messageIndex, string? subjectName = null, uint argumentRegister = 0,
-        uint actorGender = 1)
+        uint actorGender = 1, uint condition = 0, string? workingWord = null)
     {
         if (address < 0xC00000) return new BattleMessageText(Array.Empty<string>(), false);
         var interp = new TextScriptInterpreter(rom, state)
@@ -378,6 +384,10 @@ public sealed class TextScriptInterpreter
         // The registers are the script's own: starting a script clears them, so they are set afterwards.
         interp.WorkingRegister = workingRegister;
         interp.ArgumentRegister = argumentRegister;
+        // The condition is the script's own too, and the retail's line for a condition that holds or does
+        // not reads it ($1C $0F prints the condition's word).
+        interp.SecondaryRegister = condition;
+        interp.WorkingWord = workingWord;
         var lines = new List<string>();
         for (int frame = 0; frame < 240 && interp.IsRunning; frame++)
         {
@@ -1154,7 +1164,14 @@ public sealed class TextScriptInterpreter
             }
             case 0x0F: // Print the number in the working register
             {
-                string s = _working.ToString();
+                // The retail's own handler for this opcode ($C1:56DB) reads the script's condition and
+                // looks up the value that belongs to it: the retail's own lines use it for a count --
+                // "@<name> recovered <n> HP!" ($EF:69BB) and "<n> HP of damage to <name>!" ($EF:75AF) --
+                // and for a word, as in "@Defense is down!" ($EF:6A00) and "@<name>'s Offense is up!"
+                // ($EF:69EB). The words are the cartridge's own: the third compressed table's word $9F is
+                // "down" and its word $B8 is " up". So the working register holds the count or the word,
+                // and this opcode prints it.
+                string s = WorkingWord ?? _working.ToString();
                 PrintString(s);
                 charsPrinted += s.Length;
                 break;

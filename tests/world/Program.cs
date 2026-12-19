@@ -2050,8 +2050,9 @@ static bool HasVisiblePixels(byte[] rgba)
     UsePower(1, 39); // Paula: Offense Up alpha
     if (!session.Battle.PartyCondition(1).OffenseUp)
         throw new InvalidOperationException("Offense Up did not raise the party's offense.");
-    // The retail's own line for a member whose offense is up: "@<name>'s Offense is <name>!" ($EF:69EB).
-    if (!lastPowerLines.Any(l => l.Contains("Offense is")))
+    // The retail's own line for a member whose offense is up: "@<name>'s Offense is up!" ($EF:69EB), with
+    // the word " up" the cartridge's own (the third compressed table's word $B8).
+    if (!lastPowerLines.Any(l => l.Contains("Offense is") && l.Contains("up!")))
         throw new InvalidOperationException($"The retail's Offense Up line was not said: '{string.Join(" / ", lastPowerLines)}'.");
     UsePower(0, 43); // Ness: Hypnosis alpha
     if (session.Battle.EnemyConditions.Asleep != 1)
@@ -2062,8 +2063,9 @@ static bool HasVisiblePixels(byte[] rgba)
     UsePower(1, 41); // Paula: Defense Down alpha
     if (session.Battle.EnemyConditions.DefenseDown != 1)
         throw new InvalidOperationException("Defense Down did not lower the enemy's defense.");
-    // The retail's own line for an enemy whose defense is down: "@Defense is <name>!" ($EF:6A00).
-    if (!lastPowerLines.Any(l => l.Contains("Defense is")))
+    // The retail's own line for an enemy whose defense is down: "@Defense is down!" ($EF:6A00), with the
+    // word "down" the cartridge's own (the third compressed table's word $9F).
+    if (!lastPowerLines.Any(l => l.Contains("Defense is") && l.Contains("down!")))
         throw new InvalidOperationException($"The retail's Defense Down line was not said: '{string.Join(" / ", lastPowerLines)}'.");
     UsePower(0, 31); // Ness: Shield alpha
     if (!session.Battle.PartyCondition(0).Shield)

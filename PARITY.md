@@ -718,13 +718,18 @@ Ordered by how visible the difference is.
     and for a shield that is already there growing stronger, and the line for a shield that goes away when
     it has done its work.
     **The retail's own lines for the conditions a power lays on an enemy are said too.** The cartridge
-    holds them: "$EF:69EB" "@<name>'s Offense is <name>!", "$EF:6A00" "@Defense is <name>!", "$EF:6B82"
+    holds them: "$EF:69EB" "@<name>'s Offense is up!", "$EF:6A00" "@Defense is down!", "$EF:6B82"
     "@<name> began to feel strange!", "$EF:6BD4" "@<name> suddenly could not move!" and "$EF:6C56"
     "@<name> fell asleep!". The port said none of them; it now says the line for a member whose offense
     is up, the line for an enemy whose defense is down, the line for an enemy that feels strange, the
     line for one that cannot move and the line for one that falls asleep. Hypnosis and Paralysis have
     lines of their own: Hypnosis puts an enemy to sleep and says so, and Paralysis stops it moving.
     The retail's own line for an enemy that wakes up is said too: "$EF:6F55" "@<name> woke up!".
+    **The words at the end of two of those lines are the cartridge's own.** "$EF:69EB" and "$EF:6A00" end
+    with `$1C $0F`, which the retail's own handler ($C1:56DB) fills from the script's condition, and the
+    words are the third compressed table's: word `$9F` is "down" and word `$B8` is " up". The port read
+    the working register there and printed a number, so the retail's own lines came out as "Defense is 0!"
+    and "Offense is 0!"; the port now prints the cartridge's own words.
    "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
    Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
    nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
