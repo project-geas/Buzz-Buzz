@@ -1117,6 +1117,14 @@ public sealed class BattleEngine
                                 workingRegister: (uint)itemId, argumentRegister: (uint)itemId);
                             break;
                         }
+                        // The retail's own battle item-use dispatcher ($C9:7B6B) is a cartridge script. It
+                        // makes three tests, and every one of them writes the script's *working* register
+                        // while the branch it makes tests the script's *condition*, which only the first
+                        // test — $0B $02 — ever sets. That test asks whether the item's kind is 2, and
+                        // $19 $21 leaves a 0 or a 1 there, so it is never true: the "drank it" line and
+                        // the "used it on" line are both unreachable, and what the dispatcher says is the
+                        // "ate it" line when the item still has an effect and the "took it out" line when
+                        // it does not.
                         actionLines = _items.LineFor(itemId) == ItemTable.DispatcherLine.Ate
                             ? RetailMessage(ItemTable.EatMessageAddress, actor.Name,
                                 workingRegister: (uint)itemId, argumentRegister: (uint)itemId)

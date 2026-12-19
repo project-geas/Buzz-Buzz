@@ -950,10 +950,35 @@ public sealed class TextScriptInterpreter
             case 0x1C: ReadByte(); ReadByte(); break;
             case 0x1D: ReadByte(); ReadByte(); break;
             case 0x1E: break;
+            // The retail's own "the item's kind" ($19 $21, the handler at $C1:80DC): it reads the item's
+            // id (the handler $C1:03DC reads it out of the script's own record) and asks the engine for
+            // that item's kind, which is the item's word in the table at $D7:B200 with its low three bits
+            // kept ($C0:0AA1 ends LDA $D7B200,X : AND #$0007). The handler then compares the kind with 2
+            // and leaves 1 in the *working* register when it matches and 0 when it does not — it writes
+            // the working register ($C1:80DC ends JSR $045D, and $C1:045D writes the record's +$17), not
+            // the condition. The battle item-use dispatcher ($C9:7B6B) then tests that register with
+            // $0B $02, and a register that can only be 0 or 1 never matches 2, so the drink line at
+            // $C9:7C30 is unreachable.
+            case 0x21:
+            {
+                ReadByte();
+                _working = _items.KindFor((int)_working) == ItemTable.KindEaten ? 1u : 0u;
+                break;
+            }
+            // The retail's own "the item's price" ($19 $25, the handler at $C1:4EF8): it reads the item's
+            // id and then the item row's price — byte 26 of the row at $D5:5000, the row being 39 bytes
+            // long ($C1:4F0F sets Y to $27 and multiplies the id by it) — and leaves the price in the
+            // *working* register ($C1:4F1F ends STA $06 / JSR $045D). The battle item-use dispatcher reads
+            // it and then branches on the script's *condition*, which that read does not touch.
+            case 0x25:
+            {
+                ReadByte();
+                _working = (uint)_items.PriceForScript(_working);
+                break;
+            }
             case 0x22: ReadByte(); ReadByte(); ReadWord(); break;
             case 0x23: ReadWord(); ReadByte(); ReadByte(); ReadWord(); break;
             case 0x24: ReadWord(); ReadByte(); ReadByte(); ReadWord(); break;
-            case 0x25: ReadByte(); break;
             case 0x26: ReadByte(); break;
             case 0x27: ReadByte(); break;
             case 0x28: ReadByte(); break;

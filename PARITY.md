@@ -787,6 +787,15 @@ Ordered by how visible the difference is.
    whatever flavour the player has chosen. The overworld command window, the cash window, the
    member's item list and the naming screen's three windows now sit where retail puts them, with the
    retail's frame.
+   **The cartridge's own frame tiles are found.** The window frame is drawn from a table of tile
+   definitions at `$C4:0E55` — the frame's graphics routine (`$C1:86B1`) loads that address as its tile
+   source — and each entry is four bytes: two bytes of tile graphics and two bytes of attributes, the
+   low byte of the attributes being the palette and the high byte carrying the flip. So the frames are
+   the cartridge's own and the port could draw them from it; what the port draws now is the same shape
+   in the same greys, measured pixel for pixel against a recording of the retail game at the game's own
+   resolution: a window's top edge is a dark grey (14), a mid grey (149), the white band (236), a mid
+   grey (146) and a near-black line (18), in that order from the outside in, and the interior beyond it
+   is black. The port's own frame is the same five pixels in the same order.
 6. **The money is in cents, and every amount the cartridge hands the game is in dollars.** Retail's cash
    window shows the dollars in the main font and the cents as smaller, raised digits beside them ("$1002"
    and a raised "00"), and the money behind it is a 32-bit count of cents at `$99D4` (its high word at
@@ -1133,8 +1142,21 @@ Ordered by how visible the difference is.
    dispatched by a table of twenty-five handlers at `$C1:800C` (the sub-opcodes `$00` to `$18`), then by a
    compare chain at `$C1:7FC0` (`$19` to `$25`), and a sub-opcode outside both falls to the default at
    `$C1:811A`, whose **operand** selects one of fifteen more handlers. So `$19 $25` is two opcodes: the
-   sub-opcode `$25` and an operand byte, and the operand is what says *which* handler runs — which is why
-   `$19 $25 $00` is the price lookup and `$19 $25 $01` the shop's sell price.
+    sub-opcode `$25` and an operand byte, and the operand is what says *which* handler runs — which is why
+    `$19 $25 $00` is the price lookup and `$19 $25 $01` the shop's sell price.
+    **The script's own record holds the two registers, and that is why only one of the three tests can
+    ever pick a line.** The record keeps the **working register** at `+$17` and the **condition** at `+$1B`:
+    `$C1:045D` writes the working register and `$C1:0489` writes the condition, and the branch the
+    dispatcher makes (`$1B $03`) reads the condition. All three of the dispatcher's tests end with
+    `JSR $045D` and so write the **working** register: `$19 $21` (`$C1:80DC`), `$19 $25 $00` (`$C1:4EF8`)
+    and `$1D $20` (`$C1:80A2`). Only `$0B $02` writes the condition, and it is the *first* test — so the
+    condition the dispatcher branches on is the one that test left, and nothing afterwards changes it.
+    That settles the branch rule exactly: the drink line and the "used it on" line are both **dead code**,
+    and what the dispatcher says is the "ate it" line when the item still has an effect and the "took it
+    out" line when it does not. The port now decides the line this way (`ItemTable.LineFor`), and the
+    price lookup the retail's own `$19 $25` does is the port's too (`ItemTable.PriceForScript`, the item
+    row's byte 26 — the row being 39 bytes long, `$C1:4F0F` setting `Y` to `$27` and multiplying the item's
+    id by it).
 17. **The Equip command's page** now opens a per-slot equipment picker (`Page.EquipSlot`) listing equippable
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
