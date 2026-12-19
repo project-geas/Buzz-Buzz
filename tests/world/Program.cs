@@ -2051,6 +2051,16 @@ static bool HasVisiblePixels(byte[] rgba)
     UsePower(0, 31); // Ness: Shield alpha
     if (!session.Battle.PartyCondition(0).Shield)
         throw new InvalidOperationException("Shield did not halve the damage the party takes.");
+    // The retail's own line for a body going behind a shield: "@<name>'s body was protected by the
+    // shield of light!" ($EF:6F9B) for the shield of light and "@<name>'s body was protected by the
+    // power shield!" ($EF:6FD4) for the power shield. The retail casts the highest tier the character
+    // has learned, so the line is the one for that tier.
+    bool saidProtected = session.Battle.Message.Any(l => l.Contains("body was protected by the shield of light"))
+        || session.Battle.Message.Any(l => l.Contains("body was protected by the power shield"));
+    if (!saidProtected)
+        throw new InvalidOperationException($"The retail's shield line was not said: '{string.Join(" / ", session.Battle.Message)}'.");
+    if (!session.Battle.Message.Any(l => l.Contains("Ness's body was protected by")))
+        throw new InvalidOperationException($"The retail's shield line did not name the member: '{string.Join(" / ", session.Battle.Message)}'.");
     state.Characters[1].Pp = 100;
     int paulaPpBeforeMagnet = state.Characters[1].Pp;
     UsePower(1, 45); // Paula: PSI Magnet alpha, which grabs 2-8 points of PP

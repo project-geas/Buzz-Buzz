@@ -446,6 +446,21 @@ public sealed class BattleEngine
     /// enemy and picks the pronoun for it out of the enemy's own gender code.
     /// </summary>
     /// <summary>
+    /// The retail's own lines for the four shields, out of the cartridge's own battle messages: what it
+    /// says when a body is protected, when a shield grows stronger and when it goes away.
+    /// </summary>
+    private const int ShieldOfLightProtectedMessage = 0xEF6F9B;
+    private const int ShieldOfLightStrongerMessage = 0xEF6FBE;
+    private const int PowerShieldProtectedMessage = 0xEF6FD4;
+    private const int PowerShieldStrongerMessage = 0xEF6FF5;
+    private const int PsychicShieldProtectedMessage = 0xEF700D;
+    private const int PsychicShieldStrongerMessage = 0xEF7033;
+    private const int PsychicPowerShieldProtectedMessage = 0xEF7051;
+    private const int PsychicPowerShieldStrongerMessage = 0xEF707B;
+    private const int ShieldDisappearedMessage = 0xEF709A;
+    private const int PsychicShieldDisappearedMessage = 0xEF70FB;
+
+    /// <summary>
     /// The retail's battle action for an enemy that is asleep: the battle action table holds its line at
     /// $EF:838A, and the enemy acts out of that table.
     /// </summary>
@@ -1472,15 +1487,26 @@ public sealed class BattleEngine
                 reflected = _psychicShield[targetIdx] == PowerShield;
                 blocked = raw;
                 raw = 0;
-                if (--_psychicShieldHits[targetIdx] <= 0) _psychicShield[targetIdx] = ShieldNone;
-            }
+                // The retail's own line for a psychic shield that goes away when it has done its work:
+                // "@<name>'s psychic shield made <name> disappear!" ($EF:70FB).
+                if (--_psychicShieldHits[targetIdx] <= 0)
+                {
+                    _psychicShield[targetIdx] = ShieldNone;
+                    lines.AddRange(RetailMessage(PsychicShieldDisappearedMessage, target.Name, subjectName: enemy.Config.Name));
+                }            }
             else if (!isPsiAttack && _shield[targetIdx] != ShieldNone)
             {
                 int halved = Math.Max(1, raw / 2);
                 blocked = raw - halved;
                 raw = halved;
                 reflected = _shield[targetIdx] == PowerShield;
-                if (--_shieldHits[targetIdx] <= 0) _shield[targetIdx] = ShieldNone;
+                // The retail's own line for a shield that goes away when it has done its work: "@<name>'s
+                // shield disappeared!" ($EF:709A).
+                if (--_shieldHits[targetIdx] <= 0)
+                {
+                    _shield[targetIdx] = ShieldNone;
+                    lines.AddRange(RetailMessage(ShieldDisappearedMessage, target.Name));
+                }
             }
             byte prot = target.ProtectionMask(_items);
             if (isPsiAttack && joinedRetail.Contains("Fire", StringComparison.OrdinalIgnoreCase) && (prot & 0x03) != 0)
@@ -2019,6 +2045,9 @@ public sealed class BattleEngine
     private string[] ApplyPsi(CharacterState actor, int charIdx, PsiConfig psi)
     {
         var effect = psi.Effect;
+        // The lines the retail says while the power takes hold: the shield's own lines come first, and
+        // the line for using the power comes last.
+        var lines = new List<string>();
         switch (effect.Kind)
         {
             case PsiEffectKind.Damage:
@@ -2073,11 +2102,12 @@ public sealed class BattleEngine
                 break;
             }
             case PsiEffectKind.Status:
-                ApplyStatusPsi(actor, charIdx, psi);
+                ApplyStatusPsi(actor, charIdx, psi, lines);
                 break;
         }
         // The retail's own line for using a power: it says who tried it and names the power.
-        return RetailMessage(PsiMessageAddress, actor.Name, (uint)psi.Id);
+        lines.AddRange(RetailMessage(PsiMessageAddress, actor.Name, (uint)psi.Id));
+        return lines.ToArray();
     }
 
     /// <summary>
@@ -2087,7 +2117,7 @@ public sealed class BattleEngine
     /// Hypnosis "Puts enemies to sleep", Paralysis "Stops an enemy from moving", Defense Down "Decreases an
     /// enemy's Defense" and PSI Magnet "Absorb some of an enemy's PP".
     /// </summary>
-    private void ApplyStatusPsi(CharacterState actor, int charIdx, PsiConfig psi)
+    private void ApplyStatusPsi(CharacterState actor, int charIdx, PsiConfig psi, List<string> lines)
     {
         var effect = psi.Effect;
         switch (_psi.StatusOf(psi))
@@ -2098,14 +2128,35 @@ public sealed class BattleEngine
             case PsiStatus.Shield:
                 foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
                 {
-                    _shield[idx] = _psi.IsPowerShield(psi) ? PowerShield : ShieldOfLight;
+                    bool power = _psi.IsPowerShield(psi);
+                    string who = _state.Characters[idx].Name;
+                    // The retail's own line for a body going behind a shield, and for a shield that is
+                    // already there growing stronger: the cartridge holds both ($EF:6F9B and $EF:6FBE for
+                    // the shield of light, $EF:6FD4 and $EF:6FF5 for the power shield).
+                    if (_shield[idx] != ShieldNone)
+                        lines.AddRange(RetailMessage(power ? PowerShieldStrongerMessage : ShieldOfLightStrongerMessage,
+                            who, subjectName: who));
+                    else
+                        lines.AddRange(RetailMessage(power ? PowerShieldProtectedMessage : ShieldOfLightProtectedMessage,
+                            who, subjectName: who));
+                    _shield[idx] = power ? PowerShield : ShieldOfLight;
                     _shieldHits[idx] = 3;
                 }
                 return;
             case PsiStatus.PsychicShield:
                 foreach (int idx in PsiAllyIndices(effect.Target, charIdx))
                 {
-                    _psychicShield[idx] = _psi.IsPowerShield(psi) ? PowerShield : ShieldOfLight;
+                    bool power = _psi.IsPowerShield(psi);
+                    string who = _state.Characters[idx].Name;
+                    // The retail's own lines for the psychic shields: $EF:700D and $EF:7033 for the psychic
+                    // shield, $EF:7051 and $EF:707B for the psychic power shield.
+                    if (_psychicShield[idx] != ShieldNone)
+                        lines.AddRange(RetailMessage(power ? PsychicPowerShieldStrongerMessage : PsychicShieldStrongerMessage,
+                            who, subjectName: who));
+                    else
+                        lines.AddRange(RetailMessage(power ? PsychicPowerShieldProtectedMessage : PsychicShieldProtectedMessage,
+                            who, subjectName: who));
+                    _psychicShield[idx] = power ? PowerShield : ShieldOfLight;
                     _psychicShieldHits[idx] = 3;
                 }
                 return;

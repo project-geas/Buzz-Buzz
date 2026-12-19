@@ -707,6 +707,16 @@ Ordered by how visible the difference is.
     Defense of one/every enemy for the duration of the current battle." is the cartridge's own text for
     **Defense Down** ($EF:5603 and $EF:562E), not for the Psychic Shield.) Starstorm's "decreased by 1" of
     an enemy's Psychic Shield strength is still missing.
+    **The retail says what the shields did, and the port says it too.** The cartridge holds the battle
+    messages for the four shields: "$EF:6F9B" "@<name>'s body was protected by the shield of light!",
+    "$EF:6FBE" "@<name>'s shield became stronger!", "$EF:6FD4" "@<name>'s body was protected by the power
+    shield!", "$EF:6FF5" "@<name>'s power shield became stronger!", "$EF:700D" "@<name>'s body was protected
+    by the psychic shield!", "$EF:7033" "@<name>'s psychic shield became stronger!", "$EF:7051" "@<name>'s
+    body was protected by the psychic power shield!", "$EF:707B" "@<name>'s psychic power shield became
+    stronger!", "$EF:709A" "@<name>'s shield disappeared!" and "$EF:70FB" "@<name>'s psychic shield made
+    <name> disappear!". The port said none of them; it now says the line for a body going behind a shield
+    and for a shield that is already there growing stronger, and the line for a shield that goes away when
+    it has done its work.
    "Single Row" (Fire) and "Single Ally" (Life-Up, Heal,
    Shield, Psychic Shield, Offense Up) have no counterpart in the port's battle, which has neither enemy rows
    nor a choice of ally: Fire reaches every enemy, and a single-ally power reaches the character who used
