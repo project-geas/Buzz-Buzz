@@ -927,7 +927,17 @@ Ordered by how visible the difference is.
    "THE END?"; retail's screens carry different text. The Equip page's own labels are the cartridge's now
    too: the table at $C4:5C2E holds "Weapon", "Body", "Arms" and "Other" for the four slots, and the
    "None" of an empty slot is at $C4:5C82, right after the "(Nothing)" of an empty list at $C4:5C78. A
-   character who is cured is the cartridge's own line too ($EF:6E82): "<name> much better!". An item that
+   character who is cured is the cartridge's own line too ($EF:6E82): "<name> felt much better!". **The
+   cartridge holds a line for every condition it can cure, and each one names the condition it is about** —
+   "$EF:6F7D" "<name> was revived!", "$EF:6F39" "<name>'s sunstroke was cured!", "$EF:6EBD" "<name> got
+   over the cold!", "$EF:6F0C" "<name> was able to move!", "$EF:6ED2" "<name> finally stopped crying...",
+   "$EF:6F65" "<name> was able to concentrate!", "$EF:6F55" "<name> woke up!" and "$EF:6E68" "<name>'s
+   numbness is gone!" — and "$EF:6E82" is the one for the nausea and the poison, which the retail says
+   nothing more about than that the character feels better. The port says the generic one for all of them
+   still, because the cartridge's own *when* for the others has not been found: none of them is named by
+   address anywhere in the cartridge, so the retail reaches them from native code that has not been read
+   yet. The world's contracts now check the eight lines and the words they hold, so that they are not
+   lost. An item that
    must not be thrown away is the cartridge's line as well ($C7:C60B): "@You shouldn't throw the <item>
    away." An item that only the leader may carry is the cartridge's line too ($C7:C6C9): "@<name> is the
    only one who should carry the <item>." An item that

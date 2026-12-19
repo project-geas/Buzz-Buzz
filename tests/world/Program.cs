@@ -458,6 +458,34 @@ static bool HasVisiblePixels(byte[] rgba)
     var cured = Retail(0xEF6E82, "Ness", subject: "Paula");
     if (!cured.Any(l => l.Contains("Paula")) || !cured.Any(l => l.Contains("much better")))
         throw new InvalidOperationException($"The cured message was '{string.Join(" / ", cured)}'.");
+
+    // The cartridge holds a line for every condition it can cure, and each one names the condition it is
+    // about. The port says the generic one for all of them, because the cartridge's own "when" for the
+    // others has not been found yet; the lines themselves are here so that they are not lost.
+    var cureLines = new (string Condition, int Address, string Text)[]
+    {
+        ("unconscious", 0xEF6F7D, "was revived!"),
+        ("sunstroke", 0xEF6F39, "sunstroke was cured!"),
+        ("a cold", 0xEF6EBD, "got over the cold!"),
+        ("paralysis", 0xEF6F0C, "was able to move!"),
+        ("crying", 0xEF6ED2, "stopped crying"),
+        ("concentration", 0xEF6F65, "able to concentrate"),
+        ("sleep", 0xEF6F55, "woke up!"),
+        ("numbness", 0xEF6E68, "numbness is gone!"),
+    };
+    foreach (var (condition, address, text) in cureLines)
+    {
+        // The line is a script in the cartridge, and it begins with the cartridge's own "the name of the
+        // party member the script is about" and the words that follow it.
+        var bytes = rom.From(address);
+        if (bytes[0] != 0x70 || bytes[1] != 0x1C || bytes[2] != 0x0E)
+            throw new InvalidOperationException(
+                $"The retail's line for a cured {condition} is not a battle message at ${address:X6}.");
+        string said = string.Join(" ", Retail(address, "Ness", subject: "Paula"));
+        if (!said.Contains("Paula") || !said.Contains(text))
+            throw new InvalidOperationException(
+                $"The retail's line for a cured {condition} is '{said}', expected it to say '{text}'.");
+    }
     // The retail's own line for an item that cannot be used here ($C7:7EB7): "<name> tried to use the
     // <item>. But <name> could not use the <item> very well."
     var cannotUseItem = Retail(0xC77EB7, "Ness", working: 202, argument: 202);
