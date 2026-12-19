@@ -1139,35 +1139,37 @@ Ordered by how visible the difference is.
    bag items for the chosen slot (`Weapons`, `Body`, `Arms`, `Others` from `$C4:5C58`–`$C4:5C77`) plus retail's
    `"None"` (`$C4:5C82`) to unequip, with live Offense/Defense stat preview. Also verified in Wave 5:
    `CommandSpy` elemental weakness and held-present reporting.
-18. **The shop's stock is the cartridge's own; the window the shop opens over it is still the port's.**
-   The shop's chatter is the cartridge's own now: the lines the shopkeeper says are in a table at
-   $C5:00E1, one entry a line, and each entry is an event flag and the address of the script that says
-   it — "Hello. May I help you?", "Hello there!", "Hey dudes! It's summer!", "Hello, may I take your
-   order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's your mom and dad?", "We've got some
-   really spectacular things!", "We serve water, rice gruel and those sorts of things.", "Welcome,
-   welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the flags as the player
-   goes about, and the port says the line of the first entry whose flag is set, so the shopkeeper
-   greets the player differently depending on where they are. **The table holds two sections, and the
-   retail walks them in order.** The record is `06 <flag> <section> <script>`, so the byte the port read
-   as a marker is the *section*: the first section has eighteen lines (flags $02–$0F, $44–$46 and $DE)
-   and the second has eight ($55–$58, $8D and $DB–$DD). The retail's shop script tries the first
-   section and, when no flag in it is set, moves on to the next; the port read only the first, so a
-   player whose flags were all in the second section heard nothing. The shop's own script ($C5:E3BC) hands
-   the Lucky sandwich over and the port says the line then. The stock itself is the cartridge's own
-   too: the shop table at $D5:76B2 (seven items a shop) and the item names at $D5:5000, and the port
-   reads both, so the port already shows the shop's real stock in the shop's real order. What this
-   entry used to call the department store's stock list — the script at $C5:8000 — is a different
-   thing: it opens a window and adds thirteen choices whose labels are not in the retail's usual text
-   encoding ("P-TiNStTI", "GtZStTI", "TKSyZyUTI"), but it is not a shop's stock list, and the retail
-   never shows it. **The list window the shop opens over the stock is now the retail's.** Measured in the
-   recording of the retail game at the game's own resolution, the window runs x=96..247 and y=7..134, the
-   names of the items stand at x=112 with their rows sixteen pixels apart from y=15, and the price of each
-   item is written at the right of the window — the dollars in the main font with their last ink column at
-   x=229, and the cents as smaller, raised digits at x=233 with a line under them. The cash window stays
-   where the overworld keeps it, on the left, and the party cards stay along the bottom. The cursor is the
-   retail's own mark, a right-pointing triangle six pixels to the left of the name. What is still the
-   port's own is the list in the *sell* direction: the retail opens it with its own script ($C5:E1F9) and
-   the recording does not show it, so its window is the one measured for the buying list.
+18. **The shop's stock is the cartridge's own, and the list window the shop opens over it is the retail's
+    own now.** The shop's chatter is the cartridge's own now: the lines the shopkeeper says are in a table at
+    $C5:00E1, one entry a line, and each entry is an event flag and the address of the script that says
+    it — "Hello. May I help you?", "Hello there!", "Hey dudes! It's summer!", "Hello, may I take your
+    order?", "C'mon in!", "Hi! Welcome to my store.", "So, where's your mom and dad?", "We've got some
+    really spectacular things!", "We serve water, rice gruel and those sorts of things.", "Welcome,
+    welcome! Ach, the heat! Is your body okay?" and eight more. The game sets the flags as the player
+    goes about, and the port says the line of the first entry whose flag is set, so the shopkeeper
+    greets the player differently depending on where they are. **The table holds two sections, and the
+    retail walks them in order.** The record is `06 <flag> <section> <script>`, so the byte the port read
+    as a marker is the *section*: the first section has eighteen lines (flags $02–$0F, $44–$46 and $DE)
+    and the second has eight ($55–$58, $8D and $DB–$DD). The retail's shop script tries the first
+    section and, when no flag in it is set, moves on to the next; the port read only the first, so a
+    player whose flags were all in the second section heard nothing. The shop's own script ($C5:E3BC) hands
+    the Lucky sandwich over and the port says the line then. The stock itself is the cartridge's own
+    too: the shop table at $D5:76B2 (seven items a shop) and the item names at $D5:5000, and the port
+    reads both, so the port already shows the shop's real stock in the shop's real order. What this
+    entry used to call the department store's stock list — the script at $C5:8000 — is a different
+    thing: it opens a window and adds thirteen choices whose labels are not in the retail's usual text
+    encoding ("P-TiNStTI", "GtZStTI", "TKSyZyUTI"), but it is not a shop's stock list, and the retail
+    never shows it. **The list window the shop opens over the stock is the retail's own.** The cartridge
+    says how big it is: the list handler ($C2:7F59) opens the **items to sell** at `$C2:80B9` with a
+    height of `$3C` (60) and a width of `$0C` (12 tiles), and the **party's members** at `$C2:80E8` with
+    a height of `$2A` (42). The retail's own recording says where the two of them stand: the items to
+    sell have their frame's white bands at y=105 and y=212 and their sides at x=130 and x=221, with the
+    rows of names from y=112, and the party's members have their bands at y=148 and y=169 with their
+    names at y=155. The port drew its list with the plain dialogue window, which is neither the right
+    size nor in the right place; it now draws the retail's own list window, with the retail's own frame,
+    in the two places the cartridge and the recording give, and it is drawn **over** the dialogue window
+    (the recording shows the shopkeeper's line in the dialogue window and the list below it).
+
 19. **The ATM's amount is the script's own line, and the port now writes it that way.** The buying half is
     the retail script's own work and the port runs it: picking an item in the shop takes the money and puts
     the item in the bag, and a player who cannot afford it gets the shop's own "No enough cashoooooola."

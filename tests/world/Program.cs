@@ -1451,6 +1451,26 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException("Give command did not open the retail's own list window.");
     if (!session.ItemListMenu.IsPartyList)
         throw new InvalidOperationException("Give command opened the wrong list.");
+    // The retail's own list window for the party's members stands where the recording puts it: its frame's
+    // white bands are at y=148 and y=169, and its names are at y=155.
+    {
+        var picture = game.Display.Video.Render().Pixels;
+        bool White(int x, int y) => picture[(y * 256 + x) * 4] > 200 && picture[(y * 256 + x) * 4 + 1] > 200 && picture[(y * 256 + x) * 4 + 2] > 200;
+        int top = 0, bottom = 0;
+        for (int x = 134; x <= 217; x++)
+        {
+            if (White(x, 148)) top++;
+            if (White(x, 169)) bottom++;
+        }
+        if (top < 80 || bottom < 80)
+            throw new InvalidOperationException($"The party list window's bands have {top} and {bottom} white pixels of 84, so it is not where the retail puts it.");
+        int ink = 0;
+        for (int x = 137; x <= 216; x++)
+            for (int y = 155; y <= 165; y++)
+                if (picture[(y * 256 + x) * 4] > 150 && picture[(y * 256 + x) * 4 + 1] > 150 && picture[(y * 256 + x) * 4 + 2] > 150) ink++;
+        if (ink < 5)
+            throw new InvalidOperationException($"The party list window's first row has {ink} lit pixels, so the names are not where the retail puts them.");
+    }
     Step(1, pressed: EarthBoundGame.ButtonDown); // Ness -> Paula
     Step(1, pressed: EarthBoundGame.ButtonA);    // give it to Paula
     Step(1);                                    // the menu acts on the pick
@@ -1556,6 +1576,32 @@ static bool HasVisiblePixels(byte[] rgba)
         throw new InvalidOperationException("The retail shop script opened the list of the party, not the items to sell.");
     if (!session.ItemListMenu.ItemIds.Contains(88))
         throw new InvalidOperationException($"The retail sell list did not offer the Cookie: {string.Join(",", session.ItemListMenu.ItemIds)}");
+    // The retail's own list window, where the cartridge and the recording put it: the frame's sides at
+    // x=130 and x=221, the white bands at y=105 and y=212, and the rows of names from y=112.
+    Step(1);
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "sell-list.rgba"), game.Display.Video.Render().Pixels);
+    {
+        var picture = game.Display.Video.Render().Pixels;
+        // The picture is 256x224 RGBA, so a pixel's red is four bytes along.
+        bool White(int x, int y) => picture[(y * 256 + x) * 4] > 200 && picture[(y * 256 + x) * 4 + 1] > 200 && picture[(y * 256 + x) * 4 + 2] > 200;
+        // The window's bottom band: the retail's own white at y=212, from x=132 to x=219.
+        int bottom = 0;
+        for (int x = 134; x <= 217; x++) if (White(x, 212)) bottom++;
+        if (bottom < 80)
+            throw new InvalidOperationException($"The list window's bottom band has {bottom} white pixels of 84, so it is not where the retail puts it.");
+        int top = 0;
+        for (int x = 134; x <= 217; x++) if (White(x, 105)) top++;
+        if (top < 80)
+            throw new InvalidOperationException($"The list window's top band has {top} white pixels of 84, so it is not where the retail puts it.");
+        // The names: the first row of the list stands from y=112.
+        int ink = 0;
+        for (int x = 137; x <= 216; x++)
+            for (int y = 112; y <= 122; y++)
+                if (picture[(y * 256 + x) * 4] > 150 && picture[(y * 256 + x) * 4 + 1] > 150 && picture[(y * 256 + x) * 4 + 2] > 150) ink++;
+        if (ink < 5)
+            throw new InvalidOperationException($"The list window's first row has {ink} lit pixels, so the names are not where the retail puts them.");
+    }
+    if (capture != null) File.WriteAllBytes(Path.Combine(capture, "sell-list.rgba"), game.Display.Video.Render().Pixels);
 
     // The retail's number entry: the ATM's own script asks the player for the amount of a withdrawal with
     // the engine's number-entry window ($18 $05), which is not a window of its own but a line on the last

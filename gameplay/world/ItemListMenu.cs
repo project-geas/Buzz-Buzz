@@ -135,7 +135,11 @@ public sealed class ItemListMenu
         return slots;
     }
 
-    private void Redraw()
+    /// <summary>
+    /// Draws the retail's own list window: the list the "$19 $19" opcode opens, the one the gift and
+    /// the shop's sell list use. The window stands over the dialogue window, the way the retail draws it.
+    /// </summary>
+    public void Redraw()
     {
         int start = Math.Clamp(_cursor - 1, 0, Math.Max(0, _slots.Count - VisibleRows));
         int count = Math.Min(VisibleRows, _slots.Count - start);
@@ -146,6 +150,9 @@ public sealed class ItemListMenu
                 ? _state.Characters[_slots[start + i]].Name
                 : _items.Read(_state.Characters[_memberId - 1].Inventory[_slots[start + i]]).Name;
         }
-        _window.DrawDialogue(names, cursorLine: count > 0 ? _cursor - start : -1);
+        // The retail's own list window, the one the "$19 $19" opcode opens: the party's members and
+        // the items to sell are the two windows the cartridge names, and each stands where the
+        // cartridge says it does.
+        _window.DrawListWindow(names, cursorLine: count > 0 ? _cursor - start : -1, _partyList);
     }
 }
