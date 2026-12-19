@@ -1521,6 +1521,16 @@ static bool HasVisiblePixels(byte[] rgba)
     byte[] menuWithoutPsi = game.Display.Video.Render().Pixels;
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "overworld-menu-no-psi.rgba"), menuWithoutPsi);
 
+    // The overworld Command Window's frame, measured in a recording of the retail game at the game's own
+    // resolution: its drawn borders stand at x=9..11 and x=108..110, so the window runs x=9..110.
+    bool MenuInk(int x, int y)
+    {
+        int at = (y * 256 + x) * 4;
+        return menuWithoutPsi[at] > 150 && menuWithoutPsi[at + 1] > 150 && menuWithoutPsi[at + 2] > 150;
+    }
+    if (!MenuInk(9, 30) || !MenuInk(110, 30) || !MenuInk(60, 9) || !MenuInk(60, 70))
+        throw new InvalidOperationException("The overworld Command Window's frame is not where the retail puts it.");
+
     // The Command Window's cursor runs over the retail two-column, three-row grid ($C3:E964) and never wraps
     // round: it starts on Talk to at the top of the left column, so Up and Left leave it where it is, and
     // Down runs down the column. With no PSI command in the window, Down steps over the blank slot to Check.

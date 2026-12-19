@@ -77,7 +77,7 @@ with the differing pixels marked. What it has settled so far:
   compare the port's gameplay screens with the retail's.
 - **The overworld command window and the cash window are the retail's windows, in the retail's
   places.** Measured in a recording of the retail game at the game's own resolution — a frame a
-  second, squeezed back to 256 by 224 — the command window's frame runs x=8..111 and y=7..70, its
+  second, squeezed back to 256 by 224 — the command window's frame runs x=9..110 and y=7..68, its
   two columns of three commands start at x=24 and x=72 with their rows sixteen pixels apart from
   y=15, and the cursor is the retail's own mark — the same mark the battle command window, the
   battle PSI menu and the shop's list show: a right-pointing triangle three pixels wide and six rows

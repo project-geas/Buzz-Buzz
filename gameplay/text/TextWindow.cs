@@ -74,7 +74,7 @@ public sealed class TextWindow
     // three start at x=24 and x=72 and their rows are sixteen pixels apart from y=15, and the cash window's
     // frame runs x=8..71 and y=79..110. The cash window's dollars are written in the main font with their cell
     // top at y=87 and end at x=56; the cents follow them in the tiny font with a line under them.
-    private const int CommandWindowLeft = 8, CommandWindowTop = 7, CommandWindowRight = 111, CommandWindowBottom = 70;
+    private const int CommandWindowLeft = 7, CommandWindowTop = 7, CommandWindowRight = 112, CommandWindowBottom = 72;
     private const int CommandColumnLeft = 24, CommandColumnRight = 72, CommandRowTop = 15, CommandRowPitch = 16;
     private const int CashWindowLeft = 8, CashWindowTop = 79, CashWindowRight = 71, CashWindowBottom = 110;
     private const int CashTextRight = 56, CashTextTop = 87;
