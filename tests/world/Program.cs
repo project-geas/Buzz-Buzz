@@ -1266,6 +1266,49 @@ static bool HasVisiblePixels(byte[] rgba)
         if (menuWithoutPsi[i] != menuWithPsi[i]) { menuChanged = true; break; }
     if (!menuChanged)
         throw new InvalidOperationException("The Command Window did not gain the PSI command with a power in the party.");
+
+    // The cartridge says the field's own PSI screen and the battle's are the same screen: the retail writes
+    // the marks of the levels of the powers in the same column in both of them -- the field's own PSI page
+    // sets the column at tile $17 and $18 ($C4:D9BB) and the battle's own sets the same two tiles
+    // ($C0:B6DB) -- and both write the names and the marks with the same routine ($C0:9321). So the field
+    // screen stands in the same windows as the battle one, and the mark of the level is in the column at
+    // tile 23, which is x=184.
+    session.Menu.Close();
+    session.Menu.Open();
+    Step(1, pressed: EarthBoundGame.ButtonDown);  // PSI
+    Step(1, pressed: EarthBoundGame.ButtonA);     // the field's own PSI page
+    var fieldPsiPixels = game.Display.Video.Render().Pixels;
+    // The mark of the level of the power the cursor is on stands in the column at x=184, the column the
+    // cartridge puts the marks in for the field's screen as well as the battle's, and the retail's arrow
+    // stands seven pixels to the left of it.
+    // The mark of the level of the power the cursor is on is a glyph five pixels wide, and it stands in the
+    // column at x=184: its ink runs from x=184 to x=188, and the retail's arrow stands seven pixels to the
+    // left of it, at x=178.
+    bool Lit(int x, int y) =>
+        fieldPsiPixels[(y * 256 + x) * 4] > 150 && fieldPsiPixels[(y * 256 + x) * 4 + 1] > 150;
+    bool markInColumn = false;
+    for (int y = 14; y < 32 && !markInColumn; y++)
+        for (int x = 184; x < 189; x++)
+            if (Lit(x, y)) { markInColumn = true; break; }
+    if (!markInColumn)
+        throw new InvalidOperationException("The field PSI screen's mark of the level is not in the column at x=184, the column the cartridge uses.");
+    bool markLeftEdge = false;
+    for (int y = 14; y < 32 && !markLeftEdge; y++)
+        if (Lit(184, y)) markLeftEdge = true;
+    if (!markLeftEdge)
+        throw new InvalidOperationException("The field PSI screen's mark of the level does not start at x=184, the column the cartridge uses.");
+    bool nothingLeftOfIt = true;
+    for (int y = 14; y < 32 && nothingLeftOfIt; y++)
+        for (int x = 181; x < 184; x++)
+            if (Lit(x, y)) { nothingLeftOfIt = false; break; }
+    if (!nothingLeftOfIt)
+        throw new InvalidOperationException("The field PSI screen's mark of the level does not start at x=184, the column the cartridge uses.");
+    bool nothingAtTheOldColumn = true;
+    for (int y = 14; y < 32 && nothingAtTheOldColumn; y++)
+        for (int x = 189; x < 195; x++)
+            if (Lit(x, y)) { nothingAtTheOldColumn = false; break; }
+    if (!nothingAtTheOldColumn)
+        throw new InvalidOperationException("The field PSI screen's mark of the level is still in the column at x=189, the guide's redraw.");
     if (capture != null) File.WriteAllBytes(Path.Combine(capture, "overworld-menu-with-psi.rgba"), menuWithPsi);
 
     // The Status sheet's PSI info screen: the A Button opens it, and it shows the cartridge's own description
@@ -2745,6 +2788,7 @@ static bool HasVisiblePixels(byte[] rgba)
     w5Menu.Step(EarthBoundGame.ButtonA);     // cast on Paula
     if (w5State.Characters[1].Hp <= 10)
         throw new InvalidOperationException($"Wave 5 field PSI ally targeting did not heal Paula (HP={w5State.Characters[1].Hp}).");
+
 }
 
 // Wave 6: ROM stat growth table ($D5:EA5B), retail field status scripts ($EF:7768-$EF:77DB),

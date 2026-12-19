@@ -195,14 +195,13 @@ public sealed class TextWindow
 
 
     // The overworld PSI menu: the character's own powers that can be used outside a battle, four to a page.
-    // The retail writes the name of a power at the left of the box and the mark of its level in a column at
-    // the right, with the cursor right before that mark, in the same place the PSI info screen puts them.
+    // The cartridge says the field's own PSI screen and the battle's are the same screen: the retail writes
+    // the marks of the levels of the powers in the same column in both of them — the field's own PSI page
+    // sets the column at tile $17 and $18 ($C4:D9BB) and the battle's own sets the same two tiles
+    // ($C0:B6DB) — and both write the names and the marks with the same routine ($C0:9321). So the field
+    // screen stands in the same windows as the battle one (see the constants above) and the powers are
+    // four to a page.
     private const int FieldPsiListRows = 4;
-    private const int FieldPsiListTop = 20;
-    private const int FieldPsiBoxLeft = 99, FieldPsiBoxRight = 249;
-    private const int FieldPsiNameX = 107;
-    private const int FieldPsiMarkX = 189;
-    private const int FieldPsiTargetLeft = 9, FieldPsiTargetRight = 94;
 
     // The cursor stands right in front of the mark of the level: the guide's pictures show the cursor's ink
     // seven pixels to the left of the mark's.
@@ -1016,10 +1015,19 @@ public sealed class TextWindow
     }
 
     /// <summary>
-    /// Draws the retail's overworld PSI menu: the command window and the cash window stay on the screen, what
-    /// the power the cursor is on aims at and what it costs in a box on the left, and the character's own
-    /// powers that can be used outside a battle in a box on the right, with the character's name written into
-    /// the top border of that box.
+    /// Draws the retail's overworld PSI menu: the command window and the cash window stay on the screen, and
+    /// the character's own powers that can be used outside a battle stand in the retail's own windows — the
+    /// window of the kinds of power on the left and the window of the powers on the right — with the box of
+    /// what the power the cursor is on aims at and what it costs over the lower part of the window of the kinds.
+    ///
+    /// The cartridge says that the field's own PSI screen and the battle's are the same screen: the retail
+    /// writes the marks of the levels of the powers in the same column in both of them — the field's own PSI
+    /// page sets the column at tile $17 and $18 ($C4:D9BB) and the battle's own sets the same two tiles
+    /// ($C0:B6DB) — and both write the names and the marks with the same routine ($C0:9321). So the field
+    /// screen stands in the same windows as the battle one: the window of the kinds runs x=32..95 and the
+    /// window of the powers runs x=96..247, the names are at x=104 and the marks in the column at x=184,
+    /// the rows are sixteen pixels apart from y=15, and the box of what the power aims at and what it costs
+    /// runs x=8..95 and y=23..70.
     /// </summary>
     public void DrawFieldPsiMenu(
         string memberName,
@@ -1039,30 +1047,29 @@ public sealed class TextWindow
         // from the command window, so both are drawn here as well.
         DrawCommandWindows(commands, cursorIndex: -1, money, ref tile);
 
-        // What the power aims at, and what it costs, in a box on the left. It covers the lower rows of the
-        // command window behind it, the way the guide's picture of the retail's field PSI page does.
-        DrawFrame(FieldPsiTargetLeft, 30, FieldPsiTargetRight, 80, ref tile);
-        DrawString(targetText, FieldPsiTargetLeft + 6, 34, palette: 0, ref tile);
-        DrawString($"{ppCostLabel}  {ppCost}", FieldPsiTargetLeft + 6, 52, palette: 0, ref tile);
+        // The window of the powers that can be used outside a battle, on the right.
+        DrawFrame(PsiListLeft, PsiListTop, PsiListRight, PsiListBottom, ref tile);
 
-        // The powers the character can use outside a battle, in a box on the right whose top border is level
-        // with the top of the command window behind it.
-        DrawFrame(FieldPsiBoxLeft, 10, FieldPsiBoxRight, 84, ref tile);
+        // The character's name is written into the window's top border, the way the retail writes it.
+        FillFrameRect(PsiNameX - 3, PsiListTop, Measure(memberName) + 6, 4, ref tile);
+        DrawString(memberName, PsiNameX, PsiListTop - 8, palette: 0, ref tile);
 
-        // The character's name is written into the box's top border, the way the retail writes it.
-        FillFrameRect(FieldPsiNameX - 3, 10, Measure(memberName) + 6, 4, ref tile);
-        DrawString(memberName, FieldPsiNameX, 7, palette: 0, ref tile);
-
+        // The powers, four to a page, with the mark of the level of each in the column the retail keeps them in.
         int start = Math.Clamp(cursorIndex - 1, 0, Math.Max(0, psiNames.Count - FieldPsiListRows));
         int count = Math.Min(FieldPsiListRows, psiNames.Count - start);
         for (int i = 0; i < count; i++)
         {
-            int y = FieldPsiListTop + i * 16;
+            int y = PsiRowTop + i * PsiRowPitch;
             string entry = psiNames[start + i];
-            DrawPowerName(entry, FieldPsiNameX, y, ref tile);
-            DrawPowerMark(entry, FieldPsiMarkX, y, ref tile);
-            if (start + i == cursorIndex) DrawCursor(FieldPsiMarkX - MarkCursorGap, y + 3, ref tile);
+            DrawPowerName(entry, PsiNameX, y, ref tile);
+            DrawPowerMark(entry, PsiMarkX, y, ref tile);
+            if (start + i == cursorIndex) DrawBattlePsiCursor(PsiMarkX, y, arrow: true, ref tile);
         }
+
+        // What the power aims at, and what it costs, in a box over the lower part of the window of the kinds.
+        DrawFrame(PsiTargetLeft, PsiTargetTop, PsiTargetRight, PsiTargetBottom, ref tile);
+        DrawString(targetText, PsiTargetTextX, PsiTargetTextTop, palette: 0, ref tile);
+        DrawString($"{ppCostLabel} {ppCost}", PsiTargetTextX, PsiCostTextTop, palette: 0, ref tile);
 
         DrawPartyCards(party, activeIndex: -1, ref tile);
         Upload();

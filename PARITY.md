@@ -1311,6 +1311,16 @@ Ordered by how visible the difference is.
    cartridge's own description of the power opens in a window below. The recording shows the cursor moving
    out of the kinds into the list of the powers and back again, though it does not show which button does
    it; the port moves between the two with the A button and the left direction.
-   What is still the port's own is the overworld's own PSI screen — the one the Command menu opens outside a
-   battle — which appears in no frame of the recording, so its window is still the guide's redraw and not a
-   measurement.
+   **The overworld's own PSI screen is the retail's now, and the cartridge says what it is.** The field's
+   own PSI screen and the battle's are the same screen: the retail writes the marks of the levels of the
+   powers in the same column in both of them — the field's own PSI page sets the column at tile `$17` and
+   `$18` (`$C4:D9BB`) and the battle's own sets the same two tiles (`$C0:B6DB`) — and both write the
+   names and the marks with the same routine (`$C0:9321`). So the field screen stands in the same windows
+   as the battle one: the window of the kinds runs x=32..95 and the window of the powers runs x=96..247,
+   the names are at x=104 and the marks in the column at x=184, the rows are sixteen pixels apart from
+   y=15, and the box of what the power aims at and what it costs runs x=8..95 and y=23..70. The port's
+   own field screen had been a redraw of the guide's picture, with the marks in a column at x=189 that
+   the cartridge does not use; it now stands in the retail's own windows with the mark of the level in the
+   cartridge's own column, and the world contracts check that the mark's ink runs from x=184 to x=188 and
+   that nothing is left in the guide's old column.
+
