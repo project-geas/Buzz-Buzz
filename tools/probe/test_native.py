@@ -171,6 +171,10 @@ class DisassemblerTests(unittest.TestCase):
         self.write(0xC00000, bytes.fromhex("DC 09 00 22 09 00 C1 60"))
         self.assertEqual(find_references(self.cart, 0xC10009), [(0xC0, 3, "jsl")])
 
+    def test_reference_search_finds_direct_long_jump(self):
+        self.write(0xC00000, bytes.fromhex("5C 09 00 C1 60"))
+        self.assertEqual(find_references(self.cart, 0xC10009), [(0xC0, 0, "jml")])
+
 
 if __name__ == "__main__":
     unittest.main()
