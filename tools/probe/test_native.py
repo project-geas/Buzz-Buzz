@@ -166,6 +166,11 @@ class DisassemblerTests(unittest.TestCase):
         self.write(0xC00000, bytes.fromhex("C2 20 A9 22 09 00 C1 60 E2 20 22 09 00 C1 60"))
         self.assertEqual(find_references(self.cart, 0xC10009), [(0xC0, 10, "jsl")])
 
+    def test_reference_search_distinguishes_indirect_long_jump_from_direct_call(self):
+        # JML [$1234] has an indirect operand; only the following direct JSL names the target.
+        self.write(0xC00000, bytes.fromhex("DC 09 00 22 09 00 C1 60"))
+        self.assertEqual(find_references(self.cart, 0xC10009), [(0xC0, 3, "jsl")])
+
 
 if __name__ == "__main__":
     unittest.main()
